@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- GeneralsX @feature Android port launcher-ui-2026 08/09/2026 Design
+         tokens for the launcher (Setup / GeneralsOnline / Log Viewer /
+         Folder Picker). A Material 3 dark colour-role set: one near-black
+         ground, a small ladder of "surface container" greys for cards and
+         rows on top of it, a soft lavender primary for headings/active
+         state and a muted pastel for destructive actions.
+
+         GeneralsZHActivity (the game surface itself) never references any of
+         these — it stays on its own plain fullscreen theme.
+
+         The gzh_primary/gzh_accent/gzh_surface/... names below predate this
+         palette and are kept (they are referenced from themes.xml and from
+         Java) — only their values were retuned to the new palette. -->
+
+    <!-- Ground + surface ladder: Dark Tactical Blue (#09111A) -->
+    <color name="gzh_background">#09111A</color>
+    <color name="gzh_surface">#0D1926</color>
+    <color name="gzh_surface_container_low">#0F1E2E</color>
+    <color name="gzh_surface_container">#13253A</color>
+    <color name="gzh_surface_container_high">#192E47</color>
+    <color name="gzh_surface_container_highest">#203A58</color>
+
+    <!-- Content on those surfaces -->
+    <color name="gzh_on_surface">#FFFFFF</color>
+    <color name="gzh_on_surface_variant">#C2D1E0</color>
+    <color name="gzh_on_surface_faint">#7E95AD</color>
+    <color name="gzh_outline">#1F4568</color>
+    <color name="gzh_outline_variant">#3300E5FF</color>
+
+    <!-- Primary: Electric Cyan (#00E5FF) -->
+    <color name="gzh_primary">#00E5FF</color>
+    <color name="gzh_on_primary">#00363D</color>
+    <color name="gzh_primary_container">#004D56</color>
+    <color name="gzh_on_primary_container">#80F4FF</color>
+    <color name="gzh_primary_dark">#09111A</color>
+    <color name="gzh_accent">#00E5FF</color>
+
+    <!-- Secondary: Tactical Slate-Cyan -->
+    <color name="gzh_secondary">#4DD0E1</color>
+    <color name="gzh_on_secondary">#00363A</color>
+    <color name="gzh_secondary_container">#004F54</color>
+    <color name="gzh_on_secondary_container">#B2EBF2</color>
+
+    <!-- Tertiary: Red/Amber alert actions -->
+    <color name="gzh_tertiary">#FF8A80</color>
+    <color name="gzh_on_tertiary">#5C0000</color>
+    <color name="gzh_tertiary_container">#8C0000</color>
+    <color name="gzh_on_tertiary_container">#FFCDD2</color>
+
+    <color name="gzh_error">#FF5252</color>
+    <color name="gzh_on_error">#690005</color>
+    <color name="gzh_error_container">#93000A</color>
+    <color name="gzh_on_error_container">#FFDAD6</color>
+
+    <!-- Disabled state (M3: 38% of on-surface for content, 12% for containers) -->
+    <color name="gzh_on_surface_disabled">#61FFFFFF</color>
+    <color name="gzh_container_disabled">#1FFFFFFF</color>
+    <color name="gzh_ripple_light">#1F00E5FF</color>
+    <color name="gzh_ripple_primary">#3300E5FF</color>
+
+    <!-- Semantic status colours -->
+    <color name="gzh_status_ok">#00E5FF</color>
+    <color name="gzh_status_warn">#FFD54F</color>
+    <color name="gzh_status_error">#FF5252</color>
+    <!-- GeneralsX @feature Flux Build 23/10/2026 The game-directory verdict is
+         green on purpose: cyan already means "interactive" in this palette,
+         and the folder line is a state, not a control. -->
+    <color name="gzh_status_green">#4ADE80</color>
+    <!-- GeneralsX @feature Flux Build 23/10/2026 Tactical yellow, used only
+         for the one primary action (Play) so it cannot be confused with the
+         cyan selection/navigation colour. -->
+    <color name="gzh_gold">#FFC400</color>
+</resources>
