@@ -1,0 +1,10 @@
+- [Owner's standing rules](flux-owner-rules.md) — phone data read-only, ask before adb install, never push, TouchInput untouched, 13 locales
+- [v1.3.9 status](flux-v139-status.md) — test3 on the phone; LAN custom-map fix waits for a client [GX-MAP-LAN] log
+- [Build & inspection tooling](flux-build-tooling.md) — dual build vs repackage, run-as prefs, headless Chromium screenshots
+- [Phase 4 decisions](flux-phase4-decisions.md) — tooltips via Info toggle, thermal tier = large lobbies only
+- [v1.4.1 status](flux-v141-status.md) — round 5 delivered 08/11; resolution reset bug fixed; bars shelved to v1.5.0 (retest then)
+- [v1.4.2/1.4.3 status](flux-v142-status.md) — v1.4.5 FINAL 12197 (i/G/Chat switches; presets never touch render rate; FPS hints, tour, What's new); 12194 RC UX; 12193 MSAA (GLES only, max 8x); 12192 13/11 chat/gear fixed buttons, low-end switches, map folder import; 12191 lobbies listed + [GX-INI] manifest; 12190 LAN client preview fix; 12189 official-map CRC fallback + [GX-MAP-LAN] logs; 12188 LAN path fix, Shadows switch, .nomedia; 12187 [Android] tag, no PerfGuard kicks; personal spoof is deliberate
+- [GitHub fork + CI](flux-github-fork.md) — snapshot pushes only (no apk/, no GeneralsOnlineRelease/); CI builds on push; personal → private flux-personal-ci
+- [Presets vs render rate](flux-presets-render-rate.md) — presets never change the FPS cap; only recommend
+- [Personal 1.4.5](flux-v142-status.md) — v1.4.5-personal 12198 (54db7a01): v1.4.5 + PC spoof; community push held, snapshot to rebuild from f2dd14eb
+- [Flux tutorial video](flux-tutorial-video.md) — NO music (religious), SFX only; privacy blur 10:52; work in /root/GeneralsMerge/video-edit/
