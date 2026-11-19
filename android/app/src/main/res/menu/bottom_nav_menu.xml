@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_home"
+        android:icon="@drawable/ic_gzh_home"
+        android:title="@string/nav_tab_home" />
+    <item
+        android:id="@+id/nav_mods"
+        android:icon="@drawable/ic_gzh_folder"
+        android:title="@string/mods_title" />
+    <item
+        android:id="@+id/nav_graphics"
+        android:icon="@drawable/ic_gzh_display"
+        android:title="@string/nav_tab_graphics" />
+    <item
+        android:id="@+id/nav_interface"
+        android:icon="@drawable/ic_gzh_globe"
+        android:title="@string/nav_tab_interface" />
+    <item
+        android:id="@+id/nav_tools"
+        android:icon="@drawable/ic_gzh_wrench"
+        android:title="@string/nav_tab_tools" />
+</menu>

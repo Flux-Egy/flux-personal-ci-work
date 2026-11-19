@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- True Dark Theme (Clean sans-serif-medium Font & M3 Tokens) -->
+    <style name="Theme.GeneralsZHSettings" parent="Theme.Material3.Dark.NoActionBar">
+        <!-- Clean Modern Sans-Serif Font -->
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="fontFamily">sans-serif-medium</item>
+
+        <!-- M3 colour roles -->
+        <item name="colorPrimary">@color/gzh_primary</item>
+        <item name="colorOnPrimary">@color/gzh_on_primary</item>
+        <item name="colorPrimaryContainer">@color/gzh_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/gzh_on_primary_container</item>
+        <item name="colorSecondary">@color/gzh_secondary</item>
+        <item name="colorOnSecondary">@color/gzh_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/gzh_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/gzh_on_secondary_container</item>
+        <item name="colorTertiary">@color/gzh_tertiary</item>
+        <item name="colorOnTertiary">@color/gzh_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/gzh_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/gzh_on_tertiary_container</item>
+        <item name="colorError">@color/gzh_error</item>
+        <item name="colorOnError">@color/gzh_on_error</item>
+        <item name="colorErrorContainer">@color/gzh_error_container</item>
+        <item name="colorOnErrorContainer">@color/gzh_on_error_container</item>
+        <item name="colorSurface">@color/gzh_surface</item>
+        <item name="colorOnSurface">@color/gzh_on_surface</item>
+        <item name="colorSurfaceVariant">@color/gzh_surface_container_high</item>
+        <item name="colorOnSurfaceVariant">@color/gzh_on_surface_variant</item>
+        <item name="colorOutline">@color/gzh_outline</item>
+        <item name="android:colorBackground">@color/gzh_background</item>
+        <item name="colorOnBackground">@color/gzh_on_surface</item>
+
+        <item name="colorPrimaryDark">@color/gzh_primary_dark</item>
+        <item name="colorAccent">@color/gzh_accent</item>
+        <item name="android:windowBackground">@color/gzh_background</item>
+        <item name="android:textColorPrimary">@color/gzh_on_surface</item>
+        <item name="android:textColorSecondary">@color/gzh_on_surface_variant</item>
+
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#121212</item>
+        <item name="android:windowLightStatusBar">false</item>
+
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.GeneralsZH.Dialog</item>
+        <item name="android:alertDialogTheme">@style/Theme.GeneralsZH.AlertDialog</item>
+    </style>
+
+    <!-- Theme Palettes: Command Gold -->
+    <style name="Theme.GeneralsZHSettingsGold" parent="Theme.GeneralsZHSettings">
+        <item name="colorPrimary">#FFB300</item>
+        <item name="colorAccent">#FFB300</item>
+        <item name="colorOnPrimary">#000000</item>
+        <item name="colorPrimaryContainer">#4A3500</item>
+        <item name="colorOnPrimaryContainer">#FFE082</item>
+        <item name="colorSecondary">#FFC107</item>
+        <item name="android:windowBackground">#000000</item>
+    </style>
+
+    <!-- Theme Palettes: Tactical Olive Green -->
+    <style name="Theme.GeneralsZHSettingsGreen" parent="Theme.GeneralsZHSettings">
+        <item name="colorPrimary">#7CB342</item>
+        <item name="colorAccent">#7CB342</item>
+        <item name="colorOnPrimary">#000000</item>
+        <item name="colorPrimaryContainer">#253D0A</item>
+        <item name="colorOnPrimaryContainer">#C5E1A5</item>
+        <item name="colorSecondary">#8BC34A</item>
+        <item name="android:windowBackground">#000000</item>
+    </style>
+
+    <!-- Theme Palettes: Desert Sand (GLA) -->
+    <style name="Theme.GeneralsZHSettingsDesert" parent="Theme.GeneralsZHSettings">
+        <item name="colorPrimary">#D4A373</item>
+        <item name="colorAccent">#D4A373</item>
+        <item name="colorOnPrimary">#000000</item>
+        <item name="colorPrimaryContainer">#4A3420</item>
+        <item name="colorOnPrimaryContainer">#F4D8BF</item>
+        <item name="colorSecondary">#E0B589</item>
+        <item name="android:windowBackground">#000000</item>
+    </style>
+
+    <!-- Theme Palettes: Red Alert (Crimson) -->
+    <style name="Theme.GeneralsZHSettingsCrimson" parent="Theme.GeneralsZHSettings">
+        <item name="colorPrimary">#FF5252</item>
+        <item name="colorAccent">#FF5252</item>
+        <item name="colorOnPrimary">#000000</item>
+        <item name="colorPrimaryContainer">#4A1212</item>
+        <item name="colorOnPrimaryContainer">#FFDAD6</item>
+        <item name="colorSecondary">#FF8A80</item>
+        <item name="android:windowBackground">#000000</item>
+    </style>
+
+    <style name="ThemeOverlay.GeneralsZH.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">#1E1E1E</item>
+        <item name="colorPrimary">@color/gzh_primary</item>
+        <item name="android:textColorPrimary">@color/gzh_on_surface</item>
+        <item name="android:textColorSecondary">@color/gzh_on_surface_variant</item>
+    </style>
+
+    <style name="Theme.GeneralsZH.AlertDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/gzh_dialog_background</item>
+        <item name="android:colorAccent">@color/gzh_primary</item>
+        <item name="android:textColorPrimary">@color/gzh_on_surface</item>
+        <item name="android:textColorSecondary">@color/gzh_on_surface_variant</item>
+        <item name="android:textColorAlertDialogListItem">@color/gzh_on_surface</item>
+    </style>
+
+    <style name="ThemeOverlay.GeneralsZH.OutlinedField" parent="">
+        <item name="textInputStyle">@style/Widget.Material3.TextInputLayout.OutlinedBox</item>
+    </style>
+
+    <style name="TacticalNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">#262626</item>
+    </style>
+</resources>

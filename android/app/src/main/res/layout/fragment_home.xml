@@ -1,0 +1,484 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:clipToPadding="false"
+    android:background="@color/gzh_background">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:paddingStart="@dimen/gzh_gutter"
+        android:paddingEnd="@dimen/gzh_gutter"
+        android:paddingTop="12dp"
+        android:paddingBottom="24dp">
+
+        <!-- Centered Constraint/Tactical Wrapper for Portrait & Landscape -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxWidth="760dp"
+            android:orientation="vertical">
+
+            <!-- 1. Official C&C Generals Zero Hour Logo Banner -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_logo_banner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="3dp"
+                app:cardBackgroundColor="@color/gzh_surface_container"
+                app:strokeWidth="1dp"
+                app:strokeColor="@color/gzh_outline"
+                android:layout_marginBottom="12dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:paddingTop="16dp"
+                    android:paddingBottom="14dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp">
+
+                    <ImageView
+                        android:id="@+id/img_logo"
+                        android:layout_width="match_parent"
+                        android:layout_height="84dp"
+                        android:src="@drawable/ic_ccg_zh_logo"
+                        android:scaleType="fitCenter"
+                        android:adjustViewBounds="true"
+                        android:contentDescription="Command and Conquer Generals Zero Hour" />
+
+                    <TextView
+                        android:id="@+id/tv_edition_badge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="COMMUNITY CROSSPLAY • NATIVE ARM64"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:letterSpacing="0.18"
+                        android:textColor="@color/gzh_primary" />
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- 2. Hero Action Button: LAUNCH GAME -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_launch_game"
+                android:layout_width="match_parent"
+                android:layout_height="64dp"
+                android:text="@string/setup_button_launch_game"
+                android:textAllCaps="false"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.06"
+                app:cornerRadius="32dp"
+                app:icon="@drawable/ic_gzh_play"
+                app:iconSize="26dp"
+                app:iconGravity="textStart"
+                app:backgroundTint="@color/gzh_primary"
+                android:textColor="@color/gzh_primary_dark"
+                app:iconTint="@color/gzh_primary_dark"
+                app:elevation="6dp" />
+
+            <TextView
+                android:id="@+id/tv_launch_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="14dp"
+                android:text="@string/setup_play_subtitle"
+                android:textSize="12sp"
+                android:textColor="@color/gzh_on_surface_faint" />
+
+            <!-- 3. Game Selection Card -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_game_selector"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="2dp"
+                app:cardBackgroundColor="@color/gzh_surface_container"
+                app:strokeWidth="1dp"
+                app:strokeColor="@color/gzh_outline"
+                android:layout_marginBottom="12dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/gzh_card_padding">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:src="@drawable/ic_gzh_play"
+                            app:tint="@color/gzh_primary" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/setup_card_game"
+                            android:textSize="16sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/gzh_on_surface" />
+
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="10dp"
+                        android:text="@string/setup_game_desc"
+                        android:textSize="12sp"
+                        android:textColor="@color/gzh_on_surface_variant" />
+
+                    <!-- Game Selector Segmented Toggle Group -->
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/toggle_game"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:singleSelection="true"
+                        app:selectionRequired="true">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_game_zh"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/setup_game_zero_hour"
+                            style="@style/Widget.Material3.Button.OutlinedButton" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_game_generals"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/setup_game_generals"
+                            style="@style/Widget.Material3.Button.OutlinedButton" />
+
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/gzh_outline_variant"
+                        android:layout_marginTop="12dp"
+                        android:layout_marginBottom="8dp" />
+
+                    <!-- Skip Intro Switch -->
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switch_skip_intro"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/setup_switch_skip_intro"
+                        android:textColor="@color/gzh_on_surface"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/setup_switch_skip_intro_desc"
+                        android:textSize="12sp"
+                        android:textColor="@color/gzh_on_surface_variant" />
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- 4. Game Directory Card -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_directory"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="2dp"
+                app:cardBackgroundColor="@color/gzh_surface_container"
+                app:strokeWidth="1dp"
+                app:strokeColor="@color/gzh_outline"
+                android:layout_marginBottom="12dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/gzh_card_padding">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:src="@drawable/ic_gzh_folder"
+                            app:tint="@color/gzh_primary" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/setup_card_game_directory"
+                            android:textSize="16sp"
+                            android:textStyle="bold"
+                            android:textColor="@color/gzh_on_surface" />
+
+                        <TextView
+                            android:id="@+id/tv_folder_status_badge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="CHECKING..."
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:paddingTop="3dp"
+                            android:paddingBottom="3dp"
+                            android:background="@color/gzh_surface_container_high"
+                            android:textColor="@color/gzh_status_warn" />
+
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_game_path"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textIsSelectable="true"
+                        android:textSize="13sp"
+                        android:textColor="@color/gzh_on_surface"
+                        android:maxLines="2"
+                        android:ellipsize="middle"
+                        tools:text="/storage/emulated/0/Generals" />
+
+                    <TextView
+                        android:id="@+id/tv_folder_status_detail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textSize="11sp"
+                        android:textColor="@color/gzh_status_ok"
+                        android:textStyle="bold"
+                        tools:text="All required .big archives detected" />
+
+                    <!-- Horizontally oriented, full-width action buttons (NO vertical squished text) -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_change_folder"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:minHeight="48dp"
+                        android:text="@string/setup_button_change_folder"
+                        android:textAllCaps="false"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        app:icon="@drawable/ic_gzh_folder"
+                        style="@style/Widget.Material3.Button.TonalButton" />
+
+                    <!-- Relocated Import Map Button (Core game action on Home) -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_home_import_map"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:minHeight="48dp"
+                        android:text="@string/setup_tools_import_map"
+                        android:textAllCaps="false"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        app:icon="@drawable/ic_gzh_download"
+                        style="@style/Widget.Material3.Button.TonalButton" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/setup_tools_import_map_desc"
+                        android:textSize="11sp"
+                        android:textColor="@color/gzh_on_surface_faint" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_clear_folder"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:minHeight="44dp"
+                        android:text="@string/setup_button_clear_game_folder"
+                        android:textAllCaps="false"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        app:icon="@drawable/ic_gzh_broom"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:textColor="@color/gzh_error"
+                        app:iconTint="@color/gzh_error"
+                        app:strokeColor="@color/gzh_error" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/setup_clear_folder_caption"
+                        android:textSize="11sp"
+                        android:textColor="@color/gzh_on_surface_faint" />
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- 5. Quick Shortcut: Touch Controls & Multiplayer -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="2dp"
+                app:cardBackgroundColor="@color/gzh_surface_container"
+                app:strokeWidth="1dp"
+                app:strokeColor="@color/gzh_outline">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/gzh_card_padding">
+
+                    <LinearLayout
+                        android:id="@+id/row_open_touch_controls"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:background="?attr/selectableItemBackground"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="6dp">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:src="@drawable/ic_gzh_sliders"
+                            app:tint="@color/gzh_primary" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="10dp"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/setup_card_touch_controls"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/gzh_on_surface" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/setup_touch_controls_btn_desc"
+                                android:textSize="11sp"
+                                android:textColor="@color/gzh_on_surface_variant" />
+
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:src="@drawable/ic_gzh_chevron"
+                            app:tint="@color/gzh_on_surface_faint" />
+
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/gzh_outline_variant"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginBottom="8dp" />
+
+                    <LinearLayout
+                        android:id="@+id/row_open_online"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:background="?attr/selectableItemBackground"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="6dp">
+
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:src="@drawable/ic_gzh_account"
+                            app:tint="@color/gzh_secondary" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:layout_marginStart="10dp"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/setup_card_online"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/gzh_on_surface" />
+
+                            <TextView
+                                android:id="@+id/tv_online_status_home"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/setup_online_signed_out"
+                                android:textSize="11sp"
+                                android:textColor="@color/gzh_on_surface_variant" />
+
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:src="@drawable/ic_gzh_chevron"
+                            app:tint="@color/gzh_on_surface_faint" />
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+        </LinearLayout>
+
+    </LinearLayout>
+
+</ScrollView>

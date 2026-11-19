@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_logs"
+        android:icon="@drawable/ic_gzh_doc"
+        android:title="@string/setup_button_view_logs"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_touch"
+        android:icon="@drawable/ic_gzh_sliders"
+        android:title="@string/setup_button_touch_controls"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_online"
+        android:icon="@drawable/ic_gzh_account"
+        android:title="@string/setup_button_online_account"
+        app:showAsAction="never" />
+</menu>

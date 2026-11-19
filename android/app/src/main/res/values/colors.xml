@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- True Deep Black & Dark Grey AMOLED Palette (Zero eye strain) -->
+
+    <!-- Ground + surface ladder: True Deep Black and Dark Greys -->
+    <color name="gzh_background">#000000</color>
+    <color name="gzh_surface">#121212</color>
+    <color name="gzh_surface_container_low">#161616</color>
+    <color name="gzh_surface_container">#1E1E1E</color>
+    <color name="gzh_surface_container_high">#262626</color>
+    <color name="gzh_surface_container_highest">#303030</color>
+
+    <!-- Content on those surfaces -->
+    <color name="gzh_on_surface">#FFFFFF</color>
+    <color name="gzh_on_surface_variant">#CCCCCC</color>
+    <color name="gzh_on_surface_faint">#888888</color>
+    <color name="gzh_outline">#333333</color>
+    <color name="gzh_outline_variant">#222222</color>
+
+    <!-- Primary Accent: Electric Cyan (#00E5FF) -->
+    <color name="gzh_primary">#00E5FF</color>
+    <color name="gzh_on_primary">#000000</color>
+    <color name="gzh_primary_container">#003E47</color>
+    <color name="gzh_on_primary_container">#80F4FF</color>
+    <color name="gzh_primary_dark">#000000</color>
+    <color name="gzh_accent">#00E5FF</color>
+
+    <!-- Secondary: Tactical Slate -->
+    <color name="gzh_secondary">#4DD0E1</color>
+    <color name="gzh_on_secondary">#000000</color>
+    <color name="gzh_secondary_container">#00363A</color>
+    <color name="gzh_on_secondary_container">#B2EBF2</color>
+
+    <!-- Tactical Gold -->
+    <color name="gzh_gold">#FFB300</color>
+
+    <!-- Alert / Danger actions -->
+    <color name="gzh_tertiary">#FF5252</color>
+    <color name="gzh_on_tertiary">#FFFFFF</color>
+    <color name="gzh_tertiary_container">#3E1010</color>
+    <color name="gzh_on_tertiary_container">#FFDAD6</color>
+
+    <color name="gzh_error">#FF5252</color>
+    <color name="gzh_on_error">#FFFFFF</color>
+    <color name="gzh_error_container">#3E1010</color>
+    <color name="gzh_on_error_container">#FFDAD6</color>
+
+    <!-- Disabled state -->
+    <color name="gzh_on_surface_disabled">#61FFFFFF</color>
+    <color name="gzh_container_disabled">#1FFFFFFF</color>
+    <color name="gzh_ripple_light">#1F00E5FF</color>
+    <color name="gzh_ripple_primary">#3300E5FF</color>
+
+    <!-- Semantic status colours -->
+    <color name="gzh_status_ok">#4ADE80</color>
+    <color name="gzh_status_warn">#FFD54F</color>
+    <color name="gzh_status_error">#FF5252</color>
+    <color name="gzh_status_green">#4ADE80</color>
+</resources>
