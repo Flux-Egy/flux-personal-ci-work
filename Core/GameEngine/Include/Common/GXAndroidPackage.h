@@ -26,7 +26,7 @@ inline const char *gxAndroidPackageName()
 				*colon = '\0';
 		}
 		if (name[0] == '\0' || strchr(name, '.') == nullptr)
-			snprintf(name, sizeof(name), "%s", "com.generalsx.flux.personal"); // v1.4.2-personal
+			snprintf(name, sizeof(name), "%s", "com.generalsx.flux.netv2"); // v2-network-overhaul fallback only
 	}
 	return name;
 }
