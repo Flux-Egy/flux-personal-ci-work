@@ -10,8 +10,9 @@ So a GO layout becomes a Flux layout by putting the retail callbacks back:
 - every window that also exists in the retail layout gets that window's SYSTEM / INPUT / TOOLTIP / DRAW callbacks;
 - a window only GO has keeps a callback Flux registers, and gets "[None]" for one Flux does not know.
 
-A screen is written only when every window name Flux's code looks up for it is present (otherwise the menu code would
-dereference a missing window). Input: go_wnd_layouts.py output and the retail WindowZH.big. Output: <out>/Window/Menus.
+Windows Flux's code looks up that GO's layout dropped (ladder stats, buddy add/delete, map radio buttons, ...) are copied
+from the retail layout at their retail rect, as children of the screen's root window, so the menu code never dereferences
+a missing window; --report-overlaps then lists where an injected window lands on top of GO's layout. Input: go_wnd_layouts.py output and the retail WindowZH.big. Output: <out>/Window/Menus.
 
 Usage: flux_map_genonline.py --retail <WindowZH.big> --go <go_wnd_layouts output dir> --out <dir> [--repo <flux root>]
 """
@@ -117,6 +118,47 @@ def map_screen(go_text, retail_text, lexicon):
     return "".join(out), changes
 
 
+def window_block(text, full_name):
+    """The WINDOW ... END block (with its children) of the window named full_name, and its indent; None if absent."""
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        m = NAME_RE.match(line)
+        if not m or m.group(1) != full_name:
+            continue
+        j = i
+        while j >= 0 and lines[j].strip() != "WINDOW":
+            j -= 1
+        indent = len(lines[j]) - len(lines[j].lstrip(" "))
+        k = j + 1
+        while k < len(lines) and not (lines[k].strip() == "END" and len(lines[k]) - len(lines[k].lstrip(" ")) == indent):
+            k += 1
+        return "".join(lines[j:k + 1]), indent
+    return None
+
+
+def inject_windows(go_text, retail_text, flux_name, missing):
+    """Copy each missing window from the retail layout into the GO root window, before its ENDALLCHILDREN."""
+    nl = "\r\n" if "\r\n" in go_text else "\n"
+    blocks, injected = [], []
+    for name in missing:
+        found = window_block(retail_text, f"{flux_name}:{name}")
+        if found is None:
+            continue
+        block, indent = found
+        shift = 2 - indent  # the root's children sit at 2 spaces
+        out = []
+        for line in block.splitlines():
+            out.append((" " * shift + line) if shift >= 0 else line[-shift:] if line.startswith(" " * -shift) else line)
+        blocks.append("  CHILD" + nl + nl.join(out) + nl)
+        injected.append(name)
+    if not blocks:
+        return go_text, injected
+    pos = go_text.rfind("  ENDALLCHILDREN")
+    if pos == -1:
+        return go_text, []
+    return go_text[:pos] + "".join(blocks) + go_text[pos:], injected
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--retail", type=Path, required=True)
@@ -138,9 +180,14 @@ def main():
         go_text = go_files[0].read_text("latin-1")
         have = {n.split(":", 1)[1] for n in window_callbacks(go_text)[0] if n.startswith(flux_name + ":")}
         missing = sorted(looked.get(flux_name, set()) - have)
+        injected = []
         if missing:
-            print(f"skip   {flux_name}: Flux looks up windows GO's layout lacks: {', '.join(missing)}")
-            continue
+            go_text, injected = inject_windows(go_text, retail[flux_name], flux_name, missing)
+            # A name the retail layout lacks too is an optional lookup: Flux runs on the retail layouts today, so its
+            # code already copes with that window being absent (the same rule as wnd_lint's missing-name).
+            optional = sorted(set(missing) - set(injected))
+            if optional:
+                print(f"note   {flux_name}: optional lookups absent from retail and GO alike: {', '.join(optional)}")
         text, changes = map_screen(go_text, retail[flux_name], lexicon)
         unknown = sorted({v for w in window_callbacks(text)[0].values() for v in w.values()} - lexicon - {"[None]", ""})
         if unknown:
@@ -148,7 +195,8 @@ def main():
             status = 1
             continue
         (args.out / "Window" / "Menus" / flux_name).write_bytes(text.encode("latin-1"))
-        print(f"wrote  {flux_name} from {go_name} ({changes} callbacks set to Flux's)")
+        print(f"wrote  {flux_name} from {go_name} ({changes} callbacks set to Flux's"
+              + (f"; from retail: {', '.join(injected)})" if injected else ")"))
     return status
 
 
