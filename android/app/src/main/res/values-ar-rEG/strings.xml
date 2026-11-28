@@ -965,6 +965,7 @@
     <string name="home_settings_summary">الجرافيكس: %1$s · %2$d FPS · الكنترولز: %3$s</string>
     <string name="news_title">الأخبار</string>
     <string name="news_open">افتح</string>
+    <string name="news_open_telegram">زور التيليجرام</string>
     <string name="home_health_title">قبل ما تلعب</string>
     <string name="home_health_diagnostics">تسجيل التشخيص شغال (%1$d اختيار): بيبطّأ اللعبة.</string>
     <string name="home_health_turn_off">اقفلهم كلهم</string>

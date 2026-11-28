@@ -1014,6 +1014,7 @@
     <string name="home_settings_summary">Graphics: %1$s · %2$d FPS · Controls: %3$s</string>
     <string name="news_title">News</string>
     <string name="news_open">Open</string>
+    <string name="news_open_telegram">Visit Telegram</string>
     <string name="home_health_title">Before you play</string>
     <string name="home_health_diagnostics">Diagnostic logging is on (%1$d switch(es)): it slows the game down.</string>
     <string name="home_health_turn_off">Turn them all off</string>

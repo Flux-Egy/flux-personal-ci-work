@@ -1006,6 +1006,7 @@
     <string name="home_settings_summary">Графіка: %1$s · %2$d FPS · Керування: %3$s</string>
     <string name="news_title">Новини</string>
     <string name="news_open">Відкрити</string>
+    <string name="news_open_telegram">Відкрити Telegram</string>
     <string name="home_health_title">Перед грою</string>
     <string name="home_health_diagnostics">Увімкнено діагностичне журналювання (перемикачів: %1$d): воно сповільнює гру.</string>
     <string name="home_health_turn_off">Вимкнути всі</string>

@@ -1006,6 +1006,7 @@
     <string name="home_settings_summary">Grafika: %1$s · %2$d FPS · Upravjanje: %3$s</string>
     <string name="news_title">Novosti</string>
     <string name="news_open">Otvoriti</string>
+    <string name="news_open_telegram">Posětiti Telegram</string>
     <string name="home_health_title">Prěd igroju</string>
     <string name="home_health_diagnostics">Diagnostično zapisyvanje je vključeno (%1$d opcij): ono spomaljuje igru.</string>
     <string name="home_health_turn_off">Izključiti vse</string>

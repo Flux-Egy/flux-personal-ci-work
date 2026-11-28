@@ -1008,6 +1008,7 @@
     <string name="home_settings_summary">Графика: %1$s · %2$d FPS · Управление: %3$s</string>
     <string name="news_title">Новости</string>
     <string name="news_open">Открыть</string>
+    <string name="news_open_telegram">Открыть Telegram</string>
     <string name="home_health_title">Перед игрой</string>
     <string name="home_health_diagnostics">Включено диагностическое логирование (переключателей: %1$d): оно замедляет игру.</string>
     <string name="home_health_turn_off">Выключить все</string>

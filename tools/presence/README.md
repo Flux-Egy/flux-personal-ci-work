@@ -34,6 +34,17 @@ Check it: `curl -s -X POST <URL>/v1/presence -d '{"id":"000000000000000000000000
 
 ## News line
 
-`GET /v1/news` answers `{"text": NEWS_TEXT, "url": NEWS_URL}` for the launcher's Home (NewsFeed.java, refreshed at most
-hourly per phone). Set or clear the two variables in the Cloudflare dashboard: Workers & Pages -> flux-presence ->
-Settings -> Variables and Secrets (plain text). An empty NEWS_TEXT shows nothing. Redeploy with `npx wrangler deploy --keep-vars`, which keeps the dashboard variables.
+`GET /v1/news?lang=<XX>` answers `{"text", "buttons": [{"label", "url"}], "url"}` for the launcher's Home (NewsFeed.java).
+Set the variables in the Cloudflare dashboard: Workers & Pages -> flux-presence -> Settings -> Variables and Secrets
+(plain text). Every text can be given per launcher language with a suffix: `_EN _AR _DE _ES _FA _FR _ISV _KO _PL
+_PT_BR _RU _UK _ZH`; without one (or when that language is not set) the plain variable is used.
+
+| Variable | What it is |
+|---|---|
+| `NEWS_TEXT`, `NEWS_TEXT_AR`, ... | The news text. Empty `NEWS_TEXT`: no news card. |
+| `NEWS_LINK1` ... `NEWS_LINK4` | A button's link (https). Up to four buttons. |
+| `NEWS_LINK1_LABEL`, `NEWS_LINK1_LABEL_AR`, ... | That button's text. Empty: "Visit Telegram" for a Telegram link, "Open" otherwise, in the player's language. |
+| `NEWS_URL` | The older single link (1.5 / 12217 reads only `text` and `url`); used as `NEWS_LINK1` when that is not set. |
+
+1.5 (12217) asks without a language and shows `NEWS_TEXT` and `NEWS_URL`; keep `NEWS_TEXT` readable for everyone.
+Phones ask at most hourly, or at every start while they have no news. Redeploy with `npx wrangler deploy --keep-vars`.

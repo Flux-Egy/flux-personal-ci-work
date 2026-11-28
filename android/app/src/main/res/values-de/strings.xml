@@ -1006,6 +1006,7 @@
     <string name="home_settings_summary">Grafik: %1$s · %2$d FPS · Steuerung: %3$s</string>
     <string name="news_title">Neuigkeiten</string>
     <string name="news_open">Öffnen</string>
+    <string name="news_open_telegram">Telegram besuchen</string>
     <string name="home_health_title">Vor dem Spielen</string>
     <string name="home_health_diagnostics">Diagnose-Logging ist an (%1$d Schalter): es bremst das Spiel.</string>
     <string name="home_health_turn_off">Alle ausschalten</string>

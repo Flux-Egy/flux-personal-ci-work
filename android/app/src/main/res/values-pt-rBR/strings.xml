@@ -1006,6 +1006,7 @@
     <string name="home_settings_summary">Gráficos: %1$s · %2$d FPS · Controles: %3$s</string>
     <string name="news_title">Novidades</string>
     <string name="news_open">Abrir</string>
+    <string name="news_open_telegram">Visitar o Telegram</string>
     <string name="home_health_title">Antes de jogar</string>
     <string name="home_health_diagnostics">O log de diagnóstico está ligado (%1$d opção(ões)): deixa o jogo lento.</string>
     <string name="home_health_turn_off">Desligar todos</string>

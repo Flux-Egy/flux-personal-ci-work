@@ -70,11 +70,24 @@ export default {
       const stub = env.PRESENCE.get(env.PRESENCE.idFromName("global"));
       return stub.fetch(request);
     }
-    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 The launcher's news line (NewsFeed.java): the owner sets
-    // NEWS_TEXT (and NEWS_URL) under the Worker's Settings -> Variables; empty text shows nothing.
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 The launcher's news line (NewsFeed.java). Variables, all set
+    // in the dashboard (Settings -> Variables), every text optionally per launcher language with a suffix
+    // (_AR, _DE, _ES, _FA, _FR, _ISV, _KO, _PL, _PT_BR, _RU, _UK, _ZH; none = English / fallback):
+    //   NEWS_TEXT[_XX]                      the text; empty: no news card
+    //   NEWS_LINK1 .. NEWS_LINK4            a button's link (https only)
+    //   NEWS_LINK1_LABEL[_XX] .. _LINK4_..  that button's text (empty: "Visit Telegram" / "Open" in the app)
+    //   NEWS_URL                            older single link, used as NEWS_LINK1 when that is not set
     if (request.method === "GET" && url.pathname === "/v1/news") {
-      return new Response(JSON.stringify({ text: env.NEWS_TEXT || "", url: env.NEWS_URL || "" }), {
-        headers: { "content-type": "application/json", "cache-control": "public, max-age=300" },
+      const lang = (url.searchParams.get("lang") || "").toUpperCase().replace(/[^A-Z_]/g, "").slice(0, 6);
+      const pick = (base) => (lang && env[base + "_" + lang]) || env[base] || "";
+      const buttons = [];
+      for (let i = 1; i <= 4; i++) {
+        const link = env["NEWS_LINK" + i] || (i === 1 ? env.NEWS_URL || "" : "");
+        if (!link) continue;
+        buttons.push({ label: pick("NEWS_LINK" + i + "_LABEL"), url: link });
+      }
+      return new Response(JSON.stringify({ text: pick("NEWS_TEXT"), url: buttons.length ? buttons[0].url : "", buttons }), {
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
       });
     }
     if (request.method === "GET" && url.pathname === "/") {
