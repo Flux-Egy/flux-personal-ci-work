@@ -298,7 +298,9 @@ class GnsSignalingClient
 			(void)hConn;
 
 			std::vector<uint8_t> vecPayload(cbMsg);
-			memcpy_s(vecPayload.data(), vecPayload.size(), pMsg, cbMsg);
+			// Flux: memcpy_s is MSVC-only; the vector is exactly cbMsg bytes, so memcpy is the same copy.
+			if (cbMsg > 0)
+				memcpy(vecPayload.data(), pMsg, (size_t)cbMsg);
 
 			m_pOwner->Send(m_targetUserID, vecPayload);
 			return true;

@@ -2334,7 +2334,7 @@ def main():
         total += len(info["changes"])
         if info["changes"]:
             print(f"{name}: {len(info['changes'])} rects changed")
-    print(f"wrote {len(results)} layouts into {DATA.relative_to(ROOT).as_posix()}/{args.game if args.game == 'generals' else 'core and zerohour'}, {total} rects changed")
+    print(f"wrote {len(results)} layouts into {DATA.as_posix()}/{args.game if args.game == 'generals' else 'core and zerohour'}, {total} rects changed")
     return 0
 
 
