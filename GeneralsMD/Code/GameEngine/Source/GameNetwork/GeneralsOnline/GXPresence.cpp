@@ -24,7 +24,7 @@ namespace GXPresence
 	// stop every report (GXRemoteConfig::get returns the fallback for an empty value, so empty cannot mean off).
 	static const char *const kDefaultURL = "https://flux-presence.flux-generals.workers.dev/v1/presence";
 
-	static const auto kOnlineInterval = std::chrono::seconds(180);
+	static const auto kOnlineInterval = std::chrono::seconds(300); // GeneralsX @tweak Flux Build 28/11/2026 v1.5 12219 was 180 s: room on the free plan
 	static const auto kSearchInterval = std::chrono::seconds(60);
 
 	namespace

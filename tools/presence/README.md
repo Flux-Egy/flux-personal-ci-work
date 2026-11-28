@@ -48,3 +48,39 @@ _PT_BR _RU _UK _ZH`; without one (or when that language is not set) the plain va
 
 1.5 (12217) asks without a language and shows `NEWS_TEXT` and `NEWS_URL`; keep `NEWS_TEXT` readable for everyone.
 Phones ask at most hourly, or at every start while they have no news. Redeploy with `npx wrangler deploy --keep-vars`.
+
+## Polls and suggestions
+
+Shown in the news card of 12219 and later (variables as for the news; `_XX` = per language):
+
+| Variable | What it is |
+|---|---|
+| `POLL_ID` | The poll's name (letters, digits, `-`, `_`). Change it to start a new poll; votes are kept per id. |
+| `POLL_QUESTION[_XX]` | The question. Empty: no poll. |
+| `POLL_OPTIONS[_XX]` | The choices, separated by `|`, 2 to 10. Keep the same order in every language. |
+| `FEEDBACK_ON` | `1` shows the suggestion box. |
+| `FEEDBACK_PROMPT[_XX]` | Its title (empty: "Your suggestions" in the player's language). |
+
+One vote per poll and phone (a random id the launcher keeps, not tied to the player); up to 3 suggestions a day per
+phone and 30 per address, 500 characters, the newest 5000 kept (Durable Object `Community`, SQLite storage).
+Read them at `https://flux-presence.flux-generals.workers.dev/v1/admin?key=<ADMIN_KEY>` (polls and suggestions on
+one page). ADMIN_KEY is a Worker secret: change it with `npx wrangler secret put ADMIN_KEY`.
+
+## Telegram bot (suggestions to your Telegram)
+
+1. In Telegram, talk to @BotFather: `/newbot`, give it a name and a username; it answers with a token.
+2. Cloudflare dashboard -> Workers & Pages -> flux-presence -> Settings -> Variables and Secrets -> Add, type
+   **Secret**, name `TELEGRAM_BOT_TOKEN`, value: the token. (Never paste the token anywhere else.)
+3. Open your new bot in Telegram and send `/start`.
+4. Open `https://flux-presence.flux-generals.workers.dev/v1/admin/telegram?key=<ADMIN_KEY>` once: it finds your chat,
+   connects the bot (a webhook with its own secret) and the bot says "Flux bot connected".
+Then every suggestion arrives as a message, and in that chat only the bot answers `/results` (votes per poll) and
+`/suggestions` (the latest 15). Players can change or take back their vote (12219+): one vote per phone and poll.
+
+## Managing the news from the bot (12219+ shows pictures)
+
+After the bot is connected, the owner's chat with it edits what the launcher shows; the first edit starts from the
+dashboard variables, and from then the bot's settings win (kept in the Community object; /clearnews empties them).
+Send /help to the bot for the list: /news [lang] text, /link n url [text], /label n [lang] text, /unlink n,
+/poll [lang] Question? | a | b, /endpoll, /feedback on|off|[lang] title, a photo (the news picture, 1.5 MB at most),
+/noimage, /clearnews, /show, /results, /suggestions. Language codes: en ar de es fa fr isv ko pl pt_br ru uk zh.

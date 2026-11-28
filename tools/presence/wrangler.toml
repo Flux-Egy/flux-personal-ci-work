@@ -11,3 +11,16 @@ class_name = "Presence"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Presence"]
+
+# GeneralsX @feature Flux Build 28/11/2026 v1.5 12219 Polls and suggestions (worker.js Community), in SQLite storage.
+[[durable_objects.bindings]]
+name = "COMMUNITY"
+class_name = "Community"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Community"]
+
+# GeneralsX @feature Flux Build 28/11/2026 v1.5 12219 automatic translation of the news (Workers AI, free daily allowance)
+[ai]
+binding = "AI"

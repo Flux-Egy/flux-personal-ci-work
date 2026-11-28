@@ -97,11 +97,17 @@ final class NewsFeed {
             return;
         }
         String text = o.optString("text", "").trim();
-        if (text.isEmpty()) return;
+        final JSONObject poll = o.optJSONObject("poll");
+        final JSONObject feedback = o.optJSONObject("feedback");
+        if (text.isEmpty() && poll == null && feedback == null) return;
         if (text.length() > 600) text = text.substring(0, 600);
         LinearLayout card = UiKit.card(slot);
         UiKit.sectionHeader(card, R.drawable.ic_gzh_info, activity.getString(R.string.news_title), false);
-        UiKit.body(card, text);
+        // GeneralsX @feature Flux Build 28/11/2026 v1.5 12219 (owner) The news picture, sent to the bot: loaded off the
+        // UI thread from the Worker (only its own https address), at most 2 MB, scaled to the card's width.
+        final String image = o.optString("image", "");
+        if (image.startsWith(BASE + "/v1/news/image")) addImage(activity, card, image);
+        if (!text.isEmpty()) UiKit.body(card, text);
         org.json.JSONArray buttons = o.optJSONArray("buttons");
         if ((buttons == null || buttons.length() == 0) && !o.optString("url", "").isEmpty()) {
             buttons = new org.json.JSONArray(); // an older Worker: one link, no text
@@ -127,5 +133,217 @@ final class NewsFeed {
                 }
             });
         }
+        if (poll != null) addPoll(activity, card, poll);
+        if (feedback != null) addFeedback(activity, card, feedback);
+    }
+
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12219 Polls and suggestions (owner), on the counter Worker
+    // (/v1/poll, /v1/feedback). The voter is a random id kept in this app's preferences (not the presence id, nothing
+    // about the player). One vote per poll; the results show once voted. Suggestions: up to 500 characters, 3 a day.
+    private static final String BASE = "https://flux-presence.flux-generals.workers.dev";
+
+    private static void addImage(final Activity activity, final LinearLayout card, final String url) {
+        final android.widget.ImageView view = new android.widget.ImageView(activity);
+        view.setAdjustViewBounds(true);
+        view.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        view.setMaxHeight(UiKit.dp(activity, 260));
+        view.setVisibility(android.view.View.GONE);
+        card.addView(view, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        new Thread(() -> {
+            android.graphics.Bitmap bmp = null;
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(5000);
+                c.setReadTimeout(8000);
+                if (c.getResponseCode() == 200) {
+                    try (InputStream in = c.getInputStream()) {
+                        byte[] buf = new byte[16384];
+                        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            b.write(buf, 0, n);
+                            if (b.size() > 2 * 1024 * 1024) return;
+                        }
+                        byte[] data = b.toByteArray();
+                        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                        o.inJustDecodeBounds = true;
+                        android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o);
+                        int sample = 1;
+                        while (o.outWidth / sample > 1600 || o.outHeight / sample > 1600) sample *= 2;
+                        android.graphics.BitmapFactory.Options d = new android.graphics.BitmapFactory.Options();
+                        d.inSampleSize = sample;
+                        bmp = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, d);
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            final android.graphics.Bitmap shown = bmp;
+            if (shown == null) return;
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                view.setImageBitmap(shown);
+                view.setVisibility(android.view.View.VISIBLE);
+            });
+        }, "gx-news-image").start();
+    }
+
+    static String voterId(android.content.Context ctx) {
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
+        String id = prefs.getString("voter", "");
+        if (!id.matches("[0-9a-f]{32}")) {
+            java.security.SecureRandom r = new java.security.SecureRandom();
+            byte[] b = new byte[16];
+            r.nextBytes(b);
+            StringBuilder sb = new StringBuilder();
+            for (byte x : b) sb.append(String.format(java.util.Locale.ROOT, "%02x", x));
+            id = sb.toString();
+            prefs.edit().putString("voter", id).apply();
+        }
+        return id;
+    }
+
+    /** One request to the Worker off the UI thread; the JSON answer (or null) on the UI thread. */
+    private static void call(final Activity activity, final String path, final String body,
+                             final java.util.function.Consumer<JSONObject> done) {
+        new Thread(() -> {
+            JSONObject answer = null;
+            int code = -1;
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(BASE + path).openConnection();
+                c.setConnectTimeout(5000);
+                c.setReadTimeout(5000);
+                if (body != null) {
+                    c.setRequestMethod("POST");
+                    c.setDoOutput(true);
+                    c.setRequestProperty("Content-Type", "application/json");
+                    try (java.io.OutputStream out = c.getOutputStream()) {
+                        out.write(body.getBytes(StandardCharsets.UTF_8));
+                    }
+                }
+                code = c.getResponseCode();
+                try (InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream()) {
+                    if (in != null) {
+                        byte[] buf = new byte[8192];
+                        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                        int n;
+                        while ((n = in.read(buf)) > 0 && b.size() < 32768) b.write(buf, 0, n);
+                        answer = new JSONObject(new String(b.toByteArray(), StandardCharsets.UTF_8));
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            final JSONObject a = answer;
+            final int status = code;
+            if (a != null && status >= 400) {
+                try {
+                    a.put("status", status);
+                } catch (Exception ignored) {
+                }
+            }
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                done.accept(a);
+            });
+        }, "gx-news-call").start();
+    }
+
+    private static void addPoll(final Activity activity, final LinearLayout card, final JSONObject poll) {
+        final String id = poll.optString("id", "");
+        final org.json.JSONArray options = poll.optJSONArray("options");
+        if (id.isEmpty() || options == null || options.length() < 2) return;
+        UiKit.body(card, poll.optString("question", ""));
+        final LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        card.addView(box, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        final String voter = voterId(activity);
+        final boolean[] changing = { false }; // "Change my vote": the choices again, with the current one marked
+        final java.util.function.Consumer<JSONObject> show = new java.util.function.Consumer<JSONObject>() {
+            @Override
+            public void accept(JSONObject a) {
+                if (!box.isAttachedToWindow() && box.getParent() == null) return;
+                box.removeAllViews();
+                final int mine = a == null ? -1 : a.optInt("mine", -1);
+                final java.util.function.Consumer<JSONObject> self = this;
+                if (mine < 0 || changing[0]) {
+                    changing[0] = false;
+                    for (int i = 0; i < options.length() && i < 10; i++) {
+                        final int opt = i;
+                        UiKit.button(box, UiKit.BTN_TONAL, R.drawable.ic_gzh_check,
+                            (i == mine ? "✔ " : "") + options.optString(i), () -> {
+                            box.removeAllViews();
+                            UiKit.caption(box, activity.getString(R.string.news_poll_sending));
+                            String body = "{\"poll\":" + JSONObject.quote(id) + ",\"voter\":\"" + voter + "\",\"option\":" + opt + "}";
+                            call(activity, "/v1/poll", body, self);
+                        });
+                    }
+                    if (mine >= 0) {
+                        // GeneralsX @feature Flux Build 28/11/2026 v1.5 12219 (owner) take the vote back
+                        UiKit.button(box, UiKit.BTN_TONAL, R.drawable.ic_gzh_trash, activity.getString(R.string.news_poll_cancel), () -> {
+                            box.removeAllViews();
+                            UiKit.caption(box, activity.getString(R.string.news_poll_sending));
+                            String body = "{\"poll\":" + JSONObject.quote(id) + ",\"voter\":\"" + voter + "\",\"option\":-1}";
+                            call(activity, "/v1/poll", body, self);
+                        });
+                    }
+                    if (a == null) UiKit.caption(box, activity.getString(R.string.news_poll_offline));
+                    return;
+                }
+                JSONObject counts = a.optJSONObject("counts");
+                int total = 0;
+                for (int i = 0; i < options.length(); i++) total += counts == null ? 0 : counts.optInt(String.valueOf(i), 0);
+                for (int i = 0; i < options.length() && i < 10; i++) {
+                    int n = counts == null ? 0 : counts.optInt(String.valueOf(i), 0);
+                    int pct = total == 0 ? 0 : Math.round(n * 100f / total);
+                    UiKit.caption(box, (i == mine ? "✔ " : "") + options.optString(i) + " — " + pct + "%");
+                }
+                UiKit.caption(box, activity.getString(R.string.news_poll_votes, total));
+                final JSONObject last = a;
+                UiKit.button(box, UiKit.BTN_TONAL, R.drawable.ic_gzh_refresh, activity.getString(R.string.news_poll_change), () -> {
+                    changing[0] = true;
+                    self.accept(last);
+                });
+            }
+        };
+        call(activity, "/v1/poll?poll=" + Uri.encode(id) + "&voter=" + voter, null, show);
+    }
+
+    private static void addFeedback(final Activity activity, final LinearLayout card, JSONObject feedback) {
+        String prompt = feedback.optString("prompt", "").trim();
+        UiKit.body(card, prompt.isEmpty() ? activity.getString(R.string.news_feedback_title) : prompt);
+        final android.widget.EditText field = new android.widget.EditText(activity);
+        field.setHint(R.string.news_feedback_hint);
+        field.setMinLines(2);
+        field.setMaxLines(6);
+        field.setFilters(new android.text.InputFilter[] { new android.text.InputFilter.LengthFilter(500) });
+        field.setTextColor(UiKit.color(activity, R.color.gzh_on_surface));
+        card.addView(field, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        UiKit.caption(card, activity.getString(R.string.news_feedback_note));
+        UiKit.button(card, UiKit.BTN_TONAL, R.drawable.ic_gzh_share, activity.getString(R.string.news_feedback_send), () -> {
+            String text = field.getText().toString().trim();
+            if (text.length() < 3) return;
+            try {
+                JSONObject body = new JSONObject();
+                body.put("voter", voterId(activity));
+                body.put("text", text);
+                body.put("lang", langCode(activity));
+                body.put("version", BuildConfig.VERSION_NAME + " " + BuildConfig.VERSION_CODE);
+                call(activity, "/v1/feedback", body.toString(), a -> {
+                    int msg = a != null && a.optBoolean("ok") ? R.string.news_feedback_sent
+                        : a != null && a.optInt("status") == 429 ? R.string.news_feedback_limit : R.string.news_feedback_failed;
+                    if (msg == R.string.news_feedback_sent) field.setText("");
+                    android.widget.Toast.makeText(activity, msg, android.widget.Toast.LENGTH_LONG).show();
+                });
+            } catch (Exception ignored) {
+            }
+        });
     }
 }
