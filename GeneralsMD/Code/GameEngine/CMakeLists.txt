@@ -1147,6 +1147,7 @@ set(GAMEENGINE_SRC
     # (32ae5135) as the rest of the module.
     Include/GameNetwork/GeneralsOnline/NetworkBitstream.h
     Include/GameNetwork/GeneralsOnline/NetworkMesh.h
+    Include/GameNetwork/GeneralsOnline/GXPresence.h
     Include/GameNetwork/GeneralsOnline/NetworkPacket.h
     Include/GameNetwork/GeneralsOnline/NextGenMP_defines.h
     Include/GameNetwork/GeneralsOnline/NextGenTransport.h
@@ -1159,6 +1160,7 @@ set(GAMEENGINE_SRC
     Include/GameNetwork/GeneralsOnline/OnlineServices_StatsInterface.h
     Include/GameNetwork/GeneralsOnline/PluginInterfaces.h
     Source/GameNetwork/GeneralsOnline/GeneralsOnline_AndroidGlue.cpp
+    Source/GameNetwork/GeneralsOnline/GXPresence.cpp
     Source/GameNetwork/GeneralsOnline/GeneralsOnline_Settings.cpp
     Source/GameNetwork/GeneralsOnline/HTTP/HTTPManager.cpp
     Source/GameNetwork/GeneralsOnline/HTTP/HTTPRequest.cpp

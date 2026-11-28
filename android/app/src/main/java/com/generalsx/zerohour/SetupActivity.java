@@ -311,6 +311,44 @@ public class SetupActivity extends Activity {
         moveOffVulkanOnce();
         maybeShowSupportPopup();
         maybeShowPerformanceDisclaimerDialog();
+        if (savedInstanceState == null) {
+            handleSharedImport(getIntent()); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 (ImportShareActivity)
+        }
+    }
+
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Files shared to Flux ("Share" / "Open with" in Telegram,
+    // WhatsApp, a file manager), forwarded by ImportShareActivity with read access: .rep go to the replay import,
+    // .map to the map import, and a ZIP (or a mix) asks what it holds. The same import jobs as the buttons.
+    static final String ACTION_IMPORT_SHARED = "com.generalsx.zerohour.IMPORT_SHARED";
+
+    private void handleSharedImport(Intent intent) {
+        if (intent == null || !ACTION_IMPORT_SHARED.equals(intent.getAction()) || intent.getClipData() == null) return;
+        final java.util.List<Uri> uris = new java.util.ArrayList<>();
+        for (int i = 0; i < intent.getClipData().getItemCount(); i++) {
+            Uri u = intent.getClipData().getItemAt(i).getUri();
+            if (ImportShareActivity.acceptable(this, u)) uris.add(u); // the action is reachable from any app
+        }
+        if (uris.isEmpty()) return;
+        boolean allReplays = true;
+        boolean allMaps = true;
+        for (Uri u : uris) {
+            String name = String.valueOf(queryMapDisplayName(u)).toLowerCase(Locale.ROOT);
+            allReplays &= name.endsWith(".rep");
+            allMaps &= name.endsWith(".map");
+        }
+        if (allReplays) {
+            importReplayDocuments(uris);
+        } else if (allMaps) {
+            chooseMapImportGame(() -> importMapDocuments(uris));
+        } else {
+            new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.import_shared_title)
+                .setMessage(R.string.import_shared_message)
+                .setPositiveButton(R.string.import_shared_maps, (d, w) -> chooseMapImportGame(() -> importMapDocuments(uris)))
+                .setNeutralButton(R.string.import_shared_replays, (d, w) -> importReplayDocuments(uris))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+        }
     }
 
     @Override
@@ -744,6 +782,7 @@ public class SetupActivity extends Activity {
                 buildUiScaleSection(page);
                 buildInterfaceScaleSection(page);
                 buildNavigationStyleSection(page);
+                buildBackupSection(page); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
                 buildLogsSection(page);
                 buildDiagnosticsSection(page);
                 break;
@@ -760,6 +799,7 @@ public class SetupActivity extends Activity {
                 break;
             case TAB_HOME:
             default:
+                buildHealthBanner(page); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
                 buildHomeSection(page);
                 break;
         }
@@ -821,10 +861,31 @@ public class SetupActivity extends Activity {
         }
         UiKit.heroButton(page, R.drawable.ic_gzh_play,
             getString(R.string.setup_button_launch_game), this::onLaunchGame);
+        // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 "Play online" (owner): starts the game and its main menu
+        // presses Online by itself once (-gxOnline). GeneralsOnline is Zero Hour's, so only there.
+        if (!generals) {
+            UiKit.button(page, UiKit.BTN_TONAL, R.drawable.ic_gzh_globe, getString(R.string.setup_button_play_online),
+                () -> { launchOnline = true; onLaunchGame(); });
+        }
         String gameName = getString(generals ? R.string.setup_game_generals : R.string.setup_game_zero_hour);
         String simRate = getString(getSimHz(this) == SIM_HZ_CROSSPLAY
             ? R.string.setup_sim_rate_60_short : R.string.setup_sim_rate_30_short);
         UiKit.caption(page, getString(R.string.setup_play_subtitle, gameName, simRate));
+        // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Current settings in one line (tap: Graphics), the
+        // settings search, and the community news line (NewsFeed: Flux's own counter Worker, cached).
+        if (!generals) {
+            int preset = detectGraphicsPreset();
+            int[] presetNames = { R.string.setup_gfx_preset_performance, R.string.setup_gfx_preset_balanced,
+                R.string.setup_gfx_preset_quality, R.string.setup_gfx_preset_custom };
+            String presetName = preset >= 0 && preset < presetNames.length ? getString(presetNames[preset]) : "-";
+            int fps = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getInt(PREF_RENDER_FPS, 60);
+            String controls = getString(OnaProfile.onaStyleSelected(this) ? R.string.ona_style_ona : R.string.ona_style_flux);
+            TextView summary = UiKit.caption(page, getString(R.string.home_settings_summary, presetName, fps, controls));
+            summary.setOnClickListener(v -> showTab(TAB_GRAPHICS));
+        }
+        UiKit.listRow(page, R.drawable.ic_gzh_sliders, getString(R.string.settings_search_title),
+            getString(R.string.settings_search_desc), this::showSettingsSearch);
+        NewsFeed.show(this, page);
         // GeneralsX @feature Flux Build 07/11/2026 v1.4.0-community: PC cross-play is off, said on Home.
         // (09/11/2026: restored -- f9bbb3ef had carried the personal-spoofed launcher into this branch.)
         GeneralsOnlineActivity.addCrossplayNotice(page);
@@ -1802,6 +1863,252 @@ public class SetupActivity extends Activity {
             getString(R.string.setup_tools_import_replay),
             getString(R.string.setup_tools_import_replay_desc),
             this::onImportReplay);
+        // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 A whole folder of replays (and the ZIPs in it).
+        UiKit.listRow(card, R.drawable.ic_gzh_folder,
+            getString(R.string.setup_tools_import_replay_folder),
+            getString(R.string.setup_tools_import_replay_folder_desc),
+            this::onImportReplayFolder);
+        buildMyReplaysList(card);
+    }
+
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 The player's replays, like the map list: closed until
+    // opened, then search, sort and 100 rows at a time; a replay opens Share / Rename / Delete. Only <user data>/Replays.
+    private boolean myReplaysOpen;
+    private String myReplaysQuery = "";
+    private boolean myReplaysOldest;
+    private int replayListGen;
+
+    private void buildMyReplaysList(LinearLayout card) {
+        final int gen = ++replayListGen;
+        final File dir = new File(userDataDir(this), "Replays");
+        final java.lang.ref.WeakReference<LinearLayout> cardRef = new java.lang.ref.WeakReference<>(card);
+        new Thread(() -> {
+            File[] found = dir.listFiles((d, name) -> name.toLowerCase(Locale.ROOT).endsWith(".rep"));
+            final List<File> reps = new ArrayList<>();
+            if (found != null) java.util.Collections.addAll(reps, found);
+            for (File f : reps) replayInfo(f); // header read here, off the UI thread
+            runOnUiThread(() -> {
+                LinearLayout c = cardRef.get();
+                if (c == null || isFinishing() || isDestroyed() || c.getParent() == null || gen != replayListGen) return;
+                if (reps.isEmpty()) {
+                    UiKit.caption(c, getString(R.string.content_replays_none));
+                    return;
+                }
+                final LinearLayout body = new LinearLayout(this);
+                body.setOrientation(LinearLayout.VERTICAL);
+                final UiKit.Row toggle = UiKit.listRow(c, R.drawable.ic_gzh_play,
+                    getString(R.string.content_replays_show, reps.size()), getString(R.string.content_list_open_desc), null);
+                c.addView(body, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                final Runnable fill = () -> buildMyReplaysBody(body, reps, gen);
+                toggle.root.setOnClickListener(v -> {
+                    myReplaysOpen = !myReplaysOpen;
+                    body.setVisibility(myReplaysOpen ? View.VISIBLE : View.GONE);
+                    toggle.title.setText(myReplaysOpen ? getString(R.string.content_replays_hide)
+                        : getString(R.string.content_replays_show, reps.size()));
+                    if (myReplaysOpen && body.getChildCount() == 0) fill.run();
+                });
+                body.setVisibility(myReplaysOpen ? View.VISIBLE : View.GONE);
+                if (myReplaysOpen) {
+                    toggle.title.setText(getString(R.string.content_replays_hide));
+                    fill.run();
+                }
+            });
+        }, "gx-list-replays").start();
+    }
+
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Map and players of a replay, from the game-options string
+    // the recorder writes near the start (Recorder.cpp startRecording, GameInfoToAsciiString): "M=<2 hex><path>;" and
+    // "S=<slot>:<slot>:..." where a human slot is "H<name>,ip,port,flags,color,template,..." (template -2: observer;
+    // checked against the owner's replays: names, maps and counts as the game shows them)
+    // and an AI slot starts with "C". Only the first 16 KB is read; anything unexpected gives nothing, never an error.
+    private final java.util.Map<File, String[]> replayInfoCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** { map, player count, "name, name" } or null. */
+    private String[] replayInfo(File rep) {
+        String[] cached = replayInfoCache.get(rep);
+        if (cached != null) return cached.length == 0 ? null : cached;
+        String[] info = null;
+        try (java.io.InputStream in = new java.io.FileInputStream(rep)) {
+            byte[] buf = new byte[16 * 1024];
+            int got = 0;
+            int n;
+            while (got < buf.length && (n = in.read(buf, got, buf.length - got)) > 0) got += n;
+            String text = new String(buf, 0, got, java.nio.charset.StandardCharsets.ISO_8859_1);
+            int m = text.indexOf(";M=");
+            if (m < 0 && text.contains("M=")) m = text.indexOf("M=") - 1;
+            int sl = m < 0 ? -1 : text.indexOf(";S=", m);
+            if (m >= 0 && sl > m) {
+                int mEnd = text.indexOf(';', m + 3);
+                String path = mEnd > m + 5 ? text.substring(m + 5, mEnd) : "";
+                String leaf = path.substring(path.lastIndexOf('/') + 1);
+                try {
+                    leaf = java.net.URLDecoder.decode(leaf.replace("+", "%2B"), "UTF-8");
+                } catch (Exception ignored) {
+                }
+                int sEnd = text.indexOf(';', sl + 3);
+                String slots = sEnd > sl ? text.substring(sl + 3, sEnd) : "";
+                int players = 0;
+                StringBuilder names = new StringBuilder();
+                for (String slot : slots.split(":")) {
+                    if (slot.startsWith("H")) {
+                        String[] f = slot.substring(1).split(",");
+                        if (f.length > 5 && "-2".equals(f[5])) continue; // player template -2: observer
+                        players++;
+                        if (names.length() > 0) names.append(", ");
+                        names.append(new String(f[0].getBytes(java.nio.charset.StandardCharsets.ISO_8859_1),
+                            java.nio.charset.StandardCharsets.UTF_8)); // names are UTF-8
+                    } else if (slot.startsWith("C")) {
+                        players++;
+                    }
+                }
+                if (!leaf.isEmpty()) info = new String[] { leaf, String.valueOf(players), names.toString() };
+            }
+        } catch (java.io.IOException | RuntimeException ignored) {
+        }
+        replayInfoCache.put(rep, info == null ? new String[0] : info);
+        return info;
+    }
+
+    private void buildMyReplaysBody(final LinearLayout body, final List<File> reps, final int gen) {
+        final android.widget.EditText search = listSearchBox(body, myReplaysQuery);
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        final int[] shown = { LIST_PAGE };
+        final Runnable[] render = new Runnable[1];
+        UiKit.segmented(body, new CharSequence[] { getString(R.string.content_sort_newest), getString(R.string.content_sort_oldest),
+                getString(R.string.content_sort_name) }, myReplaysOldest ? 1 : myReplaysByName ? 2 : 0,
+            index -> { myReplaysOldest = index == 1; myReplaysByName = index == 2; shown[0] = LIST_PAGE; render[0].run(); });
+        body.addView(list, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        final java.text.DateFormat when = java.text.DateFormat.getDateTimeInstance(
+            java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT);
+        render[0] = () -> {
+            if (gen != replayListGen) return;
+            list.removeAllViews();
+            String q = myReplaysQuery.trim().toLowerCase(Locale.ROOT);
+            List<File> match = new ArrayList<>();
+            for (File f : reps) {
+                if (!f.isFile()) continue;
+                String[] info = replayInfo(f);
+                String hay = f.getName() + (info == null ? "" : " " + info[0] + " " + info[2]);
+                if (q.isEmpty() || hay.toLowerCase(Locale.ROOT).contains(q)) match.add(f); // name, map or player
+            }
+            if (myReplaysByName) {
+                java.util.Collections.sort(match, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+            } else {
+                java.util.Collections.sort(match, (a, b) -> myReplaysOldest
+                    ? Long.compare(a.lastModified(), b.lastModified()) : Long.compare(b.lastModified(), a.lastModified()));
+            }
+            if (match.isEmpty()) {
+                UiKit.caption(list, getString(R.string.content_list_no_match));
+                return;
+            }
+            int count = Math.min(shown[0], match.size());
+            for (int i = 0; i < count; i++) {
+                final File f = match.get(i);
+                String[] info = replayInfo(f);
+                String desc = (info == null ? "" : getString(R.string.content_replay_info, info[0], Integer.parseInt(info[1]))
+                    + (info[2].isEmpty() ? "" : "\n" + info[2]) + "\n")
+                    + when.format(new java.util.Date(f.lastModified())) + " · "
+                    + android.text.format.Formatter.formatShortFileSize(this, f.length());
+                String title = f.getName().substring(0, f.getName().length() - 4);
+                UiKit.listRow(list, R.drawable.ic_gzh_play, title, desc, () -> onReplayTapped(f, reps, render[0]));
+            }
+            if (match.size() > count) {
+                UiKit.button(list, UiKit.BTN_TONAL, R.drawable.ic_gzh_refresh,
+                    getString(R.string.content_list_show_more, match.size() - count),
+                    () -> { shown[0] += LIST_PAGE; render[0].run(); });
+            }
+        };
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence t, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence t, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable e) {
+                myReplaysQuery = e.toString();
+                shown[0] = LIST_PAGE;
+                render[0].run();
+            }
+        });
+        render[0].run();
+    }
+
+    private boolean myReplaysByName;
+
+    private void onReplayTapped(final File rep, final List<File> reps, final Runnable rerender) {
+        CharSequence[] items = { getString(R.string.content_map_share), getString(R.string.content_replay_rename),
+            getString(R.string.content_map_delete) };
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(rep.getName())
+            .setItems(items, (d, which) -> {
+                if (which == 0) {
+                    shareReplay(rep);
+                } else if (which == 1) {
+                    renameReplay(rep, reps, rerender);
+                } else {
+                    new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.content_map_delete)
+                        .setMessage(getString(R.string.content_map_delete_message, rep.getName()))
+                        .setPositiveButton(R.string.content_map_delete, (d2, w) -> {
+                            if (rep.delete()) {
+                                reps.remove(rep);
+                                rerender.run();
+                            }
+                        })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+                }
+            })
+            .show();
+    }
+
+    private void shareReplay(final File rep) {
+        new Thread(() -> {
+            try {
+                File dir = new File(getCacheDir(), "share");
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("cannot create " + dir);
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) f.delete();
+                File copy = new File(dir, rep.getName());
+                try (java.io.InputStream in = new java.io.FileInputStream(rep);
+                     java.io.OutputStream out = new java.io.FileOutputStream(copy)) {
+                    byte[] buf = new byte[1 << 16];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                runOnUiThread(() -> shareFile(copy, "application/octet-stream"));
+            } catch (Exception e) {
+                runOnUiThread(() -> gxToast(this, getString(R.string.content_share_failed, String.valueOf(e.getMessage())),
+                    Toast.LENGTH_LONG).show());
+            }
+        }, "gx-share-replay").start();
+    }
+
+    private void renameReplay(final File rep, final List<File> reps, final Runnable rerender) {
+        final android.widget.EditText name = new android.widget.EditText(this);
+        name.setSingleLine(true);
+        name.setText(rep.getName().substring(0, rep.getName().length() - 4));
+        int pad = UiKit.dp(this, 20);
+        android.widget.FrameLayout wrap = new android.widget.FrameLayout(this);
+        wrap.setPadding(pad, UiKit.dp(this, 8), pad, 0);
+        wrap.addView(name);
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.content_replay_rename)
+            .setView(wrap)
+            .setPositiveButton(android.R.string.ok, (d, w) -> {
+                String clean = safeLeafName(name.getText().toString()).replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+                File target = new File(rep.getParentFile(), clean + ".rep");
+                if (clean.isEmpty() || target.exists() || !rep.renameTo(target)) {
+                    gxToast(this, R.string.content_replay_rename_failed, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                int i = reps.indexOf(rep);
+                if (i >= 0) reps.set(i, target);
+                replayInfoCache.remove(rep);
+                rerender.run();
+            })
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
     }
 
     /**
@@ -1891,10 +2198,14 @@ public class SetupActivity extends Activity {
                 myMapsGame = index == 1 ? GAME_GENERALS : GAME_ZERO_HOUR;
                 if (currentTab == TAB_CONTENT) showTab(TAB_CONTENT);
             });
+        // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 The list starts closed (a row with the count) and opens
+        // with a search box, a players filter (from the game's own Maps/MapCache.ini, read only), a sort and 100 rows
+        // at a time, so a phone with thousands of maps opens this tab at once. Selection and delete work as before.
         final TextView loading = UiKit.caption(mine, getString(R.string.content_maps_loading));
         final java.lang.ref.WeakReference<LinearLayout> cardRef = new java.lang.ref.WeakReference<>(mine);
         new Thread(() -> {
             final List<File> maps = listUserMaps(listGame);
+            final java.util.Map<String, Integer> players = readMapCachePlayers(listGame);
             runOnUiThread(() -> {
                 LinearLayout c = cardRef.get();
                 if (c == null || isFinishing() || isDestroyed() || c.getParent() == null || gen != mapListGen) return;
@@ -1903,29 +2214,240 @@ public class SetupActivity extends Activity {
                     UiKit.caption(c, getString(R.string.content_maps_none_for, gameLabel(listGame)));
                     return;
                 }
-                UiKit.button(c, UiKit.BTN_TONAL, R.drawable.ic_gzh_check, getString(R.string.content_maps_select),
-                    () -> { if (!mapSelecting) enterMapSelection(null); });
-                UiKit.caption(c, getString(R.string.content_maps_select_hint));
-                for (final File folder : maps) {
-                    final UiKit.Row row = UiKit.listRow(c, R.drawable.ic_gzh_doc, folder.getName(),
-                        getString(R.string.content_map_row_desc), () -> {
-                            if (mapSelecting) toggleMapSelected(folder); else onUserMapTapped(folder, listGame);
-                        });
-                    final android.widget.CheckBox box = new android.widget.CheckBox(this);
-                    box.setClickable(false); // the row toggles it
-                    box.setFocusable(false);
-                    box.setButtonTintList(UiKit.tint(this, R.color.gzh_primary));
-                    box.setVisibility(View.GONE);
-                    row.root.addView(box, 0);
-                    row.root.setOnLongClickListener(v -> {
-                        if (!mapSelecting) enterMapSelection(folder); else toggleMapSelected(folder);
-                        return true;
-                    });
-                    mapList.add(folder);
-                    mapChecks.add(box);
+                final LinearLayout body = new LinearLayout(this);
+                body.setOrientation(LinearLayout.VERTICAL);
+                final UiKit.Row toggle = UiKit.listRow(c, R.drawable.ic_gzh_folder,
+                    getString(R.string.content_maps_show, maps.size()), getString(R.string.content_list_open_desc), null);
+                c.addView(body, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                final Runnable fill = () -> buildMyMapsBody(body, maps, players, listGame, gen);
+                toggle.root.setOnClickListener(v -> {
+                    myMapsOpen = !myMapsOpen;
+                    if (!myMapsOpen && mapSelecting) exitMapSelection();
+                    body.setVisibility(myMapsOpen ? View.VISIBLE : View.GONE);
+                    toggle.title.setText(myMapsOpen ? getString(R.string.content_maps_hide)
+                        : getString(R.string.content_maps_show, maps.size()));
+                    if (myMapsOpen && body.getChildCount() == 0) fill.run();
+                });
+                body.setVisibility(myMapsOpen ? View.VISIBLE : View.GONE);
+                if (myMapsOpen) {
+                    toggle.title.setText(getString(R.string.content_maps_hide));
+                    fill.run();
                 }
             });
         }, "gx-list-maps").start();
+    }
+
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 State of the map list for this launcher session.
+    private boolean myMapsOpen;
+    private String myMapsQuery = "";
+    private int myMapsPlayers; // 0 = all
+    private boolean myMapsNewest;
+
+    private static final int LIST_PAGE = 100;
+
+    private void buildMyMapsBody(final LinearLayout body, final List<File> maps,
+                                 final java.util.Map<String, Integer> players, final String listGame, final int gen) {
+        final android.widget.EditText search = listSearchBox(body, myMapsQuery);
+        final int[] filters = { 0, 2, 4, 6, 8 };
+        int checked = 0;
+        for (int i = 0; i < filters.length; i++) if (filters[i] == myMapsPlayers) checked = i;
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        final int[] shown = { LIST_PAGE };
+        final Runnable[] render = new Runnable[1];
+        UiKit.segmented(body, new CharSequence[] { getString(R.string.content_filter_all), "2", "4", "6", "8" }, checked,
+            index -> { myMapsPlayers = filters[index]; shown[0] = LIST_PAGE; render[0].run(); });
+        UiKit.segmented(body, new CharSequence[] { getString(R.string.content_sort_name), getString(R.string.content_sort_newest) },
+            myMapsNewest ? 1 : 0, index -> { myMapsNewest = index == 1; shown[0] = LIST_PAGE; render[0].run(); });
+        UiKit.button(body, UiKit.BTN_TONAL, R.drawable.ic_gzh_check, getString(R.string.content_maps_select),
+            () -> { if (!mapSelecting) enterMapSelection(null); });
+        UiKit.caption(body, getString(R.string.content_maps_select_hint));
+        body.addView(list, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        render[0] = () -> {
+            if (gen != mapListGen) return;
+            if (mapSelecting) exitMapSelection();
+            list.removeAllViews();
+            mapList.clear();
+            mapChecks.clear();
+            String q = myMapsQuery.trim().toLowerCase(Locale.ROOT);
+            List<File> match = new ArrayList<>();
+            for (File f : maps) {
+                if (!q.isEmpty() && !f.getName().toLowerCase(Locale.ROOT).contains(q)) continue;
+                if (myMapsPlayers != 0) {
+                    Integer n = players.get(mapCacheKey(f));
+                    if (n == null || n != myMapsPlayers) continue;
+                }
+                match.add(f);
+            }
+            if (myMapsNewest) {
+                java.util.Collections.sort(match, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            }
+            if (match.isEmpty()) {
+                UiKit.caption(list, getString(R.string.content_list_no_match));
+                return;
+            }
+            int count = Math.min(shown[0], match.size());
+            for (int i = 0; i < count; i++) {
+                File folder = match.get(i);
+                Integer n = players.get(mapCacheKey(folder));
+                addMyMapRow(list, folder, listGame, n == null ? getString(R.string.content_map_players_unknown)
+                    : getString(R.string.content_map_players, n));
+            }
+            if (match.size() > count) {
+                UiKit.button(list, UiKit.BTN_TONAL, R.drawable.ic_gzh_refresh,
+                    getString(R.string.content_list_show_more, match.size() - count),
+                    () -> { shown[0] += LIST_PAGE; render[0].run(); });
+            }
+        };
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence t, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence t, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable e) {
+                myMapsQuery = e.toString();
+                shown[0] = LIST_PAGE;
+                render[0].run();
+            }
+        });
+        render[0].run();
+    }
+
+    private void addMyMapRow(LinearLayout list, final File folder, final String listGame, String desc) {
+        final UiKit.Row row = UiKit.listRow(list, R.drawable.ic_gzh_doc, folder.getName(), desc, () -> {
+            if (mapSelecting) toggleMapSelected(folder); else onUserMapTapped(folder, listGame);
+        });
+        final android.widget.CheckBox box = new android.widget.CheckBox(this);
+        box.setClickable(false); // the row toggles it
+        box.setFocusable(false);
+        box.setButtonTintList(UiKit.tint(this, R.color.gzh_primary));
+        box.setVisibility(View.GONE);
+        row.root.addView(box, 0);
+        row.root.setOnLongClickListener(v -> {
+            if (!mapSelecting) enterMapSelection(folder); else toggleMapSelected(folder);
+            return true;
+        });
+        mapList.add(folder);
+        mapChecks.add(box);
+    }
+
+    /** A plain search field for the content lists. */
+    private android.widget.EditText listSearchBox(LinearLayout parent, String text) {
+        android.widget.EditText search = new android.widget.EditText(this);
+        search.setSingleLine(true);
+        search.setHint(R.string.content_list_search_hint);
+        search.setText(text);
+        search.setTextColor(UiKit.color(this, R.color.gzh_on_surface));
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        parent.addView(search, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return search;
+    }
+
+    /** The key Maps/MapCache.ini uses for a user map: the .map file's path, lower case. */
+    private static String mapCacheKey(File folder) {
+        File map = WorldBuilderActivity.mapFileIn(folder);
+        return map == null ? "" : map.getAbsolutePath().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 numPlayers of every map the game has read, from the
+     * MapCache.ini the game writes in the Maps folder (map path, "_XX" hex escapes, lower case). Read only; a map the
+     * game has not read yet is simply missing (shown as "?").
+     */
+    private static java.util.Map<String, Integer> readMapCachePlayers(String game) {
+        java.util.Map<String, Integer> out = new java.util.HashMap<>();
+        File ini = new File(mapsDirFor(game), "MapCache.ini");
+        if (!ini.isFile()) return out;
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                new java.io.FileInputStream(ini), java.nio.charset.StandardCharsets.ISO_8859_1))) {
+            String key = null;
+            String line;
+            while ((line = r.readLine()) != null) {
+                String t = line.trim();
+                if (t.startsWith("MapCache ")) {
+                    key = decodeMapCacheName(t.substring(9).trim());
+                } else if (key != null && t.startsWith("numPlayers")) {
+                    int eq = t.indexOf('=');
+                    if (eq > 0) {
+                        try {
+                            out.put(key, Integer.parseInt(t.substring(eq + 1).trim()));
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                } else if (t.equals("END")) {
+                    key = null;
+                }
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            android.util.Log.w("SetupActivity", "MapCache.ini not readable", e);
+        }
+        return out;
+    }
+
+    private static String decodeMapCacheName(String encoded) {
+        StringBuilder b = new StringBuilder(encoded.length());
+        for (int i = 0; i < encoded.length(); i++) {
+            char ch = encoded.charAt(i);
+            if (ch == '_' && i + 2 < encoded.length()) {
+                try {
+                    b.append((char) Integer.parseInt(encoded.substring(i + 1, i + 3), 16));
+                    i += 2;
+                    continue;
+                } catch (NumberFormatException | IndexOutOfBoundsException ignored) {
+                }
+            }
+            b.append(ch);
+        }
+        return b.toString().toLowerCase(Locale.ROOT);
+    }
+
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Share a map: its folder as a ZIP in the app cache (the
+    // FileProvider's cache-path), handed to the share sheet.
+    private void shareMapFolder(final File folder) {
+        new Thread(() -> {
+            try {
+                File dir = new File(getCacheDir(), "share");
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("cannot create " + dir);
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) f.delete();
+                File zip = new File(dir, safeMapFolderName(folder.getName()) + ".zip");
+                try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(
+                        new java.io.BufferedOutputStream(new java.io.FileOutputStream(zip), 1 << 16))) {
+                    File[] files = folder.listFiles();
+                    if (files != null) {
+                        byte[] buf = new byte[1 << 16];
+                        for (File f : files) {
+                            if (!f.isFile() || isStaleImportName(f.getName())) continue;
+                            out.putNextEntry(new java.util.zip.ZipEntry(folder.getName() + "/" + f.getName()));
+                            try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+                                int n;
+                                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                            }
+                            out.closeEntry();
+                        }
+                    }
+                }
+                runOnUiThread(() -> shareFile(zip, "application/zip"));
+            } catch (Exception e) {
+                runOnUiThread(() -> gxToast(this, getString(R.string.content_share_failed, String.valueOf(e.getMessage())),
+                    Toast.LENGTH_LONG).show());
+            }
+        }, "gx-share-map").start();
+    }
+
+    private void shareFile(File file, String mime) {
+        if (isFinishing() || isDestroyed()) return;
+        try {
+            Uri uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType(mime);
+            share.putExtra(Intent.EXTRA_STREAM, uri);
+            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(share, file.getName()));
+        } catch (Exception e) {
+            gxToast(this, getString(R.string.content_share_failed, String.valueOf(e.getMessage())), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void enterMapSelection(File first) {
@@ -2101,13 +2623,17 @@ public class SetupActivity extends Activity {
         // World Builder is Zero Hour's editor: a Generals map is only listed and deleted here.
         final boolean canEdit = !GAME_GENERALS.equals(game) && WorldBuilderActivity.isAvailable(this);
         if (canEdit) items.add(getString(R.string.content_map_open_wb));
+        items.add(getString(R.string.content_map_share)); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
         items.add(getString(R.string.content_map_delete));
         new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(folder.getName())
             .setItems(items.toArray(new CharSequence[0]), (d, which) -> {
-                if (canEdit && which == 0) {
+                int pick = canEdit ? which : which + 1;
+                if (pick == 0) {
                     File mapFile = WorldBuilderActivity.mapFileIn(folder);
                     if (mapFile != null) openWorldBuilder(mapFile.getAbsolutePath());
+                } else if (pick == 1) {
+                    shareMapFolder(folder);
                 } else {
                     confirmDeleteMap(folder, game);
                 }
@@ -2281,105 +2807,311 @@ public class SetupActivity extends Activity {
         }
     }
 
-    /**
-     * GeneralsX @feature Flux Build 05/11/2026 Copies picked replays into <user data>/Replays, where
-     * the game's Load Replay screen lists them. A file must start with the engine's "GENREP" header
-     * (Recorder.cpp); an existing replay of the same name is kept and the copy gets " (2)".
-     */
-    private void importReplayDocuments(java.util.List<Uri> uris) {
-        File replays = new File(userDataDir(this), "Replays");
-        new Thread(() -> {
-            int imported = 0;
-            int skipped = 0;
-            int failed = 0;
-            String lastError = null;
-            if (!replays.isDirectory() && !replays.mkdirs()) {
-                failed = uris.size();
-                lastError = "cannot create " + replays;
-            } else {
-                for (Uri uri : uris) {
-                    try {
-                        if (importOneReplay(uri, replays)) {
-                            imported++;
-                        } else {
-                            skipped++;
-                        }
-                    } catch (java.io.IOException | RuntimeException e) {
-                        failed++;
-                        lastError = String.valueOf(e.getMessage());
-                    }
-                }
-            }
-            final int done = imported;
-            final int notReplays = skipped;
-            final int errors = failed;
-            final String error = lastError;
-            runOnUiThread(() -> {
-                StringBuilder text = new StringBuilder(getString(R.string.setup_toast_replays_imported, done));
-                if (notReplays > 0) {
-                    text.append("\n").append(getString(R.string.setup_toast_replays_skipped, notReplays));
-                }
-                if (errors > 0) {
-                    text.append("\n").append(getString(R.string.setup_toast_replay_import_failed, error));
-                }
-                gxToast(this, text.toString(), Toast.LENGTH_LONG).show();
-            });
-        }, "ReplayImport").start();
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Replay import, like the map import (owner): several files, ZIPs
+    // and whole folders, in the import job (progress, Cancel, a summary), launcher-side only. Every replay must start
+    // with the engine's "GENREP" header (Recorder.cpp); one identical to a replay already in Replays (same bytes,
+    // SHA-1) is skipped, so importing the same pack twice adds nothing; a different replay with a taken name gets
+    // " (2)". Cancel removes the replays this import added. Limits: MAX_REPLAY_IMPORT per import, MAX_REPLAY_BYTES per
+    // replay, and the free-space floor of the map import.
+    private static final int MAX_REPLAY_IMPORT = 2000;
+    private static final long MAX_REPLAY_BYTES = 64L * 1024L * 1024L;
+
+    private void onImportReplayFolder() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        try {
+            startActivityForResult(intent, REQUEST_IMPORT_REPLAY_FOLDER);
+        } catch (android.content.ActivityNotFoundException e) {
+            gxToast(this, R.string.mods_import_picker_missing, Toast.LENGTH_LONG).show();
+        }
     }
 
-    /** One picked file: false when it is not a replay or no free name is left; never overwrites. */
-    private boolean importOneReplay(Uri uri, File replays) throws java.io.IOException {
-        String name = queryMapDisplayName(uri);
-        name = name == null || name.trim().isEmpty() ? "imported.rep" : new File(name.trim()).getName();
-        if (!name.toLowerCase(Locale.ROOT).endsWith(".rep")) {
-            // Messengers and cloud apps may hand over a file without its extension.
-            name = name + ".rep";
-        }
-        String stem = name.substring(0, name.length() - 4);
-        File target = new File(replays, name);
-        for (int i = 2; target.exists() && i < 100; i++) {
-            target = new File(replays, stem + " (" + i + ").rep");
-        }
-        if (target.exists()) {
-            return false;
-        }
-        File temp = new File(replays, ".import-" + System.nanoTime() + ".tmp");
-        try {
-            try (java.io.InputStream in = getContentResolver().openInputStream(uri);
-                 java.io.OutputStream out = new java.io.FileOutputStream(temp)) {
-                if (in == null) {
-                    throw new java.io.IOException("cannot open " + name);
+    /** What one replay import has seen so far, and the replays already in the folder by size (for duplicates). */
+    private final class ReplayImport {
+        final File dir;
+        final MapImportJob job;
+        final java.util.Map<Long, java.util.List<File>> bySize = new java.util.HashMap<>();
+        final java.util.Map<File, String> hashes = new java.util.HashMap<>();
+        final java.util.List<File> added = new java.util.ArrayList<>();
+        int imported;
+        int duplicates;
+        int notReplays;
+        int seen;
+
+        ReplayImport(File dir, MapImportJob job) {
+            this.dir = dir;
+            this.job = job;
+            File[] existing = dir.listFiles((d, name) -> name.toLowerCase(Locale.ROOT).endsWith(".rep"));
+            if (existing != null) {
+                for (File f : existing) {
+                    bySize.computeIfAbsent(f.length(), k -> new java.util.ArrayList<>()).add(f);
                 }
-                byte[] header = new byte[6];
-                int got = 0;
-                while (got < header.length) {
-                    int n = in.read(header, got, header.length - got);
-                    if (n < 0) {
-                        break;
+            }
+        }
+
+        String hashOf(File f) throws java.io.IOException {
+            String h = hashes.get(f);
+            if (h == null) {
+                try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+                    h = sha1(in);
+                }
+                hashes.put(f, h);
+            }
+            return h;
+        }
+
+        /** One replay from a stream; the stream is read, not closed. */
+        void take(java.io.InputStream in, String displayName) throws java.io.IOException {
+            job.check();
+            if (++seen > MAX_REPLAY_IMPORT) {
+                throw new MapImportLimitException(R.string.replay_import_too_many, MAX_REPLAY_IMPORT);
+            }
+            String name = displayName == null || displayName.trim().isEmpty() ? "imported.rep"
+                : new File(displayName.trim()).getName();
+            if (!name.toLowerCase(Locale.ROOT).endsWith(".rep")) {
+                name = name + ".rep"; // messengers and cloud apps may drop the extension
+            }
+            job.status(getString(R.string.replay_import_progress, seen, name), 0, 0);
+            if (dir.getUsableSpace() < MAP_IMPORT_MIN_FREE_BYTES) {
+                throw new MapImportLimitException(R.string.setup_toast_map_import_no_space);
+            }
+            File temp = new File(dir, ".import-" + System.nanoTime() + ".tmp");
+            try {
+                java.security.MessageDigest md = newSha1();
+                long size = 0;
+                try (java.io.OutputStream out = new java.io.FileOutputStream(temp)) {
+                    byte[] header = new byte[6];
+                    int got = 0;
+                    while (got < header.length) {
+                        int n = in.read(header, got, header.length - got);
+                        if (n < 0) break;
+                        got += n;
                     }
-                    got += n;
+                    if (got < header.length
+                            || !new String(header, java.nio.charset.StandardCharsets.ISO_8859_1).equals("GENREP")) {
+                        notReplays++;
+                        return;
+                    }
+                    out.write(header);
+                    md.update(header);
+                    size = header.length;
+                    byte[] buf = new byte[IMPORT_BUFFER];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        job.check();
+                        size += n;
+                        if (size > MAX_REPLAY_BYTES) {
+                            notReplays++; // far bigger than any replay
+                            return;
+                        }
+                        out.write(buf, 0, n);
+                        md.update(buf, 0, n);
+                    }
                 }
-                if (got < header.length
-                        || !new String(header, java.nio.charset.StandardCharsets.ISO_8859_1).equals("GENREP")) {
-                    return false;
+                String hash = hex(md.digest());
+                java.util.List<File> sameSize = bySize.get(size);
+                if (sameSize != null) {
+                    for (File f : sameSize) {
+                        if (hash.equals(hashOf(f))) {
+                            duplicates++;
+                            return;
+                        }
+                    }
                 }
-                out.write(header);
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = in.read(buf)) > 0) {
-                    out.write(buf, 0, n);
+                String stem = name.substring(0, name.length() - 4);
+                File target = new File(dir, name);
+                for (int i = 2; target.exists() && i < 1000; i++) {
+                    target = new File(dir, stem + " (" + i + ").rep");
+                }
+                if (target.exists() || !temp.renameTo(target)) {
+                    throw new java.io.IOException("cannot write " + target.getName());
+                }
+                added.add(target);
+                hashes.put(target, hash);
+                bySize.computeIfAbsent(size, k -> new java.util.ArrayList<>()).add(target);
+                imported++;
+            } finally {
+                if (temp.exists()) temp.delete();
+            }
+        }
+
+        /** A ZIP: every .rep entry in it (leaf names only, nothing else is written). */
+        void takeZip(java.io.InputStream raw) throws java.io.IOException {
+            try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(
+                    new java.io.BufferedInputStream(raw, 65536))) {
+                java.util.zip.ZipEntry entry;
+                int entries = 0;
+                while ((entry = zip.getNextEntry()) != null) {
+                    job.check();
+                    if (++entries > MAX_MAP_IMPORT_ENTRIES) {
+                        throw new MapImportLimitException(R.string.setup_toast_map_import_too_many_files,
+                            MAX_MAP_IMPORT_ENTRIES);
+                    }
+                    String leaf = safeLeafName(entry.getName());
+                    if (!entry.isDirectory() && leaf.toLowerCase(Locale.ROOT).endsWith(".rep")) {
+                        take(zip, leaf);
+                    } else if (!entry.isDirectory()) {
+                        job.skippedFiles++;
+                    }
+                    zip.closeEntry();
                 }
             }
-            if (!temp.renameTo(target)) {
-                throw new java.io.IOException("cannot write " + target.getName());
+        }
+
+        /** A picked document: a ZIP of replays, or one replay. */
+        void takeDocument(Uri uri, String displayName) throws java.io.IOException {
+            String name = displayName == null ? "" : displayName;
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new java.io.IOException("cannot open " + name);
+                if (name.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+                    takeZip(in);
+                } else {
+                    take(in, name);
+                }
             }
-            return true;
-        } finally {
-            if (temp.exists()) {
-                temp.delete();
+        }
+
+        void rollback() {
+            for (File f : added) f.delete();
+        }
+
+        String summary() {
+            if (imported + duplicates + notReplays == 0 && job.skippedFiles == 0) {
+                return getString(R.string.replay_import_none);
+            }
+            StringBuilder b = new StringBuilder(getString(R.string.setup_toast_replays_imported, imported));
+            if (duplicates > 0) b.append('\n').append(getString(R.string.replay_import_duplicates, duplicates));
+            if (notReplays > 0) b.append('\n').append(getString(R.string.setup_toast_replays_skipped, notReplays));
+            if (job.skippedFiles > 0) b.append('\n').append(getString(R.string.replay_import_other_files, job.skippedFiles));
+            return b.toString();
+        }
+    }
+
+    private static java.security.MessageDigest newSha1() throws java.io.IOException {
+        try {
+            return java.security.MessageDigest.getInstance("SHA-1");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new java.io.IOException(e);
+        }
+    }
+
+    private static String sha1(java.io.InputStream in) throws java.io.IOException {
+        java.security.MessageDigest md = newSha1();
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        return hex(md.digest());
+    }
+
+    private static String hex(byte[] bytes) {
+        StringBuilder b = new StringBuilder(bytes.length * 2);
+        for (byte x : bytes) b.append(String.format(Locale.ROOT, "%02x", x));
+        return b.toString();
+    }
+
+    /** Runs one replay import in the import job; Cancel and errors remove what it added. */
+    private void runReplayImport(final ReplayWork work) {
+        final File dir = new File(userDataDir(this), "Replays");
+        runMapImport(R.string.replay_import_title, job -> {
+            if (!dir.isDirectory() && !dir.mkdirs()) {
+                throw new java.io.IOException("cannot create " + dir);
+            }
+            cleanStaleImportFiles(dir);
+            ReplayImport ri = new ReplayImport(dir, job);
+            try {
+                work.run(ri);
+            } catch (MapImportCancelled c) {
+                ri.rollback();
+                job.summary = getString(R.string.replay_import_cancelled);
+                throw c;
+            } catch (MapImportLimitException e) {
+                ri.rollback();
+                job.summary = getString(e.messageRes, e.args);
+                throw e;
+            } catch (Exception e) {
+                ri.rollback();
+                job.summary = getString(R.string.setup_toast_replay_import_failed, String.valueOf(e.getMessage()));
+                throw e;
+            }
+            job.summary = ri.summary();
+        });
+    }
+
+    private interface ReplayWork {
+        void run(ReplayImport ri) throws Exception;
+    }
+
+    private void importReplayDocuments(final java.util.List<Uri> uris) {
+        runReplayImport(ri -> {
+            for (Uri uri : uris) {
+                ri.takeDocument(uri, queryMapDisplayName(uri));
+            }
+        });
+    }
+
+    /** Every .rep and .zip in the picked folder and its subfolders (12 levels, hidden folders left out). */
+    private void importReplayFolder(final Uri tree) {
+        runReplayImport(ri -> {
+            ri.job.status(getString(R.string.replay_import_scanning), 0, 0);
+            java.util.ArrayDeque<String[]> pending = new java.util.ArrayDeque<>();
+            pending.add(new String[] { android.provider.DocumentsContract.getTreeDocumentId(tree), "0" });
+            int entries = 0;
+            while (!pending.isEmpty()) {
+                ri.job.check();
+                String[] next = pending.poll();
+                int depth = Integer.parseInt(next[1]);
+                for (TreeDoc d : listTreeChildren(tree, next[0])) {
+                    if (++entries > MAX_MAP_IMPORT_ENTRIES) {
+                        throw new MapImportLimitException(R.string.setup_toast_map_import_too_many_files,
+                            MAX_MAP_IMPORT_ENTRIES);
+                    }
+                    String lower = d.name.toLowerCase(Locale.ROOT);
+                    if (d.dir) {
+                        if (depth < 12 && !d.name.startsWith(".")) pending.add(new String[] { d.id, String.valueOf(depth + 1) });
+                    } else if (lower.endsWith(".rep") || lower.endsWith(".zip")) {
+                        ri.takeDocument(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, d.id), d.name);
+                    } else {
+                        ri.job.skippedFiles++;
+                    }
+                }
+            }
+        });
+    }
+
+    /**
+     * GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 What an import stopped from outside left behind (the
+     * launcher killed mid-copy, so its rollback never ran): "*.part" and ".import-*.tmp" files in dir and one level
+     * down that nothing wrote to for 30 minutes, and folders that are left empty by that. Only these names are
+     * touched.
+     */
+    private static void cleanStaleImportFiles(File dir) {
+        File[] children = dir.listFiles();
+        if (children == null) return;
+        for (File c : children) {
+            if (c.isDirectory()) {
+                File[] inner = c.listFiles();
+                if (inner == null) continue;
+                boolean removed = false;
+                for (File f : inner) {
+                    if (isStaleImportFile(f)) removed |= f.delete();
+                }
+                String[] left = c.list();
+                if (removed && left != null && left.length == 0) c.delete();
+            } else if (isStaleImportFile(c)) {
+                c.delete();
             }
         }
     }
+
+    private static boolean isStaleImportName(String name) {
+        return name.endsWith(".part") || (name.startsWith(".import-") && name.endsWith(".tmp"));
+    }
+
+    /** Untouched for 30 minutes: every Flux app shares the game folder, and another one may be importing right now. */
+    private static boolean isStaleImportFile(File f) {
+        return f.isFile() && isStaleImportName(f.getName())
+            && System.currentTimeMillis() - f.lastModified() > 30L * 60L * 1000L;
+    }
+
 
     private void buildHotkeysAndControlBarSection(LinearLayout page) {
         LinearLayout card = UiKit.card(page);
@@ -4303,6 +5035,9 @@ public class SetupActivity extends Activity {
     private static final int REQUEST_IMPORT_MAP_FOLDER = 1010;
     private static final int REQUEST_IMPORT_ONA = 1011;
     private static final int REQUEST_EXPORT_ONA = 1012;
+    private static final int REQUEST_IMPORT_REPLAY_FOLDER = 1013; // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
+    private static final int REQUEST_EXPORT_SETTINGS = 1014; // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
+    private static final int REQUEST_IMPORT_SETTINGS = 1015;
 
     // GeneralsX @feature Flux Build 08/11/2026 Map import limits. The ZIP is streamed; these
     // caps are checked while writing, so a small archive that expands past the cap stops safely.
@@ -4586,6 +5321,7 @@ public class SetupActivity extends Activity {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 several .map / .zip
         try {
             startActivityForResult(intent, REQUEST_IMPORT_MAP);
         } catch (android.content.ActivityNotFoundException e) {
@@ -4600,6 +5336,36 @@ public class SetupActivity extends Activity {
     private static final java.util.concurrent.atomic.AtomicBoolean sMapImportRunning =
         new java.util.concurrent.atomic.AtomicBoolean(false);
 
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 What one imported file did: a new file, a different file
+    // over an old one, or the same bytes as the file already there (the copy is then dropped, the old file kept).
+    private static final int COPY_NEW = 0;
+    private static final int COPY_REPLACED = 1;
+    private static final int COPY_UNCHANGED = 2;
+    private static final int IMPORT_BUFFER = 512 * 1024; // GeneralsX @performance Flux Build 28/11/2026 v1.5 12217 was 64 KB
+
+    /** Finishes a written ".part": keeps the old file when the bytes are the same, replaces it otherwise. */
+    private static int finishPart(File part, File dest, boolean existed) throws java.io.IOException {
+        if (existed && sameContent(part, dest)) {
+            part.delete();
+            return COPY_UNCHANGED;
+        }
+        replaceFile(part, dest);
+        return existed ? COPY_REPLACED : COPY_NEW;
+    }
+
+    private static boolean sameContent(File a, File b) throws java.io.IOException {
+        if (a.length() != b.length()) return false;
+        try (java.io.InputStream ia = new java.io.BufferedInputStream(new java.io.FileInputStream(a), 1 << 16);
+             java.io.InputStream ib = new java.io.BufferedInputStream(new java.io.FileInputStream(b), 1 << 16)) {
+            // Byte by byte through the buffers: InputStream.readNBytes and the ranged Arrays.equals are API 33+.
+            while (true) {
+                int x = ia.read();
+                if (x != ib.read()) return false;
+                if (x < 0) return true;
+            }
+        }
+    }
+
     private static final class MapImportCancelled extends java.io.IOException {
         MapImportCancelled() {
             super("cancelled");
@@ -4608,6 +5374,8 @@ public class SetupActivity extends Activity {
 
     private final class MapImportJob {
         volatile boolean cancelled;
+        int titleRes = R.string.setup_import_title; // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 replays use it too
+        String summary; // set by the work: shown instead of the map summary
         int newMaps;
         int replacedMaps;
         int skippedFiles;
@@ -4619,8 +5387,12 @@ public class SetupActivity extends Activity {
             if (cancelled) throw new MapImportCancelled();
         }
 
-        void countMap(boolean existed) {
-            if (existed) replacedMaps++; else newMaps++;
+        int unchangedMaps; // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 the same map was already there
+
+        void countMap(int result) {
+            if (result == COPY_UNCHANGED) unchangedMaps++;
+            else if (result == COPY_REPLACED) replacedMaps++;
+            else newMaps++;
         }
 
         void status(final String text, final int done, final int total) {
@@ -4644,11 +5416,19 @@ public class SetupActivity extends Activity {
     }
 
     private void runMapImport(final MapImportWork work) {
+        runMapImport(R.string.setup_import_title, work);
+    }
+
+    private void runMapImport(final int titleRes, final MapImportWork work) {
         if (!sMapImportRunning.compareAndSet(false, true)) {
             gxToast(this, R.string.setup_import_busy, Toast.LENGTH_SHORT).show();
             return;
         }
         final MapImportJob job = new MapImportJob();
+        job.titleRes = titleRes;
+        // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 The screen stays on while an import runs, so a long one
+        // is not paused by the phone going to sleep.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = UiKit.dp(this, 20);
@@ -4664,7 +5444,7 @@ public class SetupActivity extends Activity {
         barLp.topMargin = UiKit.dp(this, 12);
         box.addView(job.bar, barLp);
         job.dialog = new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.setup_import_title)
+            .setTitle(job.titleRes)
             .setView(box)
             .setCancelable(false)
             .setNegativeButton(R.string.setup_import_cancel, (d, w) -> job.cancelled = true)
@@ -4683,9 +5463,11 @@ public class SetupActivity extends Activity {
             } finally {
                 sMapImportRunning.set(false);
             }
-            final String summary = cancelled ? getString(R.string.setup_import_cancelled)
+            final String summary = job.summary != null ? job.summary
+                : cancelled ? getString(R.string.setup_import_cancelled)
                 : error != null ? error : mapImportSummary(job);
             runOnUiThread(() -> {
+                getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 try {
                     if (job.dialog != null && job.dialog.isShowing()) job.dialog.dismiss();
                 } catch (Exception ignored) {
@@ -4696,7 +5478,7 @@ public class SetupActivity extends Activity {
                     return;
                 }
                 new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.setup_import_title)
+                    .setTitle(job.titleRes)
                     .setMessage(summary)
                     .setPositiveButton(android.R.string.ok, null)
                     .show();
@@ -4706,7 +5488,7 @@ public class SetupActivity extends Activity {
     }
 
     private String mapImportSummary(MapImportJob job) {
-        if (job.newMaps + job.replacedMaps == 0) {
+        if (job.newMaps + job.replacedMaps + job.unchangedMaps == 0) {
             return getString(R.string.setup_import_summary_none);
         }
         StringBuilder b = new StringBuilder();
@@ -4715,6 +5497,10 @@ public class SetupActivity extends Activity {
             if (b.length() > 0) b.append('\n');
             b.append(getString(R.string.setup_import_summary_replaced, job.replacedMaps));
         }
+        if (job.unchangedMaps > 0) {
+            if (b.length() > 0) b.append('\n');
+            b.append(getString(R.string.setup_import_summary_unchanged, job.unchangedMaps));
+        }
         if (job.skippedFiles > 0) {
             if (b.length() > 0) b.append('\n');
             b.append(getString(R.string.setup_import_summary_skipped, job.skippedFiles));
@@ -4722,28 +5508,40 @@ public class SetupActivity extends Activity {
         return b.toString();
     }
 
-    private void importMapDocument(final Uri uri) {
-        if (uri == null) return;
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Several picked files in one import (one job, one summary);
+    // the 2000-map limit counts across all of them, and leftovers of an import stopped from outside are cleaned first.
+    private void importMapDocuments(final java.util.List<Uri> uris) {
+        if (uris.isEmpty()) return;
         // GeneralsX @feature Flux Build 16/11/2026 v1.4.5 12201 The game chosen before the picker (chooseMapImportGame).
         final String game = mapImportGame();
         myMapsGame = game; // "My maps" then shows where they went
         final File mapsDir = mapsDirFor(game);
         runMapImport(job -> {
-            String name = safeLeafName(queryMapDisplayName(uri));
-            if (name.isEmpty()) {
-                name = "custom_map.map";
-            }
             if (!mapsDir.isDirectory() && !mapsDir.mkdirs()) {
                 throw new java.io.IOException(getString(R.string.setup_toast_maps_dir_failed));
             }
-            String lower = name.toLowerCase(java.util.Locale.US);
-            if (lower.endsWith(".map")) {
-                job.status(getString(R.string.setup_import_progress_map, 1, 1, name), 0, 1);
-                importSingleMap(uri, name, mapsDir, job);
-            } else if (lower.endsWith(".zip")) {
-                extractMapsFromZip(uri, mapsDir, job);
-            } else {
-                throw new MapImportLimitException(R.string.setup_toast_pick_archive);
+            cleanStaleImportFiles(mapsDir);
+            for (int i = 0; i < uris.size(); i++) {
+                job.check();
+                if (job.newMaps + job.replacedMaps + job.unchangedMaps >= MAX_MAP_IMPORT_MAPS) {
+                    throw new MapImportLimitException(R.string.setup_toast_map_import_too_many_maps, MAX_MAP_IMPORT_MAPS);
+                }
+                Uri uri = uris.get(i);
+                String name = safeLeafName(queryMapDisplayName(uri));
+                if (name.isEmpty()) {
+                    name = "custom_map.map";
+                }
+                String lower = name.toLowerCase(java.util.Locale.US);
+                if (lower.endsWith(".map")) {
+                    job.status(getString(R.string.setup_import_progress_map, i + 1, uris.size(), name), i, uris.size());
+                    importSingleMap(uri, name, mapsDir, job);
+                } else if (lower.endsWith(".zip")) {
+                    extractMapsFromZip(uri, mapsDir, job);
+                } else if (uris.size() == 1) {
+                    throw new MapImportLimitException(R.string.setup_toast_pick_archive);
+                } else {
+                    job.skippedFiles++;
+                }
             }
         });
     }
@@ -4807,6 +5605,7 @@ public class SetupActivity extends Activity {
             if (!mapsDir.isDirectory() && !mapsDir.mkdirs()) {
                 throw new java.io.IOException(getString(R.string.setup_toast_maps_dir_failed));
             }
+            cleanStaleImportFiles(mapsDir); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
             copyMapsFromTree(tree, mapsDir, job);
         });
     }
@@ -4918,11 +5717,11 @@ public class SetupActivity extends Activity {
         }
     }
 
-    /** Copies one document into targetDir; true when that file was already there (replaced). */
-    private boolean copyTreeDoc(Uri tree, TreeDoc doc, File targetDir, long[] total, long[] nextFreeCheck,
+    /** Copies one document into targetDir; COPY_NEW / COPY_REPLACED / COPY_UNCHANGED. */
+    private int copyTreeDoc(Uri tree, TreeDoc doc, File targetDir, long[] total, long[] nextFreeCheck,
                                 java.util.List<File> newFiles, MapImportJob job) throws java.io.IOException {
         String fileName = safeLeafName(doc.name);
-        if (fileName.isEmpty()) return false;
+        if (fileName.isEmpty()) return COPY_UNCHANGED;
         File dest = new File(targetDir, fileName);
         boolean existed = dest.exists();
         File part = new File(targetDir, fileName + ".part");
@@ -4930,7 +5729,7 @@ public class SetupActivity extends Activity {
         try (java.io.InputStream in = getContentResolver().openInputStream(src);
              java.io.OutputStream out = new java.io.FileOutputStream(part)) {
             if (in == null) throw new java.io.IOException("cannot open " + doc.name);
-            byte[] buf = new byte[65536];
+            byte[] buf = new byte[IMPORT_BUFFER];
             int len;
             while ((len = in.read(buf)) > 0) {
                 job.check();
@@ -4950,11 +5749,11 @@ public class SetupActivity extends Activity {
             part.delete();
             throw e;
         }
-        replaceFile(part, dest);
+        int result = finishPart(part, dest, existed);
         if (!existed) {
             newFiles.add(dest);
         }
-        return existed;
+        return result;
     }
 
     /** A map import stopped by one of the hard limits, with the launcher string to show. */
@@ -4985,14 +5784,15 @@ public class SetupActivity extends Activity {
         File targetFile = new File(targetDir, displayName);
         boolean existed = targetFile.exists();
         File part = new File(targetDir, displayName + ".part");
+        int result;
         try {
             long[] total = { 0 };
             copyLimited(uri, part, total, job);
-            replaceFile(part, targetFile);
+            result = finishPart(part, targetFile, existed);
         } finally {
             part.delete();
         }
-        job.countMap(existed);
+        job.countMap(result);
     }
 
     /**
@@ -5074,8 +5874,8 @@ public class SetupActivity extends Activity {
         }
     }
 
-    /** One ZIP entry into Maps/<base>/; true when that file was already there (replaced). */
-    private boolean writeZipEntry(java.util.zip.ZipInputStream zip, File mapsDir, String base,
+    /** One ZIP entry into Maps/<base>/; COPY_NEW / COPY_REPLACED / COPY_UNCHANGED. */
+    private int writeZipEntry(java.util.zip.ZipInputStream zip, File mapsDir, String base,
                                String fileName, long[] total, java.util.List<File> parts,
                                java.util.List<File> newFiles, java.util.List<File> createdDirs,
                                MapImportJob job)
@@ -5093,7 +5893,7 @@ public class SetupActivity extends Activity {
         parts.add(part);
         long nextFreeCheck = 64L * 1024L * 1024L;
         try (java.io.OutputStream out = new java.io.FileOutputStream(part)) {
-            byte[] buf = new byte[65536];
+            byte[] buf = new byte[IMPORT_BUFFER];
             int len;
             while ((len = zip.read(buf)) > 0) {
                 job.check();
@@ -5114,19 +5914,19 @@ public class SetupActivity extends Activity {
             parts.remove(part);
             throw e;
         }
-        replaceFile(part, destFile);
+        int result = finishPart(part, destFile, existed);
         parts.remove(part);
         if (!existed) {
             newFiles.add(destFile);
         }
-        return existed;
+        return result;
     }
 
     private void copyLimited(Uri uri, File dest, long[] total, MapImportJob job) throws java.io.IOException {
         try (java.io.InputStream in = getContentResolver().openInputStream(uri);
              java.io.OutputStream out = new java.io.FileOutputStream(dest)) {
             if (in == null) throw new java.io.IOException("Cannot open input stream");
-            byte[] buf = new byte[65536];
+            byte[] buf = new byte[IMPORT_BUFFER];
             int len;
             while ((len = in.read(buf)) > 0) {
                 job.check();
@@ -5736,7 +6536,8 @@ public class SetupActivity extends Activity {
         "gx_adaptive_cap_off.txt", // GeneralsX @feature Flux Build 17/11/2026 v1.4.5 12210 (GXAdaptiveCap.h)
         "gx_gles_gputimer.txt", "gx_audio_trace.txt", "gx_net_trace.txt",
         "gx_touch_debug.txt", "dxvk_hud.txt",
-        "dxvk_validation.txt", "dxvk_verbose_log.txt"
+        "dxvk_validation.txt", "dxvk_verbose_log.txt",
+        "gx_presence_off.txt", // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 (GXPresence.h)
     };
     private static final int[] DIAGNOSTIC_TITLES = {
         R.string.setup_switch_gx_trace, R.string.setup_switch_gx_perf,
@@ -5746,7 +6547,8 @@ public class SetupActivity extends Activity {
         R.string.setup_switch_gx_audio_trace, R.string.setup_switch_gx_net_trace,
         R.string.setup_switch_touch_debug,
         R.string.setup_switch_dxvk_hud, R.string.setup_switch_dxvk_validation,
-        R.string.setup_switch_dxvk_verbose_log
+        R.string.setup_switch_dxvk_verbose_log,
+        R.string.setup_switch_presence_off,
     };
     private static final int[] DIAGNOSTIC_DESCRIPTIONS = {
         R.string.setup_switch_gx_trace_desc, R.string.setup_switch_gx_perf_desc,
@@ -5756,7 +6558,8 @@ public class SetupActivity extends Activity {
         R.string.setup_switch_gx_audio_trace_desc, R.string.setup_switch_gx_net_trace_desc,
         R.string.setup_switch_touch_debug_desc,
         R.string.setup_switch_dxvk_hud_desc, R.string.setup_switch_dxvk_validation_desc,
-        R.string.setup_switch_dxvk_verbose_log_desc
+        R.string.setup_switch_dxvk_verbose_log_desc,
+        R.string.setup_switch_presence_off_desc,
     };
     private final SwitchCompat[] diagnosticSwitches = new SwitchCompat[DIAGNOSTIC_MARKERS.length];
 
@@ -5874,6 +6677,243 @@ public class SetupActivity extends Activity {
     }
 
     private static native void nativeSetLogLevel(int level);
+
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 "Before you play" (owner): shown on Home only when something
+    // will spoil the game -- diagnostic logging switches left on in the game folder (each writes to shared storage
+    // every frame; a tester's 20002 session made a 101 MB log and a sluggish UI) or less than 1 GB free. "Turn them all
+    // off" removes the diagnostic markers only; the privacy switch (gx_presence_off.txt) is not one of them.
+    private void buildHealthBanner(LinearLayout page) {
+        final List<String> on = new ArrayList<>();
+        for (String name : DIAGNOSTIC_MARKERS) {
+            if ("gx_presence_off.txt".equals(name)) continue;
+            File f = diagnosticMarkerFile(name);
+            if (f != null && f.isFile()) on.add(name);
+        }
+        long free = userDataDir(this).getUsableSpace();
+        boolean lowSpace = free > 0 && free < 1024L * 1024L * 1024L;
+        // The last game ended in a native crash (AndroidCrashHandler writes "=== NATIVE CRASH ===" into crash.log);
+        // shown until the player dismisses it or opens the logs, once per crash (the file's time is remembered).
+        final File crashLog = new File(getFilesDir(), "crash.log");
+        final long crashTime = crashLog.isFile() ? crashLog.lastModified() : 0;
+        final android.content.SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        boolean crashed = crashTime != 0 && prefs.getLong("gx_crash_seen", 0) != crashTime && fileContains(crashLog, "=== NATIVE CRASH ===");
+        if (on.isEmpty() && !lowSpace && !crashed) return;
+        LinearLayout card = UiKit.card(page);
+        UiKit.sectionHeader(card, R.drawable.ic_gzh_info, getString(R.string.home_health_title), false);
+        if (crashed) {
+            UiKit.chip(card, R.drawable.ic_gzh_info, getString(R.string.home_health_crashed),
+                R.color.gzh_status_warn, R.color.gzh_surface_container_high);
+            UiKit.button(card, UiKit.BTN_TONAL, R.drawable.ic_gzh_share, getString(R.string.home_health_send_logs), () -> {
+                prefs.edit().putLong("gx_crash_seen", crashTime).apply();
+                startActivity(new Intent(this, LogViewerActivity.class));
+            });
+            UiKit.button(card, UiKit.BTN_TONAL, R.drawable.ic_gzh_check, getString(R.string.home_health_dismiss), () -> {
+                prefs.edit().putLong("gx_crash_seen", crashTime).apply();
+                showTab(TAB_HOME);
+            });
+        }
+        if (!on.isEmpty()) {
+            UiKit.chip(card, R.drawable.ic_gzh_info, getString(R.string.home_health_diagnostics, on.size()),
+                R.color.gzh_status_warn, R.color.gzh_surface_container_high);
+            UiKit.caption(card, android.text.TextUtils.join(", ", on));
+            UiKit.button(card, UiKit.BTN_PRIMARY, R.drawable.ic_gzh_check, getString(R.string.home_health_turn_off), () -> {
+                for (String name : on) setDiagnosticMarker(name, false);
+                gxToast(this, R.string.home_health_turned_off, Toast.LENGTH_SHORT).show();
+                showTab(TAB_HOME);
+            });
+        }
+        if (lowSpace) {
+            UiKit.chip(card, R.drawable.ic_gzh_info,
+                getString(R.string.home_health_low_space, android.text.format.Formatter.formatShortFileSize(this, free)),
+                R.color.gzh_status_warn, R.color.gzh_surface_container_high);
+        }
+    }
+
+    /** Whether a (small) text file holds the marker; read in 64 KB steps, false on any error. */
+    private static boolean fileContains(File f, String marker) {
+        try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+            byte[] buf = new byte[1 << 16];
+            StringBuilder tail = new StringBuilder();
+            int n;
+            long read = 0;
+            while (read < 256 * 1024 && (n = in.read(buf)) > 0) { // the crash header comes first; never more than 256 KB
+                read += n;
+                tail.append(new String(buf, 0, n, java.nio.charset.StandardCharsets.ISO_8859_1));
+                if (tail.indexOf(marker) >= 0) return true;
+                if (tail.length() > marker.length()) tail.delete(0, tail.length() - marker.length());
+            }
+        } catch (java.io.IOException | RuntimeException ignored) {
+        }
+        return false;
+    }
+
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Settings backup (SettingsBackup): export to a file the player
+    // picks, restore from one; what is left out (this phone's paths, the GeneralsOnline login) is said on the card.
+    private void buildBackupSection(LinearLayout page) {
+        LinearLayout card = UiKit.card(page);
+        UiKit.sectionHeader(card, R.drawable.ic_gzh_folder, getString(R.string.backup_title), false);
+        UiKit.supporting(card, getString(R.string.backup_desc));
+        UiKit.button(card, UiKit.BTN_TONAL, R.drawable.ic_gzh_share, getString(R.string.backup_export), () -> {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, "flux-settings.json");
+            try {
+                startActivityForResult(intent, REQUEST_EXPORT_SETTINGS);
+            } catch (android.content.ActivityNotFoundException e) {
+                gxToast(this, R.string.mods_import_picker_missing, Toast.LENGTH_LONG).show();
+            }
+        });
+        UiKit.button(card, UiKit.BTN_TONAL, R.drawable.ic_gzh_download, getString(R.string.backup_import), () -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            try {
+                startActivityForResult(intent, REQUEST_IMPORT_SETTINGS);
+            } catch (android.content.ActivityNotFoundException e) {
+                gxToast(this, R.string.mods_import_picker_missing, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void exportSettings(Uri uri) {
+        try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+            if (out == null) throw new java.io.IOException("cannot open");
+            int n = SettingsBackup.export(this, out);
+            gxToast(this, getString(R.string.backup_exported, n), Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            gxToast(this, getString(R.string.backup_failed, String.valueOf(e.getMessage())), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void importSettings(final Uri uri) {
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.backup_import)
+            .setMessage(R.string.backup_import_confirm)
+            .setPositiveButton(R.string.backup_import, (d, w) -> {
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new java.io.IOException("cannot open");
+                    int n = SettingsBackup.restore(this, in);
+                    gxToast(this, getString(R.string.backup_restored, n), Toast.LENGTH_LONG).show();
+                    recreate(); // the theme, language and every card read the restored values
+                } catch (org.json.JSONException e) {
+                    gxToast(this, R.string.backup_not_a_backup, Toast.LENGTH_LONG).show();
+                } catch (Exception e) {
+                    gxToast(this, getString(R.string.backup_failed, String.valueOf(e.getMessage())), Toast.LENGTH_LONG).show();
+                }
+            })
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
+    }
+
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Settings search (owner): the card and switch titles of every
+    // tab (listed from each tab's build function when this was written), plus the diagnostics switches; typing shows
+    // the matches in the launcher's language, a tap opens that tab. Read only.
+    private static final int[][] SETTINGS_INDEX = {
+        { R.string.setup_auto_config_title, TAB_GRAPHICS },
+        { R.string.setup_card_sim_rate, TAB_GRAPHICS },
+        { R.string.setup_card_internal_resolution, TAB_GRAPHICS },
+        { R.string.setup_card_upscale, TAB_GRAPHICS },
+        { R.string.setup_upscale_gsr_title, TAB_GRAPHICS },
+        { R.string.setup_card_render_backend, TAB_GRAPHICS },
+        { R.string.setup_gfx_preset_title, TAB_GRAPHICS },
+        { R.string.setup_advanced_graphics_title, TAB_GRAPHICS },
+        { R.string.setup_card_performance, TAB_GRAPHICS },
+        { R.string.setup_switch_no_shellmap, TAB_GRAPHICS },
+        { R.string.setup_switch_perf_hud, TAB_GRAPHICS },
+        { R.string.setup_card_vulkan_driver, TAB_GRAPHICS },
+        { R.string.setup_card_dxvk_config, TAB_GRAPHICS },
+        { R.string.setup_card_touch_controls, TAB_CONTROLS },
+        { R.string.ona_style_title, TAB_CONTROLS },
+        { R.string.setup_touch_hotkey_row, TAB_CONTROLS },
+        { R.string.setup_card_control_scheme, TAB_CONTROLS },
+        { R.string.setup_card_selection_mode, TAB_CONTROLS },
+        { R.string.setup_switch_hud_always_show, TAB_CONTROLS },
+        { R.string.setup_switch_hud_fade, TAB_CONTROLS },
+        { R.string.setup_switch_inertial_pan, TAB_CONTROLS },
+        { R.string.setup_switch_extreme_zoom, TAB_CONTROLS },
+        { R.string.setup_interface_hotkeys_ui_title, TAB_CONTROLS },
+        { R.string.setup_card_language, TAB_INTERFACE },
+        { R.string.setup_theme_title, TAB_INTERFACE },
+        { R.string.setup_card_text_size, TAB_INTERFACE },
+        { R.string.setup_card_interface_scale, TAB_INTERFACE },
+        { R.string.nav_style_title, TAB_INTERFACE },
+        { R.string.setup_switch_egyptian_slang, TAB_INTERFACE },
+        { R.string.backup_title, TAB_INTERFACE },
+        { R.string.setup_button_view_logs, TAB_INTERFACE },
+        { R.string.netdiag_title, TAB_INTERFACE },
+        { R.string.setup_card_diagnostics, TAB_INTERFACE },
+        { R.string.setup_switch_logging, TAB_INTERFACE },
+        { R.string.setup_switch_vulkan_experimental, TAB_INTERFACE },
+        { R.string.content_editors_title, TAB_CONTENT },
+        { R.string.content_editor_wb_title, TAB_CONTENT },
+        { R.string.content_editor_html_title, TAB_CONTENT },
+        { R.string.content_maps_title, TAB_CONTENT },
+        { R.string.setup_tools_import_map, TAB_CONTENT },
+        { R.string.setup_tools_import_map_folder, TAB_CONTENT },
+        { R.string.offline_money_title, TAB_CONTENT },
+        { R.string.content_mods_title, TAB_CONTENT },
+        { R.string.mods_title, TAB_CONTENT },
+        { R.string.mods_datascripts_title, TAB_CONTENT },
+        { R.string.content_replays_title, TAB_CONTENT },
+        { R.string.setup_tools_import_replay, TAB_CONTENT },
+        { R.string.setup_tools_import_replay_folder, TAB_CONTENT },
+        { R.string.content_my_maps, TAB_CONTENT },
+        { R.string.whats_new_row, TAB_HELP },
+        { R.string.onboarding_row, TAB_HELP },
+        { R.string.help_telegram_title, TAB_HELP },
+        { R.string.legal_credits_title, TAB_HELP },
+        { R.string.setup_card_how_it_works, TAB_HELP },
+        { R.string.home_health_title, TAB_HOME },
+        { R.string.setup_first_run_title, TAB_HOME },
+        { R.string.setup_card_game, TAB_HOME },
+        { R.string.setup_switch_skip_intro, TAB_HOME },
+        { R.string.setup_card_game_directory, TAB_HOME },
+        { R.string.setup_game_directory_base, TAB_HOME }
+    };
+
+    private void showSettingsSearch() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = UiKit.dp(this, 20);
+        box.setPadding(pad, UiKit.dp(this, 8), pad, 0);
+        final android.widget.EditText query = listSearchBox(box, "");
+        final LinearLayout results = new LinearLayout(this);
+        results.setOrientation(LinearLayout.VERTICAL);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(results);
+        box.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiKit.dp(this, 320)));
+        final androidx.appcompat.app.AlertDialog dialog = new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.settings_search_title)
+            .setView(box)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create();
+        final Runnable render = () -> {
+            results.removeAllViews();
+            String q = query.getText().toString().trim().toLowerCase(Locale.ROOT);
+            if (q.isEmpty()) return;
+            java.util.List<int[]> all = new ArrayList<>(java.util.Arrays.asList(SETTINGS_INDEX));
+            for (int i = 0; i < DIAGNOSTIC_TITLES.length; i++) all.add(new int[] { DIAGNOSTIC_TITLES[i], TAB_INTERFACE });
+            int shown = 0;
+            for (final int[] e : all) {
+                String title = getString(e[0]);
+                if (!title.toLowerCase(Locale.ROOT).contains(q)) continue;
+                UiKit.listRow(results, R.drawable.ic_gzh_sliders, title, getString(tabTitle(e[1])), () -> {
+                    dialog.dismiss();
+                    showTab(e[1]);
+                });
+                if (++shown >= 30) break;
+            }
+            if (shown == 0) UiKit.caption(results, getString(R.string.content_list_no_match));
+        };
+        query.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence t, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence t, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable e) { render.run(); }
+        });
+        dialog.show();
+        query.requestFocus();
+    }
 
     private File diagnosticMarkerFile(String name) {
         String gamePath = getSavedGamePath();
@@ -7376,14 +8416,25 @@ public class SetupActivity extends Activity {
                 importReplayDocuments(picked);
             }
         } else if (requestCode == REQUEST_IMPORT_MAP && resultCode == Activity.RESULT_OK && data != null) {
-            Uri uri = data.getData();
-            if (uri != null) {
-                importMapDocument(uri);
+            java.util.List<Uri> picked = new java.util.ArrayList<>();
+            if (data.getClipData() != null) {
+                for (int i = 0; i < data.getClipData().getItemCount(); i++) {
+                    picked.add(data.getClipData().getItemAt(i).getUri());
+                }
+            } else if (data.getData() != null) {
+                picked.add(data.getData());
             }
+            importMapDocuments(picked);
         } else if (requestCode == REQUEST_IMPORT_ONA && resultCode == Activity.RESULT_OK && data != null) {
             if (data.getData() != null) importOnaProfile(data.getData());
         } else if (requestCode == REQUEST_EXPORT_ONA && resultCode == Activity.RESULT_OK && data != null) {
             if (data.getData() != null) exportOnaProfile(data.getData());
+        } else if (requestCode == REQUEST_EXPORT_SETTINGS && resultCode == Activity.RESULT_OK && data != null) {
+            if (data.getData() != null) exportSettings(data.getData());
+        } else if (requestCode == REQUEST_IMPORT_SETTINGS && resultCode == Activity.RESULT_OK && data != null) {
+            if (data.getData() != null) importSettings(data.getData());
+        } else if (requestCode == REQUEST_IMPORT_REPLAY_FOLDER && resultCode == Activity.RESULT_OK && data != null) {
+            if (data.getData() != null) importReplayFolder(data.getData());
         } else if (requestCode == REQUEST_IMPORT_MAP_FOLDER && resultCode == Activity.RESULT_OK && data != null) {
             Uri tree = data.getData();
             if (tree != null) {
@@ -8341,7 +9392,11 @@ public class SetupActivity extends Activity {
             .show();
     }
 
+    private boolean launchOnline; // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 set by "Play online" only
+
     private void onLaunchGame() {
+        final boolean online = launchOnline;
+        launchOnline = false;
         // GeneralsX @tweak Flux Build 10/11/2026 The safe-start dialog ("the game did not start with these
         // mods", PLAN-027) is removed at the owner's request: no dialog before a launch.
         // GeneralsX @feature Flux Build 13/11/2026 v1.4.5 12194 No game folder yet: say what to do instead of
@@ -8350,7 +9405,7 @@ public class SetupActivity extends Activity {
             gxToast(this, R.string.setup_toast_choose_folder_first, Toast.LENGTH_LONG).show();
             return;
         }
-        launchGameNow();
+        launchGameNow(online);
     }
 
     /**
@@ -8367,7 +9422,7 @@ public class SetupActivity extends Activity {
         return root != null && isValidGameFolder(new File(root, "GameData"), game);
     }
 
-    private void launchGameNow() {
+    private void launchGameNow(boolean online) {
         // GeneralsX @bugfix Flux Build 09/11/2026 The render scale mode is no longer reset to Off on every
         // launch on GPUs the launcher could not identify as Adreno: it works with bilinear filtering on
         // every GPU (03/11/2026), and the reset also hit Adreno phones whose probe failed.
@@ -8445,7 +9500,9 @@ public class SetupActivity extends Activity {
         // the native size probe. The sensor still chooses normal or reverse
         // landscape for the 180-degree flip.
         try {
-            startActivityForResult(new Intent(this, GeneralsZHActivity.class), REQUEST_PLAY_GAME);
+            Intent play = new Intent(this, GeneralsZHActivity.class);
+            if (online) play.putExtra(GeneralsZHActivity.EXTRA_OPEN_ONLINE, true);
+            startActivityForResult(play, REQUEST_PLAY_GAME);
         } catch (Exception e) {
             // The swap must not outlive a launch that never happened.
             DataScriptsManager.restoreIfIdle(this);

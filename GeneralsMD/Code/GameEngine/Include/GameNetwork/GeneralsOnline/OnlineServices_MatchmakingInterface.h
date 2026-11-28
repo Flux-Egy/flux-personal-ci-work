@@ -41,6 +41,11 @@ public:
 
 	void CancelMatchmaking();
 
+	// GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 For GXPresence: searching, and on which playlist.
+	bool IsQueueActive() const { return m_bQueueActive; }
+	uint16_t GetQueuedPlaylist() const { return m_queuedPlaylist; }
+	size_t GetCachedPlaylistCount() const { return m_vecCachedPlaylists.size(); }
+
 	/// Drains the deferred StartMatchmaking retry. Called from the online-services
 	/// tick; safe to call when nothing is pending. GeneralsX @feature Flux Build
 	/// v1.1.3 26/10/2026.
@@ -91,6 +96,7 @@ private:
 	std::vector<PlaylistEntry> m_vecCachedPlaylists;
 	PendingStart m_pendingStart;
 	bool m_bQueueActive = false;
+	uint16_t m_queuedPlaylist = 0; // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 (GXPresence)
 	// GeneralsX @bugfix Flux Build v1.1.3 26/10/2026 Bumped by every Start and Cancel. A
 	// PUT that completes after the player cancelled (or restarted) the search has a stale
 	// generation and must not flip m_bQueueActive back on or re-enable the UI.

@@ -26,19 +26,19 @@ final class WhatsNew {
 
     // GeneralsX @feature Flux Build 13/11/2026 v1.4.5 12195 The 1.4.5 highlights (OnboardingActivity marks this seen
     // on a fresh install, which gets the tour instead).
-    static final String RELEASE_LINE = "1.4.5";
+    // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 The community line is 1.5 (owner); its highlights.
+    static final String RELEASE_LINE = "1.5";
     static final String PREF_SEEN = "gx_whats_new_seen";
 
     /** Each highlight: icon, title, body. */
     private static final int[][] ITEMS = {
-        // GeneralsX @feature Flux Build 13/11/2026 v1.4.5 highlights.
-        { R.drawable.ic_gzh_sliders, R.string.whats_new_145_presets_title, R.string.whats_new_145_presets_body },
-        { R.drawable.ic_gzh_display, R.string.whats_new_145_msaa_title, R.string.whats_new_145_msaa_body },
-        { R.drawable.ic_gzh_folder, R.string.whats_new_145_maps_title, R.string.whats_new_145_maps_body },
-        { R.drawable.ic_gzh_globe, R.string.whats_new_145_lobbies_title, R.string.whats_new_145_lobbies_body },
-        { R.drawable.ic_gzh_play, R.string.whats_new_145_buttons_title, R.string.whats_new_145_buttons_body },
-        { R.drawable.ic_gzh_chip, R.string.whats_new_145_lowend_title, R.string.whats_new_145_lowend_body },
-        { R.drawable.ic_gzh_wrench, R.string.whats_new_145_lan_title, R.string.whats_new_145_lan_body },
+        { R.drawable.ic_gzh_globe, R.string.whats_new_150_ui_title, R.string.whats_new_150_ui_body },
+        { R.drawable.ic_gzh_chip, R.string.whats_new_150_perf_title, R.string.whats_new_150_perf_body },
+        { R.drawable.ic_gzh_display, R.string.whats_new_150_lobby_title, R.string.whats_new_150_lobby_body },
+        { R.drawable.ic_gzh_play, R.string.whats_new_150_buttons_title, R.string.whats_new_150_buttons_body },
+        { R.drawable.ic_gzh_check, R.string.whats_new_150_observer_title, R.string.whats_new_150_observer_body },
+        { R.drawable.ic_gzh_sliders, R.string.whats_new_150_controls_title, R.string.whats_new_150_controls_body },
+        { R.drawable.ic_gzh_wrench, R.string.whats_new_150_qm_title, R.string.whats_new_150_qm_body },
     };
 
     /** Once per release line; returns whether it was shown. */

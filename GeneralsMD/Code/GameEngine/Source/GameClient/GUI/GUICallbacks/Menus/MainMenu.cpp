@@ -229,6 +229,11 @@ static Bool launchChallengeMenu = FALSE;
 
 static Bool dontAllowTransitions = FALSE;
 
+// GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 "Play online" from the launcher (-gxOnline, CommandLine.cpp):
+// once, when the main menu is up and idle, it sends itself the Online button's GBM_SELECTED -- the same path as a
+// tap, so the patch check and the GeneralsOnline login run exactly as usual. Never again in this session.
+Bool g_gxAutoOnline = FALSE;
+
 const Int /*TIME_OUT = 15,*/ CORNER = 10;
 void AcceptResolution();
 void DeclineResolution();
@@ -1020,6 +1025,17 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 	if( TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() )
 	{
 		return;
+	}
+
+	// GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 see g_gxAutoOnline.
+	if (g_gxAutoOnline && buttonOnline != nullptr && parentMainMenu != nullptr && !buttonPushed && !dontAllowTransitions
+		&& TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
+	{
+		g_gxAutoOnline = FALSE;
+		if (buttonOnline->winGetEnabled()) // off when the offline money boost is on
+		{
+			TheWindowManager->winSendSystemMsg(parentMainMenu, GBM_SELECTED, (WindowMsgData)buttonOnline, onlineID);
+		}
 	}
 	if(DontShowMainMenu && justEntered)
 		justEntered = FALSE;

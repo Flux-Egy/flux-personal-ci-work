@@ -1,0 +1,13 @@
+# GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Flux presence counter (see worker.js and README.md).
+name = "flux-presence"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[[durable_objects.bindings]]
+name = "PRESENCE"
+class_name = "Presence"
+
+# SQLite-backed class: the kind the Workers Free plan allows. Nothing is stored; the counts live in memory.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Presence"]

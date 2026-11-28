@@ -177,6 +177,33 @@
             android:theme="@style/Theme.GeneralsZHSettings"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
+        <!-- GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Import from "Share" / "Open with": maps,
+             replays and ZIPs from another app go to the launcher's import (ImportShareActivity draws nothing).
+             Only the types such files arrive as, so Flux is not offered for photos or text. -->
+        <activity
+            android:name=".ImportShareActivity"
+            android:exported="true"
+            android:label="@string/import_shared_label"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+            </intent-filter>
+        </activity>
+
         <!-- GeneralsX @feature Flux Build 28/11/2026 v1.4.5 12217 ONA controls editor from the launcher
              ("Customize controls"): landscape and full screen like the game, so placements match. -->
         <activity

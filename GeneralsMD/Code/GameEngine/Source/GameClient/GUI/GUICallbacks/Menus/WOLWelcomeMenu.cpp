@@ -32,6 +32,10 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 #include <cwchar>
 #include <string>
+#include <chrono> // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Android players poll
+#include <set>
+#include <algorithm>
+#include <cstdlib>
 
 #include "gamespy/peer/peer.h"
 
@@ -70,6 +74,8 @@
 #include "GameNetwork/GameSpy/MainMenuUtils.h"
 #include "GameNetwork/WOLBrowser/WebBrowser.h"
 #include "GameNetwork/GeneralsOnline/NGMP_interfaces.h"
+#include "GameNetwork/GeneralsOnline/GXPresence.h" // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
+#include "Common/GXRemoteConfig.h"
 #include "GXTrace.h" // GeneralsX @performance Flux Build 28/11/2026 v1.4.5-exp-perf DEBUG-UI/DEBUG-JOIN only with gx_trace.txt (each stderr line was a write to shared storage)
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -286,8 +292,70 @@ static UnicodeString dropLinesWithFormatSpecifiers(const UnicodeString& text)
 	return result;
 }
 
+// GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Android players next to the server's player count (owner).
+// GeneralsOnline's count has no per-platform split and its service will not add one, so two sources are added up:
+// - Flux's presence counter (GXPresence): every Flux client from 1.5 on that is logged in now, wherever it is;
+// - the lobby list (every 30 s while this screen is up): the human players in lobbies hosted by an older Android
+//   build, i.e. an exe_crc that is neither ours, nor the PC client's (pc_exe_crc), nor unknown. Our own build's
+//   lobbies are not added again: those players already report to the counter.
+// Until the counter answers, the line counts the players in Android lobbies only and says so ("in lobbies").
+static Int s_gxOwnLobbyPlayers = -1;   // in lobbies of this build
+static Int s_gxOlderLobbyPlayers = -1; // in lobbies of older Android builds
+static std::chrono::steady_clock::time_point s_gxNextAndroidPoll;
+static UnicodeString s_gxShownAndroid;
+static void updateNumPlayersOnline();
+
+static UnicodeString gxAndroidPlayersText()
+{
+	UnicodeString text;
+	if (GXPresence::Known())
+		text.format(L" (Android players online: %d)", GXPresence::Online() + std::max<Int>(0, s_gxOlderLobbyPlayers));
+	else if (s_gxOwnLobbyPlayers >= 0)
+		text.format(L" (Android players in lobbies: %d)", s_gxOwnLobbyPlayers + s_gxOlderLobbyPlayers);
+	return text;
+}
+
+static void gxPollAndroidPlayers()
+{
+	// Redraw only when the text changes, so a player reading the MOTD is not scrolled back.
+	if (s_gxShownAndroid.compare(gxAndroidPlayersText()) != 0)
+		updateNumPlayersOnline();
+
+	const auto now = std::chrono::steady_clock::now();
+	if (now < s_gxNextAndroidPoll || TheGlobalData == nullptr)
+		return;
+	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
+	if (pLobbyInterface == nullptr)
+		return;
+	s_gxNextAndroidPoll = now + std::chrono::seconds(30);
+	// Busy (another screen's search): skipped, the next poll asks again.
+	pLobbyInterface->SearchForLobbies([]() {}, [](std::vector<LobbyEntry> lobbies)
+		{
+			if (TheGlobalData == nullptr)
+				return;
+			const uint32_t pcCRC = (uint32_t)strtoul(GXRemoteConfig::get("pc_exe_crc", "560676586").c_str(), nullptr, 10);
+			std::set<int64_t> own;
+			std::set<int64_t> older;
+			for (const LobbyEntry& lobby : lobbies)
+			{
+				if (lobby.exe_crc == 0 || lobby.exe_crc == pcCRC)
+					continue;
+				std::set<int64_t>& into = lobby.exe_crc == TheGlobalData->m_exeCRC ? own : older;
+				for (const LobbyMemberEntry& member : lobby.members)
+				{
+					if (member.IsHuman())
+						into.insert(member.user_id);
+				}
+			}
+			s_gxOwnLobbyPlayers = (Int)own.size();
+			s_gxOlderLobbyPlayers = (Int)older.size();
+			// the next update redraws if the text changed (and only while this screen is up)
+		});
+}
+
 static void updateNumPlayersOnline()
 {
+	s_gxShownAndroid = gxAndroidPlayersText(); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 what this draw shows
 	GameWindow *playersOnlineWindow = TheWindowManager->winGetWindowFromId(
 		nullptr, NAMEKEY("WOLWelcomeMenu.wnd:StaticTextNumPlayersOnline") );
 
@@ -368,6 +436,11 @@ static void updateNumPlayersOnline()
 				aLine = aLine.str() + 9;
 			}
 			line = UnicodeString(MultiByteToWideCharSingleLine(aLine.str()).c_str());
+			// GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 see gxAndroidPlayersText.
+			if (strstr(aLine.str(), "player(s) online") != nullptr)
+			{
+				line.concat(s_gxShownAndroid);
+			}
 
 			GadgetListBoxAddEntryText(listboxInfo, line, c, -1, -1);
 		}
@@ -559,6 +632,8 @@ static Bool raiseMessageBoxes = FALSE;
 //-------------------------------------------------------------------------------------------------
 void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 {
+	// GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Android players: poll from the first update
+	s_gxNextAndroidPoll = std::chrono::steady_clock::time_point();
 	updateNumPlayersOnline();
 
 	nextScreen = nullptr;
@@ -803,6 +878,9 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 	// We'll only be successful if we've requested to
 	if(isShuttingDown && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 		shutdownComplete(layout);
+
+	if (!isShuttingDown)
+		gxPollAndroidPlayers(); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
 
 	if (raiseMessageBoxes)
 	{

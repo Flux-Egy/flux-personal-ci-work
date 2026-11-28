@@ -105,6 +105,53 @@ extern NGMPGame* TheNGMPGame;
 #include "GameNetwork/GeneralsOnline/NetworkMesh.h"
 #endif // GENERALS_ONLINE_ENABLE_P2P_TRANSPORT
 #include "GameNetwork/GeneralsOnline/OnlineServices_StatsInterface.h"
+#include "GameNetwork/GeneralsOnline/GXPresence.h" // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
+
+// GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Android players searching (owner), from Flux's presence counter
+// (GXPresence): the "Matching progress" heading reads "<heading>  |  Android players searching: N (all modes: M)" for
+// the playlist picked in the players box. Only clients from 1.5 on report; nothing is added until the counter answers.
+static Int s_gxShownMode = -2; // -2: nothing shown on this layout yet (reset in WOLQuickMatchMenuInit)
+static Int s_gxShownAll = -2;
+static Int s_gxHeadingTick = 0; // the counts change at most every report: looked at every 15th update
+
+static void gxUpdateAndroidSearching(GameWindow *parent, GameWindow *playlistCombo)
+{
+	if (s_gxHeadingTick++ % 15 != 0)
+		return;
+	static NameKeyType s_headingID = NAMEKEY_INVALID;
+	if (s_headingID == NAMEKEY_INVALID)
+		s_headingID = NAMEKEY("WOLQuickMatchMenu.wnd:StaticTextMatchingProgress");
+	Int mode = -1;
+	Int all = -1;
+	if (GXPresence::Known())
+	{
+		all = GXPresence::QuickMatchTotal();
+		mode = all;
+		Int index = -1;
+		NGMP_OnlineServices_MatchmakingInterface *mm = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_MatchmakingInterface>();
+		if (playlistCombo != nullptr && mm != nullptr)
+		{
+			GadgetComboBoxGetSelectedPos(playlistCombo, &index);
+			if (index >= 0 && (size_t)index < mm->GetCachedPlaylistCount())
+				mode = GXPresence::QuickMatch(mm->GetCachedPlaylistFromIndex(index).PlaylistID);
+		}
+	}
+	if (mode == s_gxShownMode && all == s_gxShownAll)
+		return;
+	GameWindow *heading = TheWindowManager->winGetWindowFromId(parent, s_headingID); // only when the text changes
+	if (heading == nullptr)
+		return;
+	s_gxShownMode = mode;
+	s_gxShownAll = all;
+	UnicodeString text = TheGameText->fetch("GUI:MatchingProgress");
+	if (all >= 0)
+	{
+		UnicodeString counts;
+		counts.format(L"  |  Android players searching: %d (all modes: %d)", mode, all);
+		text.concat(counts);
+	}
+	GadgetStaticTextSetText(heading, text);
+}
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 // window ids ------------------------------------------------------------------------------
@@ -911,6 +958,9 @@ static void saveQuickMatchOptions()
 //-------------------------------------------------------------------------------------------------
 void WOLQuickMatchMenuInit( WindowLayout *layout, void *userData )
 {
+	s_gxShownMode = -2; // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 a new layout: write the heading again
+	s_gxShownAll = -2;
+	s_gxHeadingTick = 0;
 	++s_quickMatchMenuGeneration;
 	isInInit = TRUE;
 	if (TheGameSpyGame && TheGameSpyGame->isGameInProgress())
@@ -1592,6 +1642,8 @@ static const char* getMessageString(Int t)
 //-------------------------------------------------------------------------------------------------
 void WOLQuickMatchMenuUpdate( WindowLayout * layout, void *userData)
 {
+	gxUpdateAndroidSearching(parentWOLQuickMatch, comboBoxNumPlayers); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
+
     // need to exit?
     if (NGMP_OnlineServicesManager::GetInstance() != nullptr && NGMP_OnlineServicesManager::GetInstance()->IsPendingFullTeardown())
     {

@@ -26,6 +26,7 @@
 #include "GameNetwork/GeneralsOnline/Vendor/stb_image/stb_image_write.h"
 #include "GameNetwork/GeneralsOnline/Vendor/stb_image/stb_image_resize.h"
 #include "GameClient/GameText.h"
+#include "GameNetwork/GeneralsOnline/GXPresence.h" // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
 
 #if defined(_WIN32)
 extern "C"
@@ -1080,6 +1081,9 @@ void NGMP_OnlineServicesManager::Tick()
 	{
 		m_pWebSocket->Tick();
 	}
+
+	// GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Flux presence counter: queues its report before the HTTP tick.
+	GXPresence::Tick();
 
 	if (m_pHTTPManager != nullptr)
 	{

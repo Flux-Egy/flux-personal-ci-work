@@ -444,6 +444,15 @@ Int parseGxFastTo(char *args[], int num)
 	return 1;
 }
 
+// GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 The launcher's "Play online" button: the main menu presses
+// Online by itself once, the first time it is idle (MainMenu.cpp gxAutoOnlinePending). Nothing else changes.
+extern Bool g_gxAutoOnline;
+Int parseGxOnline(char *args[], int)
+{
+	g_gxAutoOnline = TRUE;
+	return 1;
+}
+
 // GeneralsX @feature Android port 24/09/2026 HUD safe insets from the launcher; see Common/GXSafeArea.h.
 Int parseGxSafeInsets(char *args[], int num)
 {
@@ -1207,6 +1216,7 @@ static CommandLineParam paramsForStartup[] =
 	{ "-gxAutoQuit", parseGxAutoQuit },
 	{ "-gxCrcEveryFrame", parseGxCrcEveryFrame },
 	{ "-gxSafeInsets", parseGxSafeInsets },
+	{ "-gxOnline", parseGxOnline }, // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
 };
 
 // These Params are parsed during Engine Init before INI data is loaded

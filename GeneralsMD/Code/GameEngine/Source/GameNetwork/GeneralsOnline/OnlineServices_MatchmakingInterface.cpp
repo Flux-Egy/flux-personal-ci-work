@@ -209,6 +209,7 @@ void NGMP_OnlineServices_MatchmakingInterface::SendStartRequest(uint16_t playlis
 			{
 				QM_LOG("StartMatchmaking SUCCESS: Joined queue (status=%d, body=%s)", statusCode, strBody.c_str());
 				m_bQueueActive = true;
+				m_queuedPlaylist = playlistID; // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 (GXPresence)
 
 				if (fnCallback != nullptr)
 				{

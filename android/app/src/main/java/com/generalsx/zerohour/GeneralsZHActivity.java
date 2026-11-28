@@ -74,6 +74,7 @@ public class GeneralsZHActivity extends SDLActivity {
     // or through to the end, and quit with a result file. A normal launch carries none
     // of these extras and gets the usual empty argument list.
     static final String EXTRA_REPLAY = "gx_replay";
+    static final String EXTRA_OPEN_ONLINE = "gx_open_online"; // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
     static final String EXTRA_FAST_TO = "gx_fast_to";
     static final String EXTRA_AUTO_QUIT = "gx_auto_quit";
     static final String EXTRA_CRC_EVERY_FRAME = "gx_crc_every_frame";
@@ -253,6 +254,11 @@ public class GeneralsZHActivity extends SDLActivity {
         ModManager.writeActiveList(this);
         writeZeroHourArtPath();
         Intent intent = getIntent();
+        // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 The launcher's "Play online": the main menu presses
+        // Online once by itself (MainMenu.cpp g_gxAutoOnline).
+        if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_ONLINE, false)) {
+            args.add("-gxOnline");
+        }
         String replay = intent != null ? intent.getStringExtra(EXTRA_REPLAY) : null;
         if (replay == null || replay.isEmpty()) {
             return args.toArray(new String[0]);

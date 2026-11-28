@@ -655,7 +655,9 @@ void NGMP_WOLLoginMenu_LoginCallback(ELoginResult loginResult)
 		{
 			if (loginResult == ELoginResult::Failed)
 			{
-                GSMessageBoxOk(UnicodeString(L"Logging In"), UnicodeString(L"Login failed."), []()
+                // GeneralsX @tweak Flux Build 28/11/2026 v1.5 12217 Say what to try (owner: clearer online errors). The
+                // failure has no reason attached here: the service, the connection or an expired login all end here.
+                GSMessageBoxOk(UnicodeString(L"Logging In"), UnicodeString(L"Login failed. Check your internet connection and try again. If it keeps failing, sign out and sign in again in the launcher (GeneralsOnline account)."), []()
                     {
                         TheShell->pop();
                     });
