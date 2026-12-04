@@ -400,6 +400,7 @@
     <string name="setup_appearance_light">روز</string>
     <string name="setup_appearance_help">فقط لانچر تغییر می‌کند. استاندارد همان ظاهر تیره همیشگی است؛ سرمه‌ای آبی تیره با طلایی؛ روز روشن است؛ سیستم از تنظیم گوشی پیروی می‌کند (در حالت روشن روز، در حالت تیره استاندارد). گرافیک بازی تغییر نمی‌کند.</string>
     <string name="setup_cursor_size_label">اندازهٔ نشانگر: %1$d%%</string>
+    <string name="setup_mouse_cursor_size_help" formatted="false">اندازهٔ نشانگری که موس متصل جابه‌جا می‌کند. 100% اندازهٔ معمول است. از اجرای بعدی بازی اعمال می‌شود.</string>
     <string name="setup_switch_skip_intro">رد کردن ویدیوهای آغازین</string>
     <string name="setup_switch_skip_intro_desc">لوگوهای EA، ویدیوی آغازین و ویدیوهای دیگر پیش از منو رد می‌شوند و بازی مستقیم بارگذاری می‌شود. برای هر دو بازی، با مادها هم.</string>
 
@@ -1012,6 +1013,11 @@
     <string name="news_poll_votes">%1$d رأی</string>
     <string name="news_poll_change">تغییر رأی من</string>
     <string name="news_poll_cancel">پس گرفتن رأی من</string>
+    <string name="news_new">جدید</string>
+    <string name="news_archive">اخبار قبلی</string>
+    <string name="news_archive_empty">هنوز خبر قبلی وجود ندارد.</string>
+    <string name="news_archive_failed">بارگیری اخبار قبلی ممکن نشد. اتصال اینترنت خود را بررسی کنید.</string>
+    <string name="news_archive_close">بستن</string>
     <string name="news_feedback_title">پیشنهادهای شما</string>
     <string name="news_feedback_hint">ایده یا مشکل خود را بنویسید…</string>
     <string name="news_feedback_note">پیام شما به تیم Flux می‌رسد. حداکثر ۳ پیام در روز؛ اطلاعات شخصی ننویسید.</string>

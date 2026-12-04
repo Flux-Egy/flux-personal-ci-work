@@ -139,6 +139,9 @@ set(GAMEENGINE_SRC
 #    Include/Common/XferSave.h
 #    Include/GameClient/Anim2D.h
     Include/GameClient/AnimateWindowManager.h
+    Include/GameClient/GXUIKit.h
+    Include/GameClient/GXOptionsTabs.h
+    Include/GameClient/GXUserSection.h
     Include/GameClient/CampaignManager.h
 #    Include/GameClient/ChallengeGenerals.h
 #    Include/GameClient/ClientInstance.h
@@ -754,6 +757,9 @@ set(GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/EstablishConnectionsWindow.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/ExtrasMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GameInfoWindow.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GXUIKit.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GXOptionsTabs.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GXUserSection.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/KeyboardOptionsMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/LanGameOptionsMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/LanLobbyMenu.cpp

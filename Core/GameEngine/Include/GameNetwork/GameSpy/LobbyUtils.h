@@ -29,6 +29,7 @@
 #pragma once
 
 class GameWindow;
+class UnicodeString;
 
 GameWindow *GetGameListBox();
 GameWindow *GetGameInfoListBox();
@@ -49,9 +50,19 @@ enum GameSortType CPP_11(: Int)
     GAMESORT_AGE_DESCENDING,	// was alpha
 	GAMESORT_MAP_ASCENDING,		// was ping
 	GAMESORT_MAP_DESCENDING,	// was ping
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 Sorts of the clickable game list column headers (from GeneralsOnline genonline-client v2026.11, GPL)
+	GAMESORT_ALPHA_ASCENDING,
+	GAMESORT_ALPHA_DESCENDING,
+	GAMESORT_PLAYERS_ASCENDING,
+	GAMESORT_PLAYERS_DESCENDING,
+	GAMESORT_PING_ASCENDING,
+	GAMESORT_PING_DESCENDING,
 };
 
 Bool HandleSortButton( NameKeyType sortButton );
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 Lobby search box, details panel (from GeneralsOnline genonline-client v2026.11, GPL)
+void SetLobbySearchText( const UnicodeString &text );	///< filters the game list by lobby and map name as you type
+void UpdateLobbyGameDetails();												///< fills the game details panel for the selected game
 void PopulateLobbyPlayerListbox();
 
 enum LobbyGameModeFilter CPP_11(: Int)

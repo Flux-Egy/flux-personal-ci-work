@@ -400,6 +400,7 @@
     <string name="setup_appearance_light">Dzienny</string>
     <string name="setup_appearance_help">Zmienia tylko launcher. Standardowy to zwykły ciemny wygląd; Granatowy to granat ze złotem; Dzienny jest jasny; Systemowy podąża za telefonem (Dzienny przy jasnym trybie, Standardowy przy ciemnym). Grafika gry się nie zmienia.</string>
     <string name="setup_cursor_size_label">Rozmiar kursora: %1$d%%</string>
+    <string name="setup_mouse_cursor_size_help" formatted="false">Rozmiar kursora podłączonej myszy. 100% to zwykły rozmiar. Działa od następnego uruchomienia gry.</string>
     <string name="setup_switch_skip_intro">Pomijaj filmy wprowadzające</string>
     <string name="setup_switch_skip_intro_desc">Logo EA, intro i inne filmy przed menu są pomijane — gra od razu przechodzi do wczytywania. Dla obu gier, także z modami.</string>
 
@@ -1012,6 +1013,11 @@
     <string name="news_poll_votes">Głosów: %1$d</string>
     <string name="news_poll_change">Zmień głos</string>
     <string name="news_poll_cancel">Wycofaj głos</string>
+    <string name="news_new">Nowe</string>
+    <string name="news_archive">Poprzednie wiadomości</string>
+    <string name="news_archive_empty">Brak poprzednich wiadomości.</string>
+    <string name="news_archive_failed">Nie udało się wczytać poprzednich wiadomości. Sprawdź połączenie z internetem.</string>
+    <string name="news_archive_close">Zamknij</string>
     <string name="news_feedback_title">Twoje sugestie</string>
     <string name="news_feedback_hint">Napisz pomysł lub problem…</string>
     <string name="news_feedback_note">Wiadomość trafi do zespołu Flux. Do 3 dziennie; nie wpisuj danych prywatnych.</string>

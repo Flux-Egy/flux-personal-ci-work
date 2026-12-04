@@ -34,8 +34,9 @@
 #include <unistd.h>
 #endif
 
-// The cursor size the launcher's slider chose, in percent (50-200), kept as the marker's content.
-// 100 when the marker is empty or unreadable.
+// GeneralsX @feature Flux Build 29/11/2026 v1.5 12219 The mouse cursor's size, in percent (50-300): the content
+// of the launcher's "cursor_size" file (SetupActivity.CURSOR_SIZE_FILE), its own setting now. 100 when there is
+// no file or it is unreadable. Scales the cursor a connected mouse moves (SDL3Mouse.cpp, gxStyleCursorFrame).
 inline int GXMouseCursorPercent()
 {
 #if defined(__ANDROID__)
@@ -46,16 +47,16 @@ inline int GXMouseCursorPercent()
 		char path[256];
 		const char *home = getenv("HOME");
 		if (home != nullptr && *home != '\0') {
-			snprintf(path, sizeof(path), "%s/mouse_mode", home);
+			snprintf(path, sizeof(path), "%s/cursor_size", home);
 		} else {
 			const int userId = (int)(getuid() / 100000);
-			snprintf(path, sizeof(path), "/data/user/%d/%s/files/mouse_mode", userId, gxAndroidPackageName());
+			snprintf(path, sizeof(path), "/data/user/%d/%s/files/cursor_size", userId, gxAndroidPackageName());
 		}
 		FILE *fp = fopen(path, "r");
 		if (fp != nullptr)
 		{
 			int value = 0;
-			if (fscanf(fp, "%d", &value) == 1 && value >= 50 && value <= 200)
+			if (fscanf(fp, "%d", &value) == 1 && value >= 50 && value <= 300)
 				percent = value;
 			fclose(fp);
 		}
@@ -66,26 +67,12 @@ inline int GXMouseCursorPercent()
 #endif
 }
 
+// GeneralsX @feature Flux Build 29/11/2026 v1.5 12219 The touchpad / pointer mode is gone (owner: no cursor with
+// touch, ever): a finger always plays by touch, and a connected mouse works through SDL3Mouse's hardware-mouse
+// path, which never needed this mode. The launcher deletes the old marker; this answers FALSE whatever is there.
 inline bool GXMouseModeEnabled()
 {
-#if defined(__ANDROID__)
-	static int state = -1;
-	if (state < 0)
-	{
-		char path[256];
-		const char *home = getenv("HOME");
-		if (home != nullptr && *home != '\0') {
-			snprintf(path, sizeof(path), "%s/mouse_mode", home);
-		} else {
-			const int userId = (int)(getuid() / 100000);
-			snprintf(path, sizeof(path), "/data/user/%d/%s/files/mouse_mode", userId, gxAndroidPackageName());
-		}
-		state = (access(path, F_OK) == 0) ? 1 : 0;
-	}
-	return state == 1;
-#else
 	return false;
-#endif
 }
 
 // GeneralsX @feature Flux Build 10/11/2026 The last pointer input came from a real (hardware) mouse:

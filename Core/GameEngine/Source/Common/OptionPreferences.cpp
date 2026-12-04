@@ -970,3 +970,53 @@ Real OptionPreferences::getGameWindowTransitionSpeedMultiplier() const
 	Real speed = (Real) atof(it->second.str());
 	return clamp(1.0f, speed, 1000.0f);
 }
+
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer overlay settings (from GeneralsOnline genonline-client v2026.11, GPL)
+// Font sizes: 0 hides the table or the notifications. Defaults are those of GlobalData (7 and 10, all notifications on).
+static Int gxObserverFontSize(const OptionPreferences &pref, const char *key, Int defaultSize)
+{
+	OptionPreferences::const_iterator it = pref.find(key);
+	if (it == pref.end())
+		return defaultSize;
+
+	Int size = atoi(it->second.str());
+	if (size < 0)
+		size = 0;
+	if (size > 99)
+		size = 99;
+	return size;
+}
+
+static Bool gxObserverFlag(const OptionPreferences &pref, const char *key)
+{
+	OptionPreferences::const_iterator it = pref.find(key);
+	if (it == pref.end())
+		return TRUE;
+
+	return stricmp(it->second.str(), "yes") == 0;
+}
+
+Int OptionPreferences::getObserverStatsFontSize() const
+{
+	return gxObserverFontSize(*this, "ObserverStatsFontSize", 7);
+}
+
+Int OptionPreferences::getObserverNotificationFontSize() const
+{
+	return gxObserverFontSize(*this, "ObserverNotificationFontSize", 10);
+}
+
+Bool OptionPreferences::getObserverNotificationSpecialPowerUsage() const
+{
+	return gxObserverFlag(*this, "ObserverNotificationSpecialPowerUsage");
+}
+
+Bool OptionPreferences::getObserverNotificationSpecialPowerPurchase() const
+{
+	return gxObserverFlag(*this, "ObserverNotificationSpecialPowerPurchase");
+}
+
+Bool OptionPreferences::getObserverNotificationMilestone() const
+{
+	return gxObserverFlag(*this, "ObserverNotificationMilestone");
+}

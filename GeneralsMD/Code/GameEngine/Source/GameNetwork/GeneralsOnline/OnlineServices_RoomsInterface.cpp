@@ -3,6 +3,7 @@
 // Licensed under GPLv3 with additional EA terms.
 
 #include <cinttypes>
+#include <random>
 #include "GameNetwork/GeneralsOnline/NGMP_interfaces.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GUICallbacks.h"
@@ -248,9 +249,9 @@ void WebSocket::Disconnect()
 	}
 
 	m_bConnected = false;
-	m_bReconnecting = false;
-	m_numReconnectAttempts = 0;
-	m_lastReconnectAttempt = -1;
+	EndReconnect();
+	m_reconnectPolicyAttempt = 0;
+	m_firstLostAt = -1;
 	m_vecWSPartialBuffer.clear();
 }
 
@@ -503,6 +504,110 @@ static std::vector<std::vector<std::string>> GetLoadedModulesForProbe()
 	return vecModules;
 }
 
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 The reconnect of the GeneralsOnline client (genonline-client
+// v2026.11: GenOnlineRoomsInterface.cpp BeginReconnect / UpdateReconnect, RealtimeHubSession.h ReconnectPolicy),
+// on this client's socket. Wall-clock and std::random only: nothing here touches the match simulation.
+static int64_t GXReconnectNowMs()
+{
+	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+int64_t WebSocket::NextReconnectDelayMs()
+{
+	const int attempt = m_reconnectPolicyAttempt++;
+	if (attempt == 0)
+	{
+		static std::mt19937 s_rng{ std::random_device{}() };
+		std::uniform_int_distribution<int64_t> firstDelay(RECONNECT_FIRST_MIN_MS, RECONNECT_FIRST_MAX_MS - 1);
+		return firstDelay(s_rng);
+	}
+	int64_t delay = RECONNECT_STEP_BASE_MS;
+	for (int i = 1; i < attempt && delay < RECONNECT_STEP_CAP_MS; ++i)
+	{
+		delay *= 2;
+	}
+	return delay < RECONNECT_STEP_CAP_MS ? delay : RECONNECT_STEP_CAP_MS;
+}
+
+void WebSocket::BeginReconnect()
+{
+	if (m_bReconnecting)
+	{
+		return;
+	}
+
+	const int64_t now = GXReconnectNowMs();
+	m_bReconnecting = true;
+	m_numReconnectAttempts = 0;
+	m_reconnectAttemptStarted = -1;
+	if (m_firstLostAt == -1)
+	{
+		m_firstLostAt = now;
+	}
+	m_nextReconnectAttempt = now + NextReconnectDelayMs();
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[WebSocket] Connection lost, reconnecting in %lld ms", static_cast<long long>(m_nextReconnectAttempt - now));
+}
+
+void WebSocket::EndReconnect()
+{
+	m_bReconnecting = false;
+	m_numReconnectAttempts = 0;
+	m_reconnectAttemptStarted = -1;
+	m_nextReconnectAttempt = -1;
+}
+
+void WebSocket::ScheduleNextReconnectAttempt()
+{
+	m_reconnectAttemptStarted = -1;
+	m_nextReconnectAttempt = GXReconnectNowMs() + NextReconnectDelayMs();
+}
+
+void WebSocket::UpdateReconnect()
+{
+	if (!m_bReconnecting)
+	{
+		return;
+	}
+
+	// Teardown already pending (kick, ban, auth failure): stop reconnecting.
+	if (NGMP_OnlineServicesManager::GetInstance() != nullptr && NGMP_OnlineServicesManager::GetInstance()->IsPendingFullTeardown())
+	{
+		EndReconnect();
+		return;
+	}
+
+	const int64_t currTime = GXReconnectNowMs();
+
+	// Connect() replaces the previous handle: leave an attempt in flight alone unless it is stuck.
+	if (m_reconnectAttemptStarted != -1 && (currTime - m_reconnectAttemptStarted) < RECONNECT_ATTEMPT_TIMEOUT_MS)
+	{
+		return;
+	}
+
+	// Outside a match the player is signed out after RECONNECT_GIVE_UP_MS; a match keeps trying.
+	const bool bInMatch = TheNGMPGame != nullptr && TheNGMPGame->isGameInProgress();
+	if (!bInMatch && m_firstLostAt != -1 && currTime - m_firstLostAt >= RECONNECT_GIVE_UP_MS)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[WebSocket] No connection after %lld ms of reconnecting, signing out", static_cast<long long>(currTime - m_firstLostAt));
+		EndReconnect();
+		m_firstLostAt = -1;
+		m_bConnected = false;
+		m_vecWSPartialBuffer.clear();
+		NGMP_OnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::LOST_CONNECTION);
+		return;
+	}
+
+	if (currTime < m_nextReconnectAttempt)
+	{
+		return;
+	}
+
+	++m_numReconnectAttempts;
+	m_reconnectAttemptStarted = currTime;
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[WebSocket] Reconnect attempt %d", m_numReconnectAttempts);
+	Connect(m_strWebsocketAddr.c_str(), true, nullptr);
+}
+
 //static std::string strSignal = "str:1 ";
 void WebSocket::Tick()
 {
@@ -518,37 +623,7 @@ void WebSocket::Tick()
 	}
 
 	// attempting to reconnect?
-	if (m_bReconnecting)
-	{
-		int64_t currTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-
-		int maxReconnectAttempts = (TheNGMPGame != nullptr && TheNGMPGame->isGameInProgress()) ? maxReconnectAttempts_Ingame : maxReconnectAttempts_Frontend;
-		if (m_numReconnectAttempts >= maxReconnectAttempts)
-		{
-			// fully disconnect
-            NetworkLog(ELogVerbosity::LOG_RELEASE, "Going to teardown (reconnect 1)");
-            NGMP_OnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::LOST_CONNECTION);
-            m_bConnected = false;
-            m_vecWSPartialBuffer.clear();
-
-            // clear reconnection flags
-            m_bReconnecting = false;
-            m_numReconnectAttempts = 0;
-            m_lastReconnectAttempt = -1;
-		}
-		else
-		{
-			int timeBetweenReconnectAttempts = (TheNGMPGame != nullptr && TheNGMPGame->isGameInProgress()) ? timeBetweenReconnectAttempts_Ingame : timeBetweenReconnectAttempts_Frontend;
-
-            if (currTime - m_lastReconnectAttempt >= timeBetweenReconnectAttempts)
-            {
-                m_lastReconnectAttempt = currTime;
-                ++m_numReconnectAttempts;
-
-				Connect(m_strWebsocketAddr.c_str(), true, nullptr);
-            }
-		}
-	}
+	UpdateReconnect();
 
 	// GeneralsX @bugfix Android port 12/07/2026 mirrors the m_bReconnecting
 	// backoff above, but for a retry of the *initial* connect (see
@@ -624,27 +699,23 @@ void WebSocket::Tick()
                         // reconnecting? give up eventually
                         if (m_bReconnecting)
                         {
-                            int maxReconnectAttempts = (TheNGMPGame != nullptr && TheNGMPGame->isGameInProgress()) ? maxReconnectAttempts_Ingame : maxReconnectAttempts_Frontend;
-
-                            if (m_numReconnectAttempts >= maxReconnectAttempts || (m->data.result == CURLE_HTTP_RETURNED_ERROR && httpResponseCode == 205)) // 205 = need full teardown
+                            // GeneralsX @feature Flux Build 04/12/2026 v1.5 GeneralsOnline's reconnect: the service
+                            // refusing the session (205 = needs a full sign-in again, 401/403 = token no longer
+                            // accepted) ends it; any other failure waits the next backoff step (UpdateReconnect
+                            // decides when to give up).
+                            const bool bRefused = m->data.result == CURLE_HTTP_RETURNED_ERROR
+                                && (httpResponseCode == 205 || httpResponseCode == 401 || httpResponseCode == 403);
+                            if (bRefused)
                             {
-                                if (httpResponseCode == 205)
-                                {
-                                    NetworkLog(ELogVerbosity::LOG_RELEASE, "Going to teardown (reconnect 205)");
-                                }
-                                else
-                                {
-                                    NetworkLog(ELogVerbosity::LOG_RELEASE, "Going to teardown (reconnect 2)");
-                                }
-
+                                NetworkLog(ELogVerbosity::LOG_RELEASE, "Going to teardown (reconnect refused, HTTP %ld)", httpResponseCode);
                                 NGMP_OnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::LOST_CONNECTION);
                                 m_bConnected = false;
                                 m_vecWSPartialBuffer.clear();
-
-                                // clear reconnection flags
-                                m_bReconnecting = false;
-                                m_numReconnectAttempts = 0;
-                                m_lastReconnectAttempt = -1;
+                                EndReconnect();
+                            }
+                            else
+                            {
+                                ScheduleNextReconnectAttempt();
                             }
                         }
                         else if (m_numInitialConnectAttempts < maxInitialConnectAttempts)
@@ -673,9 +744,7 @@ void WebSocket::Tick()
                             m_vecWSPartialBuffer.clear();
 
                             // clear reconnection flags
-                            m_bReconnecting = false;
-                            m_numReconnectAttempts = 0;
-                            m_lastReconnectAttempt = -1;
+                            EndReconnect();
                             m_numInitialConnectAttempts = 0;
 
                             // GeneralsX @bugfix Android port 10/07/2026 the
@@ -708,10 +777,10 @@ void WebSocket::Tick()
                         m_bConnected = true;
                         m_vecWSPartialBuffer.clear();
 
-                        // clear reconnection flags
-                        m_bReconnecting = false;
-                        m_numReconnectAttempts = 0;
-                        m_lastReconnectAttempt = -1;
+                        // clear reconnection flags; a working connection starts the backoff over (GeneralsOnline)
+                        EndReconnect();
+                        m_reconnectPolicyAttempt = 0;
+                        m_firstLostAt = -1;
                         m_numInitialConnectAttempts = 0;
 
                         // connecting is as good as a pong
@@ -1506,22 +1575,20 @@ void WebSocket::Tick()
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "Got websocket disconnect (ERROR: %s), Attempting reconnect", curl_easy_strerror(ret));
 
 		m_bConnected = false;
-		m_bReconnecting = true;
-        m_numReconnectAttempts = 0;
-        m_lastReconnectAttempt = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 		m_vecWSPartialBuffer.clear();
+		BeginReconnect();
 	}
 
 	// time since last pong?
-	if (m_lastPong != -1 && (currTime - m_lastPong) >= m_timeForWSTimeout)
+	// GeneralsX @bugfix Flux Build 04/12/2026 v1.5 only for a live connection: while reconnecting the backoff can wait
+	// up to 30 s between attempts, and this check would fire (and log) on every tick of that wait.
+	if (!m_bReconnecting && m_lastPong != -1 && (currTime - m_lastPong) >= m_timeForWSTimeout)
 	{
 
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "Got websocket disconnect (Timeout: %s), timeout is %lld, last pong was at %lld, current time is %lld, attempting reconnect", curl_easy_strerror(ret), currTime - m_lastPong, m_lastPong, currTime);
         m_bConnected = false;
-        m_bReconnecting = true;
-        m_numReconnectAttempts = 0;
-        m_lastReconnectAttempt = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         m_vecWSPartialBuffer.clear();
+        BeginReconnect();
 	};
 
 	ReleaseLock();

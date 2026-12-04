@@ -12,6 +12,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.json.JSONObject;
 
@@ -102,7 +103,25 @@ final class NewsFeed {
         if (text.isEmpty() && poll == null && feedback == null) return;
         if (text.length() > 600) text = text.substring(0, 600);
         LinearLayout card = UiKit.card(slot);
-        UiKit.sectionHeader(card, R.drawable.ic_gzh_info, activity.getString(R.string.news_title), false);
+        // GeneralsX @feature Flux Build 04/12/2026 v1.5 "New" mark: the Worker's news id against the last id the player
+        // opened (kept in this app's preferences); tapping the card, a button or the archive marks it as seen.
+        final SharedPreferences seenPrefs = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
+        final int newsId = o.optInt("id", 0);
+        final boolean unread = newsId > 0 && newsId != seenPrefs.getInt("seen_id", 0);
+        final TextView badge = UiKit.sectionHeader(card, R.drawable.ic_gzh_info, activity.getString(R.string.news_title), true);
+        final Runnable markSeen = () -> {
+            if (newsId > 0) seenPrefs.edit().putInt("seen_id", newsId).apply();
+            if (badge != null) badge.setVisibility(android.view.View.GONE);
+        };
+        if (badge != null) {
+            badge.setText(R.string.news_new);
+            badge.setVisibility(unread ? android.view.View.VISIBLE : android.view.View.GONE);
+        }
+        if (unread) card.setOnClickListener(v -> {
+            markSeen.run();
+            card.setOnClickListener(null);
+            card.setClickable(false);
+        });
         // GeneralsX @feature Flux Build 28/11/2026 v1.5 12219 (owner) The news picture, sent to the bot: loaded off the
         // UI thread from the Worker (only its own https address), at most 2 MB, scaled to the card's width.
         final String image = o.optString("image", "");
@@ -127,6 +146,7 @@ final class NewsFeed {
             if (label.isEmpty()) label = activity.getString(telegram ? R.string.news_open_telegram : R.string.news_open);
             if (label.length() > 40) label = label.substring(0, 40);
             UiKit.button(card, UiKit.BTN_TONAL, telegram ? R.drawable.ic_gzh_telegram : R.drawable.ic_gzh_globe, label, () -> {
+                markSeen.run();
                 try {
                     activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
                 } catch (Exception ignored) {
@@ -135,6 +155,75 @@ final class NewsFeed {
         }
         if (poll != null) addPoll(activity, card, poll);
         if (feedback != null) addFeedback(activity, card, feedback);
+        // GeneralsX @feature Flux Build 04/12/2026 v1.5 Previous news: the Worker says how many past items it keeps.
+        if (o.optInt("archive", 0) > 0) {
+            UiKit.button(card, UiKit.BTN_TONAL, R.drawable.ic_gzh_doc, activity.getString(R.string.news_archive), () -> {
+                markSeen.run();
+                showArchive(activity);
+            });
+        }
+    }
+
+    // GeneralsX @feature Flux Build 04/12/2026 v1.5 Previous news: a dialog with a scrollable list, newest first, from
+    // GET /v1/news/history?lang= (each item: id, time, text, buttons, image), in the same card look as the news.
+    private static void showArchive(final Activity activity) {
+        final android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        final LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        int pad = UiKit.dp(activity, 12);
+        list.setPadding(pad, 0, pad, pad);
+        scroll.addView(list, new android.view.ViewGroup.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        UiKit.caption(list, activity.getString(R.string.news_poll_sending));
+        final androidx.appcompat.app.AlertDialog dialog = new com.google.android.material.dialog.MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.news_archive)
+            .setView(scroll)
+            .setNegativeButton(R.string.news_archive_close, null)
+            .show();
+        call(activity, "/v1/news/history?lang=" + langCode(activity), null, a -> {
+            if (!dialog.isShowing()) return;
+            list.removeAllViews();
+            org.json.JSONArray items = a == null ? null : a.optJSONArray("items");
+            if (items == null) {
+                UiKit.caption(list, activity.getString(R.string.news_archive_failed));
+                return;
+            }
+            if (items.length() == 0) {
+                UiKit.caption(list, activity.getString(R.string.news_archive_empty));
+                return;
+            }
+            java.text.DateFormat df = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM);
+            for (int i = 0; i < items.length() && i < 30; i++) {
+                JSONObject it = items.optJSONObject(i);
+                if (it == null) continue;
+                LinearLayout card = UiKit.card(list);
+                long time = it.optLong("time", 0);
+                if (time > 0) UiKit.caption(card, df.format(new java.util.Date(time)));
+                String image = it.optString("image", "");
+                if (image.startsWith(BASE + "/v1/news/image")) addImage(activity, card, image);
+                String text = it.optString("text", "").trim();
+                if (text.length() > 600) text = text.substring(0, 600);
+                if (!text.isEmpty()) UiKit.body(card, text);
+                org.json.JSONArray buttons = it.optJSONArray("buttons");
+                for (int k = 0; buttons != null && k < buttons.length() && k < 4; k++) {
+                    JSONObject b = buttons.optJSONObject(k);
+                    if (b == null) continue;
+                    final String link = b.optString("url", "").trim();
+                    if (!link.startsWith("https://") && !link.startsWith("http://")) continue;
+                    String host = Uri.parse(link).getHost();
+                    boolean telegram = host != null && (host.equalsIgnoreCase("t.me") || host.equalsIgnoreCase("telegram.me"));
+                    String label = b.optString("label", "").trim();
+                    if (label.isEmpty()) label = activity.getString(telegram ? R.string.news_open_telegram : R.string.news_open);
+                    if (label.length() > 40) label = label.substring(0, 40);
+                    UiKit.button(card, UiKit.BTN_TONAL, telegram ? R.drawable.ic_gzh_telegram : R.drawable.ic_gzh_globe, label, () -> {
+                        try {
+                            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
+                        } catch (Exception ignored) {
+                        }
+                    });
+                }
+            }
+        });
     }
 
     // GeneralsX @feature Flux Build 28/11/2026 v1.5 12219 Polls and suggestions (owner), on the counter Worker
@@ -231,7 +320,7 @@ final class NewsFeed {
                         byte[] buf = new byte[8192];
                         java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
                         int n;
-                        while ((n = in.read(buf)) > 0 && b.size() < 32768) b.write(buf, 0, n);
+                        while ((n = in.read(buf)) > 0 && b.size() < 262144) b.write(buf, 0, n); // v1.5: the archive answer is larger
                         answer = new JSONObject(new String(b.toByteArray(), StandardCharsets.UTF_8));
                     }
                 }

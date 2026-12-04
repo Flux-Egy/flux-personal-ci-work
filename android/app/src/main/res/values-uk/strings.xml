@@ -400,6 +400,7 @@
     <string name="setup_appearance_light">Денне</string>
     <string name="setup_appearance_help">Змінюється лише лаунчер. Стандартне — звичне темне оформлення; Синьо-золоте — темно-синє із золотом; Денне — світле; Як у системі — за налаштуванням телефона (вдень Денне, вночі Стандартне). Графіка гри не змінюється.</string>
     <string name="setup_cursor_size_label">Розмір курсора: %1$d%%</string>
+    <string name="setup_mouse_cursor_size_help" formatted="false">Розмір курсора підключеної миші. 100% — звичайний розмір. Діє з наступного запуску гри.</string>
     <string name="setup_switch_skip_intro">Пропускати заставки</string>
     <string name="setup_switch_skip_intro_desc">Логотипи EA, вступне відео та інші ролики перед меню не показуються — гра одразу переходить до завантаження. Для обох ігор, і з модами теж.</string>
 
@@ -1012,6 +1013,11 @@
     <string name="news_poll_votes">Голосів: %1$d</string>
     <string name="news_poll_change">Змінити голос</string>
     <string name="news_poll_cancel">Скасувати голос</string>
+    <string name="news_new">Нове</string>
+    <string name="news_archive">Попередні новини</string>
+    <string name="news_archive_empty">Попередніх новин ще немає.</string>
+    <string name="news_archive_failed">Не вдалося завантажити попередні новини. Перевірте підключення до інтернету.</string>
+    <string name="news_archive_close">Закрити</string>
     <string name="news_feedback_title">Ваші пропозиції</string>
     <string name="news_feedback_hint">Напишіть ідею або проблему…</string>
     <string name="news_feedback_note">Повідомлення отримає команда Flux. До 3 на день; не пишіть особисті дані.</string>

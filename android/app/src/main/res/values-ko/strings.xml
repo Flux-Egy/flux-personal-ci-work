@@ -400,6 +400,7 @@
     <string name="setup_appearance_light">주간</string>
     <string name="setup_appearance_help">런처만 바뀝니다. 기본은 평소의 어두운 모양, 네이비는 남색과 금색, 주간은 밝은 모양, 시스템은 휴대폰 설정을 따릅니다(밝은 모드면 주간, 어두운 모드면 기본). 게임 그래픽은 바뀌지 않습니다.</string>
     <string name="setup_cursor_size_label">커서 크기: %1$d%%</string>
+    <string name="setup_mouse_cursor_size_help" formatted="false">연결된 마우스 커서의 크기입니다. 100%가 기본 크기입니다. 다음에 게임을 시작할 때 적용됩니다.</string>
     <string name="setup_switch_skip_intro">인트로 영상 건너뛰기</string>
     <string name="setup_switch_skip_intro_desc">EA 로고, 인트로 및 메뉴 전 다른 영상을 건너뛰고 바로 로딩합니다. 두 게임 모두, 모드 포함.</string>
 
@@ -1012,6 +1013,11 @@
     <string name="news_poll_votes">%1$d표</string>
     <string name="news_poll_change">투표 바꾸기</string>
     <string name="news_poll_cancel">투표 취소</string>
+    <string name="news_new">새 소식</string>
+    <string name="news_archive">지난 소식</string>
+    <string name="news_archive_empty">아직 지난 소식이 없습니다.</string>
+    <string name="news_archive_failed">지난 소식을 불러오지 못했습니다. 인터넷 연결을 확인하세요.</string>
+    <string name="news_archive_close">닫기</string>
     <string name="news_feedback_title">제안하기</string>
     <string name="news_feedback_hint">아이디어나 문제를 적어 주세요…</string>
     <string name="news_feedback_note">메시지는 Flux 팀에 전달됩니다. 하루 최대 3개, 개인 정보는 적지 마세요.</string>

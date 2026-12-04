@@ -644,6 +644,17 @@ void SpecialPowerModule::aboutToDoSpecialPower( const Coord3D *location )
     }
 	}
 
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer notification, pure client UI (reads only, no logic state, no xfer/CRC), from GeneralsOnline genonline-client v2026.11 (GPL)
+	{
+		const Object* obj = getObject();
+		const SpecialPowerTemplate* tpl = getSpecialPowerTemplate();
+		if (obj && tpl && TheInGameUI) {
+			Player* p = obj->getControllingPlayer();
+			if (p && !obj->isKindOf(KINDOF_AIRCRAFT)) // aircraft are spawned by the command center, which already fires its notification
+				TheInGameUI->notifySpecialPowerUsed(p, tpl);
+		}
+	}
+
 	// get module data
 	const SpecialPowerModuleData *modData = getSpecialPowerModuleData();
 

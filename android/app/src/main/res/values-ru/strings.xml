@@ -402,6 +402,7 @@
     <string name="setup_appearance_light">Дневное</string>
     <string name="setup_appearance_help">Меняется только лаунчер. Стандартное — привычное тёмное оформление; Сине-золотое — тёмно-синее с золотом; Дневное — светлое; Как в системе — по настройке телефона (днём Дневное, ночью Стандартное). Графика игры не меняется.</string>
     <string name="setup_cursor_size_label">Размер курсора: %1$d%%</string>
+    <string name="setup_mouse_cursor_size_help" formatted="false">Размер курсора подключённой мыши. 100% — обычный размер. Применяется при следующем запуске игры.</string>
     <string name="setup_switch_skip_intro">Пропускать заставки</string>
     <string name="setup_switch_skip_intro_desc">Логотипы EA, вступительное видео и другие ролики перед меню не показываются — игра сразу переходит к загрузке. Для обеих игр, и с модами тоже.</string>
 
@@ -1014,6 +1015,11 @@
     <string name="news_poll_votes">Голосов: %1$d</string>
     <string name="news_poll_change">Изменить голос</string>
     <string name="news_poll_cancel">Отменить голос</string>
+    <string name="news_new">Новое</string>
+    <string name="news_archive">Предыдущие новости</string>
+    <string name="news_archive_empty">Предыдущих новостей пока нет.</string>
+    <string name="news_archive_failed">Не удалось загрузить предыдущие новости. Проверьте подключение к интернету.</string>
+    <string name="news_archive_close">Закрыть</string>
     <string name="news_feedback_title">Ваши предложения</string>
     <string name="news_feedback_hint">Напишите идею или проблему…</string>
     <string name="news_feedback_note">Сообщение получит команда Flux. До 3 в день; не пишите личные данные.</string>

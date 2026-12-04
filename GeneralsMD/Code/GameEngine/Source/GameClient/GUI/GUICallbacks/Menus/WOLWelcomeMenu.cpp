@@ -46,6 +46,7 @@
 #include "Common/UserPreferences.h"
 #include "Common/PlayerTemplate.h"
 
+#include "GameClient/GXUserSection.h"
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/Display.h"
 #include "GameClient/WindowLayout.h"
@@ -776,6 +777,8 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 
 	// Show Menu
 	layout->hide( FALSE );
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 the player's badge and profile panel (GXUserSection, from GeneralsOnline genonline-client v2026.11, GPL)
+	GXUserSectionShow(parentWOLWelcome);
 
 	// Set Keyboard to Main Parent
 	TheWindowManager->winSetFocus( parentWOLWelcome );
@@ -845,6 +848,9 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 void WOLWelcomeMenuShutdown( WindowLayout *layout, void *userData )
 {
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 the player's badge and profile panel (GXUserSection, from GeneralsOnline genonline-client v2026.11, GPL)
+	GXUserSectionHide();
+
 	listboxInfo = nullptr;
 
 	delete TheFirewallHelper;

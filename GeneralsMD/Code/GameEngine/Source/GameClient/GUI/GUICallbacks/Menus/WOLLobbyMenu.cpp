@@ -30,6 +30,9 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include <ctime>
+#include <cwctype>
+#include <algorithm>	// GeneralsX @feature Flux Build 04/12/2026 v1.5 chat timestamp / mention helpers (from GeneralsOnline genonline-client v2026.11, GPL)
 #include "Common/GXPerfGuard.h"
 
 #include "Common/GameEngine.h"
@@ -40,6 +43,7 @@
 #include "Common/CustomMatchPreferences.h"
 #include "Common/version.h"
 #include "Common/GXIniManifest.h"
+#include "GameClient/GXUserSection.h"
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/Gadget.h"
@@ -124,6 +128,8 @@ static GameWindow *buttonJoin = nullptr;
 static GameWindow *buttonBuddy = nullptr;
 static GameWindow *buttonEmote = nullptr;
 static GameWindow *textEntryChat = nullptr;
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 TextEntrySearch filters the game list as you type (from GeneralsOnline genonline-client v2026.11, GPL)
+static GameWindow *textEntrySearch = nullptr;
 static GameWindow *listboxLobbyPlayers = nullptr;
 static GameWindow *listboxLobbyChat = nullptr;
 static GameWindow *comboLobbyGroupRooms = nullptr;
@@ -771,6 +777,66 @@ std::vector<int64_t> m_vecUsersProcessed;
 // equivalent. Mirror that pattern here.
 static Bool s_playerListboxRefreshInProgress = FALSE;
 
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 chat line helpers: local "HH:MM" and the @name / name mention test (from GeneralsOnline genonline-client v2026.11, GPL)
+static UnicodeString WOLChatLocalTimeText()
+{
+	time_t now = time(nullptr);
+	struct tm localTime;
+#if defined(_WIN32)
+	localtime_s(&localTime, &now);
+#else
+	localtime_r(&now, &localTime);
+#endif
+	UnicodeString text;
+	text.format(L"%02d:%02d", localTime.tm_hour, localTime.tm_min);
+	return text;
+}
+
+static std::wstring WOLChatLowerWide(const WideChar* text)
+{
+	std::wstring lower(text);
+	std::transform(lower.begin(), lower.end(), lower.begin(), [](wchar_t c) { return static_cast<wchar_t>(towlower(c)); });
+	return lower;
+}
+
+static Bool WOLChatIsNameChar(wchar_t c)
+{
+	return iswalnum(c) || c == L'_' || c == L'-' || c == L'.';
+}
+
+// True when the line names the local player (as "@name" or as a word) and another player wrote it. The server
+// text has no author field here, so a line that starts with the local name (optionally in [] or <>) is the
+// player's own and never counts. A line without a known local name is never a mention.
+static Bool WOLChatMentionsLocalPlayer(const UnicodeString& message)
+{
+	NGMP_OnlineServices_AuthInterface* pAuthInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_AuthInterface>();
+	if (pAuthInterface == nullptr)
+		return FALSE;
+
+	const std::wstring name = WOLChatLowerWide(pAuthInterface->GetDisplayNameW().c_str());
+	if (name.size() < 2)
+		return FALSE;
+
+	const std::wstring line = WOLChatLowerWide(message.str());
+	size_t start = 0;
+	while (start < line.size() && (line[start] == L'[' || line[start] == L'<' || line[start] == L' '))
+		++start;
+	if (line.compare(start, name.size(), name) == 0)
+		return FALSE;
+
+	size_t pos = line.find(name);
+	while (pos != std::wstring::npos)
+	{
+		const size_t end = pos + name.size();
+		const Bool leftOk = (pos == 0) || !WOLChatIsNameChar(line[pos - 1]) || line[pos - 1] == L'@';
+		const Bool rightOk = (end >= line.size()) || !WOLChatIsNameChar(line[end]);
+		if (leftOk && rightOk)
+			return TRUE;
+		pos = line.find(name, pos + 1);
+	}
+	return FALSE;
+}
+
 void PopulateLobbyPlayerListbox()
 {
 	if (s_playerListboxRefreshInProgress)
@@ -890,6 +956,19 @@ void PopulateLobbyPlayerListbox()
 						});
                 }
 
+
+				// GeneralsX @feature Flux Build 04/12/2026 v1.5 STAFF / EVERYONE group headers over the room member list (from GeneralsOnline genonline-client v2026.11, GPL)
+				Int numStaffMembers = 0;
+				for (const NetworkRoomMember& countedMember : sorted)
+				{
+					if (countedMember.m_bIsAdmin)
+						++numStaffMembers;
+				}
+				const Int numEveryoneMembers = (Int)sorted.size() - numStaffMembers;
+				Bool bStaffHeaderAdded = FALSE;
+				Bool bEveryoneHeaderAdded = FALSE;
+				// GO draws its list headers in the muted tone of the sidebar headers (GOUICOLOR_MUTED)
+				const Color groupHeaderColor = GameMakeColor(154, 163, 199, 255);
 
 				for (const NetworkRoomMember& netRoomMember : sorted)
 				{
@@ -1020,6 +1099,23 @@ void PopulateLobbyPlayerListbox()
 					else if (bLocal)
 					{
 						colorToUse = GameSpyColor[GSCOLOR_PLAYER_SELF];
+					}
+
+					// GeneralsX @feature Flux Build 04/12/2026 v1.5 group header row ahead of the first staff / first other member, item data 0 so no click or tooltip lookup finds a member (from GeneralsOnline genonline-client v2026.11, GPL)
+					if ((netRoomMember.m_bIsAdmin && !bStaffHeaderAdded) || (!netRoomMember.m_bIsAdmin && !bEveryoneHeaderAdded))
+					{
+						const Bool bStaffGroup = netRoomMember.m_bIsAdmin ? TRUE : FALSE;
+						UnicodeString headerText;
+						headerText.format(bStaffGroup
+							? TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOHeaderStaff", L"STAFF \u00B7 %d").str()
+							: TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOHeaderEveryone", L"EVERYONE \u00B7 %d").str(),
+							bStaffGroup ? numStaffMembers : numEveryoneMembers);
+						Int headerIndex = GadgetListBoxAddEntryText(listboxLobbyPlayers, headerText, groupHeaderColor, -1, 1);
+						GadgetListBoxSetItemData(listboxLobbyPlayers, (void*)(uintptr_t)0, headerIndex);
+						if (bStaffGroup)
+							bStaffHeaderAdded = TRUE;
+						else
+							bEveryoneHeaderAdded = TRUE;
 					}
 
 					Int index = insertPlayerInListbox(pi, colorToUse);
@@ -1346,6 +1442,10 @@ void WOLLobbyMenuInit( WindowLayout *layout, void *userData )
 
 	textEntryChatID = TheNameKeyGenerator->nameToKey("WOLCustomLobby.wnd:TextEntryChat");
 	textEntryChat = TheWindowManager->winGetWindowFromId(parent, textEntryChatID);
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 TextEntrySearch filters the game list as you type (from GeneralsOnline genonline-client v2026.11, GPL)
+	textEntrySearch = TheWindowManager->winGetWindowFromId(parent, TheNameKeyGenerator->nameToKey("WOLCustomLobby.wnd:TextEntrySearch"));
+	if (textEntrySearch != nullptr)
+		GadgetTextEntrySetText(textEntrySearch, UnicodeString::TheEmptyString);
 
 	listboxLobbyPlayersID = TheNameKeyGenerator->nameToKey("WOLCustomLobby.wnd:ListboxPlayers");
 	listboxLobbyPlayers = TheWindowManager->winGetWindowFromId(parent, listboxLobbyPlayersID);
@@ -1365,6 +1465,8 @@ void WOLLobbyMenuInit( WindowLayout *layout, void *userData )
 
 	// Show Menu
 	layout->hide( FALSE );
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 the player's badge and profile panel (GXUserSection, from GeneralsOnline genonline-client v2026.11, GPL)
+	GXUserSectionShow(parentWOLLobby);
 
 	// if we're not in a room, this will join the best available one
 	// TODO_NGMP
@@ -1407,6 +1509,17 @@ void WOLLobbyMenuInit( WindowLayout *layout, void *userData )
 		// register for chat events
 		pRoomsInterface->RegisterForChatCallback([](UnicodeString strMessage, Color color)
 			{
+				// GeneralsX @feature Flux Build 04/12/2026 v1.5 "HH:MM " local time before each chat line, and a line that mentions the local player in the mention colour (from GeneralsOnline genonline-client v2026.11, GPL)
+				if (!strMessage.isEmpty())
+				{
+					if (WOLChatMentionsLocalPlayer(strMessage))
+					{
+						color = GameMakeColor(255, 136, 0, 255); // GO's GOUICOLOR_MENTION default
+					}
+					UnicodeString timed;
+					timed.format(L"%s %s", WOLChatLocalTimeText().str(), strMessage.str());
+					strMessage = timed;
+				}
 				GadgetListBoxAddEntryText(listboxLobbyChat, strMessage, color, -1, -1);
 			});
 
@@ -1623,6 +1736,9 @@ static void shutdownComplete( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void WOLLobbyMenuShutdown( WindowLayout *layout, void *userData )
 {
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 the player's badge and profile panel (GXUserSection, from GeneralsOnline genonline-client v2026.11, GPL)
+	GXUserSectionHide();
+
 	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
 	if (pLobbyInterface != nullptr)
 	{
@@ -1661,6 +1777,7 @@ void WOLLobbyMenuShutdown( WindowLayout *layout, void *userData )
 	//TheGameSpyPeerMessageQueue->addRequest(req);
 
 	listboxLobbyChat = nullptr;
+	textEntrySearch = nullptr;
 	listboxLobbyPlayers = nullptr;
 
 	isShuttingDown = true;
@@ -2502,6 +2619,8 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					{
 						buttonJoin->winEnable(FALSE);
 					}
+					// GeneralsX @feature Flux Build 04/12/2026 v1.5 The details panel follows the selected game (from GeneralsOnline genonline-client v2026.11, GPL)
+					UpdateLobbyGameDetails();
 					if (GetGameInfoListBox())
 					{
 						RefreshGameInfoListBox(GetGameListBox(), GetGameInfoListBox());
@@ -3166,9 +3285,21 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 //		}
 
 		//---------------------------------------------------------------------------------------------
+		// GeneralsX @feature Flux Build 04/12/2026 v1.5 The search box re-filters the list on every edit, Enter in it never sends chat (from GeneralsOnline genonline-client v2026.11, GPL)
+		case GEM_UPDATE_TEXT:
+			{
+				if (textEntrySearch != nullptr && (GameWindow *)mData1 == textEntrySearch)
+				{
+					SetLobbySearchText(GadgetTextEntryGetText(textEntrySearch));
+					break;
+				}
+				return MSG_IGNORED;
+			}
+
+		//---------------------------------------------------------------------------------------------
 		case GEM_EDIT_DONE:
 			{
-				if (buttonPushed)
+				if (buttonPushed || (textEntrySearch != nullptr && (GameWindow *)mData1 == textEntrySearch))
 					break;
 
 				// read the user's input and clear the entry box

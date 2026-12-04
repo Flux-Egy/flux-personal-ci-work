@@ -400,6 +400,7 @@
     <string name="setup_appearance_light">Día</string>
     <string name="setup_appearance_help">Solo cambia el lanzador. Estándar es el aspecto oscuro habitual; Marino es azul marino y dorado; Día es claro; Sistema sigue al teléfono (Día si está en modo claro, Estándar si está en oscuro). Los gráficos del juego no cambian.</string>
     <string name="setup_cursor_size_label">Tamaño del cursor: %1$d %%</string>
+    <string name="setup_mouse_cursor_size_help" formatted="false">Tamaño del cursor que mueve un ratón conectado. 100 % es el tamaño normal. Se aplica la próxima vez que se inicie el juego.</string>
     <string name="setup_switch_skip_intro">Omitir vídeos de introducción</string>
     <string name="setup_switch_skip_intro_desc">Los logotipos de EA, la introducción y otros vídeos antes del menú se omiten; el juego carga directamente. Para ambos juegos, también con mods.</string>
 
@@ -1012,6 +1013,11 @@
     <string name="news_poll_votes">%1$d voto(s)</string>
     <string name="news_poll_change">Cambiar mi voto</string>
     <string name="news_poll_cancel">Retirar mi voto</string>
+    <string name="news_new">Nuevo</string>
+    <string name="news_archive">Noticias anteriores</string>
+    <string name="news_archive_empty">Aún no hay noticias anteriores.</string>
+    <string name="news_archive_failed">No se pudieron cargar las noticias anteriores. Revisa tu conexión a internet.</string>
+    <string name="news_archive_close">Cerrar</string>
     <string name="news_feedback_title">Tus sugerencias</string>
     <string name="news_feedback_hint">Escribe tu idea o un problema…</string>
     <string name="news_feedback_note">Tu mensaje llega al equipo de Flux. Hasta 3 al día; no escribas datos privados.</string>

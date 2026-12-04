@@ -2667,6 +2667,11 @@ Bool Player::attemptToPurchaseScience(ScienceType science)
 		TheControlBar->markUIDirty();
 	}
 
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer notification, pure client UI (reads only, no logic state, no xfer/CRC), from GeneralsOnline genonline-client v2026.11 (GPL)
+	if (TheInGameUI) {
+		TheInGameUI->notifyGeneralPromotion(this, science);
+	}
+
 	return true;
 }
 

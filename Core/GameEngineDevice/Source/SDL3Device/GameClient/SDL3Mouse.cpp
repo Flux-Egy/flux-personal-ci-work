@@ -206,8 +206,10 @@ SDL3Mouse::~SDL3Mouse(void)
 // colour" (Options.ini GXCursorColor = R,G,B, or off; SDL3Main.cpp sets GX_CURSOR_COLOR), dark blue 0,0,139 when
 // unset. Drawing only: nothing here reaches game logic, the CRC or the network.
 #if defined(__ANDROID__)
-static const int GX_CURSOR_SCALE_NUM = 3; // 1.5x = 3 / 2
-static const int GX_CURSOR_SCALE_DEN = 2;
+// GeneralsX @feature Flux Build 29/11/2026 v1.5 12219 Times the launcher's cursor size (GXMouseCursorPercent,
+// 50-300%): 100% stays 1.5x, so the numerator is 3 * percent over 200.
+static int gxCursorScaleNum() { return 3 * GXMouseCursorPercent(); }
+static const int GX_CURSOR_SCALE_DEN = 200;
 
 static bool gxCursorTint(Uint8 out[3])
 {
@@ -226,8 +228,8 @@ static bool gxCursorTint(Uint8 out[3])
 				s_rgb[2] = (Uint8)b;
 			}
 		}
-		fprintf(stderr, "[GX-CURSOR] colour %s %d,%d,%d, size x1.5\n", s_state ? "tint" : "original",
-			s_rgb[0], s_rgb[1], s_rgb[2]);
+		fprintf(stderr, "[GX-CURSOR] colour %s %d,%d,%d, size x1.5 at %d%%\n", s_state ? "tint" : "original",
+			s_rgb[0], s_rgb[1], s_rgb[2], GXMouseCursorPercent());
 	}
 	out[0] = s_rgb[0];
 	out[1] = s_rgb[1];
@@ -265,8 +267,9 @@ static SDL_Surface *gxStyleCursorFrame(SDL_Surface *frame)
 		}
 		SDL_UnlockSurface(argb);
 	}
-	SDL_Surface *scaled = SDL_ScaleSurface(argb, argb->w * GX_CURSOR_SCALE_NUM / GX_CURSOR_SCALE_DEN,
-		argb->h * GX_CURSOR_SCALE_NUM / GX_CURSOR_SCALE_DEN, SDL_SCALEMODE_LINEAR);
+	const int scaledW = argb->w * gxCursorScaleNum() / GX_CURSOR_SCALE_DEN;
+	const int scaledH = argb->h * gxCursorScaleNum() / GX_CURSOR_SCALE_DEN;
+	SDL_Surface *scaled = (scaledW > 0 && scaledH > 0) ? SDL_ScaleSurface(argb, scaledW, scaledH, SDL_SCALEMODE_LINEAR) : nullptr;
 	if (scaled != nullptr) {
 		SDL_DestroySurface(argb);
 		argb = scaled;
@@ -859,7 +862,7 @@ void SDL3Mouse::draw()
 	if (uiScale != nullptr && atoi(uiScale) > 0) {
 		scale *= (Real)atoi(uiScale) / 100.0f;
 	}
-	scale *= (Real)GXMouseCursorPercent() / 100.0f;
+	// GeneralsX @tweak Flux Build 29/11/2026 v1.5 12219 Not GXMouseCursorPercent again: the frames already carry it.
 	if (scale < 0.5f) scale = 0.5f;
 	if (scale > 6.0f) scale = 6.0f;
 	const Int x = m_currMouse.pos.x;

@@ -3404,6 +3404,9 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 				}
 
 				ToggleControlBar();
+				// GeneralsX @feature Flux Build 04/12/2026 v1.5 the observer stats table and notifications follow the control bar, from GeneralsOnline genonline-client v2026.11 (GPL)
+				if (TheInGameUI)
+					TheInGameUI->toggleObserverStats();
 			}
 			disp = DESTROY_MESSAGE;
 			break;

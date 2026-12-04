@@ -47,6 +47,8 @@
 #include "GameClient/Mouse.h"
 #include "GameClient/RadiusDecal.h"
 #include "GameClient/View.h"
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer overlay needs MAX_SLOTS (from GeneralsOnline genonline-client v2026.11, GPL)
+#include "GameNetwork/NetworkDefs.h"
 
 // FORWARD DECLARATIONS ///////////////////////////////////////////////////////////////////////////
 class Drawable;
@@ -61,6 +63,9 @@ class WindowLayout;
 class Anim2DTemplate;
 class Anim2D;
 class Shadow;
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer notifications
+class Player;
+enum ScienceType CPP_11(: Int);
 enum LegalBuildCode CPP_11(: Int);
 enum KindOfType CPP_11(: Int);
 enum ShadowType CPP_11(: Int);
@@ -368,6 +373,12 @@ public:  // ********************************************************************
 	InGameUI();
 	virtual ~InGameUI() override;
 
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 toggle the observer stats table and notifications, from GeneralsOnline genonline-client v2026.11 (GPL)
+	void toggleObserverStats() {
+		m_observerStatsHidden = !m_observerStatsHidden;
+		m_observerNotificationsHidden = !m_observerNotificationsHidden;
+	}
+
 	// Inherited from subsystem interface -----------------------------------------------------------
 	virtual	void init() override;															///< Initialize the in-game user interface
 	virtual void update() override;														///< Update the UI by calling preDraw(), draw(), and postDraw()
@@ -626,6 +637,23 @@ private:
 	void drawSpendingBoxFunds();
 	void drawGameTime();
 	void drawPlayerInfoList();
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer stats table, from GeneralsOnline genonline-client v2026.11 (GPL)
+	void drawObserverStats(Int &x, Int &y);
+	Bool m_observerStatsHidden = false;   ///< hide/show observer overlay
+
+public:
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer overlay and notifications, from GeneralsOnline genonline-client v2026.11 (GPL).
+	// Pure client UI: nothing here touches game logic state, xfer or CRC.
+	void initObserverOverlay();
+	void cleanupObserverOverlay();
+	void drawObserverNotifications(Int& x, Int& y);
+	void checkObserverMilestones(UnsignedInt currentFrame);
+	void addObserverNotification(const UnicodeString& playerName, const UnicodeString& messageFormat, Color playerColor);
+	void addObserverNotificationRaw(const UnicodeString& message, Color color);
+	void notifyGeneralPromotion(Player* player, ScienceType science);
+	void notifySpecialPowerUsed(Player* player, const SpecialPowerTemplate* powerTemplate);
+	void refreshObserverNotificationResources(void);
+	Bool m_observerNotificationsHidden = false;   ///< hide/show observer notifications
 
 public:
 	void registerWindowLayout(WindowLayout *layout); // register a layout for updates
@@ -719,6 +747,38 @@ protected:
 		MOUSEMODE_DEFAULT = 0,
 		MOUSEMODE_BUILD_PLACE,
 		MOUSEMODE_GUI_COMMAND,
+	};
+
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer overlay data, from GeneralsOnline genonline-client v2026.11 (GPL)
+	struct ObserverNotification {
+		UnicodeString message;
+		Color color;
+		UnsignedInt createdRenderMs;
+		Bool active;
+	};
+
+	struct ObserverMilestone {
+		Bool reachedLevel3;
+		Bool reachedLevel5;
+		Bool reached10kCPM;
+		Bool stolenPower;
+		Bool gotHunted;
+	};
+
+	struct PlayerData {
+		UnicodeString name;
+		UnicodeString faction;
+		Int team;
+		UnsignedInt money;
+		UnsignedInt cpm;
+		Int xp;
+		Int rank;
+		Real kd;
+		Int sp;
+		Int powerValue;
+		Bool showPower;
+		Bool lowPower;
+		Color color;
 	};
 
 	enum { MAX_MOVE_HINTS = 256 };
@@ -875,6 +935,36 @@ protected:
 	Coord2D												m_gameTimePosition;
 	Color												m_gameTimeColor;
 	Color												m_gameTimeDropColor;
+
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 Observer stats table and notifications, from GeneralsOnline genonline-client v2026.11 (GPL)
+	DisplayString* m_observerStatsString;
+	AsciiString m_observerStatsFont;
+	Int m_observerStatsPointSize;
+	Bool m_observerStatsBold;
+	Coord2D m_observerStatsPosition;
+	Int m_observerStatsLineStep;
+
+	std::vector<ObserverNotification> m_observerNotifications;
+	std::vector<ObserverMilestone> m_observerMilestones;
+	UnsignedInt m_observerMilestoneFrame;		///< last logic frame the milestones were checked on
+	DisplayString* m_observerNotificationString;
+	Int m_observerNotificationPointSize;
+
+	enum { numCols = 8 };
+	struct ObsOverlayPlayerData
+	{
+		bool isPresent = false;
+		PlayerData playerData;
+		DisplayString* playerCellStrings[numCols] = {};
+	};
+	ObsOverlayPlayerData m_mapOverlayPlayerData[MAX_SLOTS];
+	UnsignedInt lastUpdateFrame = 0;
+	Int lastFontSize = -1;
+	std::vector<DisplayString*> m_headerStrings;
+	Int colWidths[numCols] = { 0 };
+	Int totalWidth = 0;
+	Int totalHeight = 0;
+	bool isUpdating = false;
 
 	struct PlayerInfoList
 	{

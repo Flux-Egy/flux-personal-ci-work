@@ -84,3 +84,15 @@ dashboard variables, and from then the bot's settings win (kept in the Community
 Send /help to the bot for the list: /news [lang] text, /link n url [text], /label n [lang] text, /unlink n,
 /poll [lang] Question? | a | b, /endpoll, /feedback on|off|[lang] title, a photo (the news picture, 1.5 MB at most),
 /noimage, /clearnews, /show, /results, /suggestions. Language codes: en ar de es fa fr isv ko pl pt_br ru uk zh.
+
+## News archive, "New" mark, scheduling, poll results (Flux 04/12/2026 v1.5)
+
+- The Community object keeps the 30 newest past news (id, time, per-language text, buttons, picture). A new `/news`
+  moves the item on show to the archive; `GET /v1/news/history?lang=XX` answers `{items: [{id, time, text, buttons,
+  image}]}`, newest first. `GET /v1/news` gained `id`, `time` (ms) and `archive` (count); old launchers ignore them.
+- The launcher remembers the last news `id` it showed and marks the card "New" until the player taps it.
+- Bot (Arabic, English aliases in brackets): `تعديل_خبر` (/editnews), `الارشيف` (/archive), `تعديل_ارشيف 3 نص`
+  (/editarchive), `احذف_خبر [رقم]` (/delnews), `جدولة 2026-12-05 18:00 النص` (/schedule, Cairo time),
+  `المجدولة` (/scheduled), `الغي_جدولة 2` (/unschedule), `نتيجة_التصويت` (/pollresults).
+- Scheduled posts are published by a Cron Trigger (`[triggers] crons = ["*/5 * * * *"]` in wrangler.toml): up to
+  5 minutes after the chosen time. Deploy once so the trigger is registered.

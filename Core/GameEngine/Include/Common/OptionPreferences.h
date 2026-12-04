@@ -137,4 +137,11 @@ public:
 	Real getCameraPitch() const;
 	Real getTerrainDrawDistanceScale() const;
 	Real getGameWindowTransitionSpeedMultiplier() const;
+
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer overlay settings (Options menu, INTERFACE and ALERTS tabs), from GeneralsOnline genonline-client v2026.11 (GPL)
+	Int getObserverStatsFontSize() const;
+	Int getObserverNotificationFontSize() const;
+	Bool getObserverNotificationSpecialPowerUsage() const;
+	Bool getObserverNotificationSpecialPowerPurchase() const;
+	Bool getObserverNotificationMilestone() const;
 };

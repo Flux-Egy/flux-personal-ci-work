@@ -403,6 +403,7 @@
     <string name="setup_appearance_light">نهاري</string>
     <string name="setup_appearance_help">بيغيّر شكل التطبيق بس. العادي هو الشكل الغامق المعتاد؛ الكحلي كحلي ودهبي؛ النهاري فاتح؛ والنظام بيمشي مع موبايلك (نهاري لما يبقى فاتح، والعادي لما يبقى غامق). رسوميات اللعبة مش بتتغير.</string>
     <string name="setup_cursor_size_label">حجم المؤشر: %1$d%%</string>
+    <string name="setup_mouse_cursor_size_help" formatted="false">حجم مؤشر الماوس المتصل. 100% هو الحجم المعتاد. يُطبَّق عند تشغيل اللعبة في المرة القادمة.</string>
     <string name="setup_switch_skip_intro">اتخطى فيديوهات البداية</string>
     <string name="setup_switch_skip_intro_desc">شعارات EA والمقدمة وأي فيديوهات قبل القايمة بتتخطى، واللعبة بتروح للتحميل على طول. للعبتين، والـ Mods كمان.</string>
 
@@ -1023,6 +1024,11 @@
     <string name="news_poll_votes">%1$d صوت</string>
     <string name="news_poll_change">غيّر صوتي</string>
     <string name="news_poll_cancel">ألغِ صوتي</string>
+    <string name="news_new">جديد</string>
+    <string name="news_archive">الأخبار السابقة</string>
+    <string name="news_archive_empty">لا توجد أخبار سابقة بعد.</string>
+    <string name="news_archive_failed">تعذّر تحميل الأخبار السابقة. تحقّق من اتصالك بالإنترنت.</string>
+    <string name="news_archive_close">إغلاق</string>
     <string name="news_feedback_title">اقتراحاتك</string>
     <string name="news_feedback_hint">اكتب فكرتك أو مشكلة…</string>
     <string name="news_feedback_note">رسالتك هتوصل لفريق Flux. لحد 3 رسايل في اليوم، وما تكتبش بيانات شخصية.</string>

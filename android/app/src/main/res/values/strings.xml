@@ -410,6 +410,7 @@
     <string name="setup_appearance_light">Day</string>
     <string name="setup_appearance_help">Changes only the launcher. Standard is the usual dark look; Navy is navy and gold; Day is light; System follows your phone (Day when it is light, Standard when it is dark). The game\'s graphics do not change.</string>
     <string name="setup_cursor_size_label">Cursor size: %1$d%%</string>
+    <string name="setup_mouse_cursor_size_help" formatted="false">Size of the cursor a connected mouse moves. 100% is the usual size. Takes effect the next time the game starts.</string>
     <string name="setup_switch_skip_intro">Skip intro movies</string>
     <string name="setup_switch_skip_intro_desc">EA logos, the intro and other movies before the menu are skipped; the game goes straight to loading. For both games, mods included.</string>
 
@@ -1020,6 +1021,11 @@
     <string name="news_poll_votes">%1$d vote(s)</string>
     <string name="news_poll_change">Change my vote</string>
     <string name="news_poll_cancel">Take my vote back</string>
+    <string name="news_new">New</string>
+    <string name="news_archive">Previous news</string>
+    <string name="news_archive_empty">No previous news yet.</string>
+    <string name="news_archive_failed">Could not load the previous news. Check your internet connection.</string>
+    <string name="news_archive_close">Close</string>
     <string name="news_feedback_title">Your suggestions</string>
     <string name="news_feedback_hint">Write your idea or a problem…</string>
     <string name="news_feedback_note">Your message goes to the Flux team. Up to 3 a day; do not write private details.</string>

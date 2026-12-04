@@ -397,6 +397,15 @@ GameTextManager::~GameTextManager()
 	deinit();
 }
 
+// GeneralsX @bugfix Flux Build 29/11/2026 v1.5 12219 A string-table label as a case-free key (see the override merge).
+static std::string gxLowerLabel( const char *label )
+{
+	std::string out( label != nullptr ? label : "" );
+	for( size_t i = 0; i < out.size(); ++i )
+		out[i] = (char)tolower( (unsigned char)out[i] );
+	return out;
+}
+
 //============================================================================
 // GameTextManager::init
 //============================================================================
@@ -768,10 +777,15 @@ void GameTextManager::buildModTextLayers( Int format, const AsciiString& textLan
 			for( size_t t = 0; t < tablesByLanguage[l].size() && game == nullptr; ++t )
 				if( !tablesByLanguage[l][t].isMod )
 					game = &tablesByLanguage[l][t];
+			// GeneralsX @bugfix Flux Build 29/11/2026 v1.5 12219 Labels are matched without regard to case. The game
+			// itself looks labels up case-insensitively, and a mod's table may spell them differently: the owner's
+			// Leikeze hotkey archive has every label in lower case ("controlbar:...") where EnglishZH.big has
+			// "CONTROLBAR:...", so none of its 6422 labels matched and all of them overrode the Arabic language pack
+			// (the game stayed English). Only the 687 it really changed (the hotkey letters) should, and now do.
 			std::map<std::string, const UnicodeString*> gameText;
 			if( game != nullptr )
 				for( size_t i = 0; i < game->strings.size(); ++i )
-					gameText[ std::string( game->strings[i].label.str() ) ] = &game->strings[i].text;
+					gameText[ gxLowerLabel( game->strings[i].label.str() ) ] = &game->strings[i].text;
 			for( size_t t = 0; t < tablesByLanguage[l].size(); ++t )
 			{
 				const GXCsfTable &table = tablesByLanguage[l][t];
@@ -779,7 +793,7 @@ void GameTextManager::buildModTextLayers( Int format, const AsciiString& textLan
 					continue;
 				for( size_t i = 0; i < table.strings.size(); ++i )
 				{
-					const std::string label( table.strings[i].label.str() );
+					const std::string label( gxLowerLabel( table.strings[i].label.str() ) );
 					if( label.empty() || overrides.count( label ) )
 						continue;
 					std::map<std::string, const UnicodeString*>::const_iterator g = gameText.find( label );

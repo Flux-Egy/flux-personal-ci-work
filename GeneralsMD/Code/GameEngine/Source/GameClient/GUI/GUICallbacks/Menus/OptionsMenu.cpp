@@ -50,6 +50,7 @@
 #include "GameClient/WindowLayout.h"
 #include "GameClient/GXUiScale.h"
 #include "GameClient/GXWindowLook.h"
+#include "GameClient/GXOptionsTabs.h" // GeneralsX @feature Flux Build 04/12/2026 v1.5 tabbed Options menu (from GeneralsOnline genonline-client v2026.11, GPL)
 #include "GameClient/GameFont.h"
 #include "GameClient/Color.h"
 #include "GameClient/Gadget.h"
@@ -244,6 +245,9 @@ static void setDefaults()
 	// send Delay
 	GadgetCheckBoxSetChecked(checkSendDelay, FALSE);
 
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 The tabbed layout's own controls (from GeneralsOnline genonline-client v2026.11, GPL)
+	GXOptionsTabsDefaults();
+
 	if constexpr (ModifyDisplaySettings)
 	{
 	//-------------------------------------------------------------------------------------------------
@@ -384,6 +388,10 @@ static void saveOptions()
 {
 	Int index;
 	Int val;
+
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 The tabbed layout's own controls write their Options.ini keys first, the code
+	// below applies them as it always did (from GeneralsOnline genonline-client v2026.11, GPL)
+	GXOptionsTabsAccept(*pref);
 	//-------------------------------------------------------------------------------------------------
 //	// provider type
 //	Bool isChecked = GadgetCheckBoxIsChecked(checkAudioHardware);
@@ -398,7 +406,12 @@ static void saveOptions()
 	//
 	//-------------------------------------------------------------------------------------------------
 	// language filter
-	if( GadgetCheckBoxIsChecked( checkLanguageFilter ) )
+	// GeneralsX @bugfix Flux Build 04/12/2026 v1.5 A layout without the check box leaves the saved choice alone
+	// (a missing box counted as unchecked and switched the filter off).
+	if( checkLanguageFilter == nullptr )
+	{
+	}
+	else if( GadgetCheckBoxIsChecked( checkLanguageFilter ) )
 	{
 			//GadgetCheckBoxSetChecked( checkLanguageFilter, true);
 			TheWritableGlobalData->m_languageFilterPref = true;
@@ -1063,10 +1076,17 @@ static void gxEnsureExtrasButton()
 	Int px, py;
 	parent->winGetScreenPosition(&px, &py);
 	const GXUiScale::Transform &transform = GXUiScale::forLayout("Menus/OptionsMenu.wnd");
-	const Int left = (Int)transform.mapX(TheDisplay->getWidth() * 510.0f / 800.0f);
-	const Int right = (Int)transform.mapX(TheDisplay->getWidth() * 642.0f / 800.0f);
-	const Int top = (Int)transform.mapY(TheDisplay->getHeight() * 22.0f / 600.0f);
-	const Int bottom = (Int)transform.mapY(TheDisplay->getHeight() * 54.0f / 600.0f);
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 The tabbed layout has its heading band inside a wider frame: the button sits at
+	// the right end of that band (800x600 units). The retail layout keeps the old place.
+	const Bool tabbed = TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey("OptionsMenu.wnd:ButtonTabGameplay")) != nullptr;
+	const Real unitLeft = tabbed ? 612.0f : 510.0f;
+	const Real unitRight = tabbed ? 744.0f : 642.0f;
+	const Real unitTop = tabbed ? 112.0f : 22.0f;
+	const Real unitBottom = tabbed ? 140.0f : 54.0f;
+	const Int left = (Int)transform.mapX(TheDisplay->getWidth() * unitLeft / 800.0f);
+	const Int right = (Int)transform.mapX(TheDisplay->getWidth() * unitRight / 800.0f);
+	const Int top = (Int)transform.mapY(TheDisplay->getHeight() * unitTop / 600.0f);
+	const Int bottom = (Int)transform.mapY(TheDisplay->getHeight() * unitBottom / 600.0f);
 	WinInstanceData inst;
 	inst.init();
 	inst.m_style = GWS_PUSH_BUTTON | GWS_MOUSE_TRACK;
@@ -1110,6 +1130,17 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	checkDoubleClickAttackMove   = TheWindowManager->winGetWindowFromId( nullptr, checkDoubleClickAttackMoveID );
 	sliderScrollSpeedID	   = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:SliderScrollSpeed" );
 	sliderScrollSpeed		   = TheWindowManager->winGetWindowFromId( nullptr,  sliderScrollSpeedID);
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 Scroll speed up to 1000%, past the layout's own range (the
+	// engine has no upper cap since TheSuperHackers' 11/07/2025 tweak; only the slider stopped at the retail max).
+	if (sliderScrollSpeed != nullptr)
+	{
+		Int scrollMin, scrollMax;
+		GadgetSliderGetMinMax( sliderScrollSpeed, &scrollMin, &scrollMax );
+		if (scrollMax < 1000)
+		{
+			TheWindowManager->winSendSystemMsg( sliderScrollSpeed, GSM_SET_MIN_MAX, scrollMin > 0 ? scrollMin : 10, 1000 );
+		}
+	}
 	comboBoxAntiAliasingID = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ComboBoxAntiAliasing" );
 	comboBoxAntiAliasing   = TheWindowManager->winGetWindowFromId( nullptr, comboBoxAntiAliasingID );
 	comboBoxResolutionID   = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ComboBoxResolution" );
@@ -1585,6 +1616,10 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	}
 
 
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 Tabs, texts and the About panel of the tabbed layout; after the lock above
+	// so a locked graphics level is seen (from GeneralsOnline genonline-client v2026.11, GPL)
+	GXOptionsTabsInit(*pref);
+
 	gxEnsureExtrasButton();
 	TheWindowManager->winSetModal(parent);
 	ignoreSelected = FALSE;
@@ -1737,6 +1772,9 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
 
+				// GeneralsX @feature Flux Build 04/12/2026 v1.5 About panel text and graphics preset values (GeneralsOnline, GPL)
+				GXOptionsTabsComboSelected(control);
+
 				if (controlID == comboBoxDetailID)
 				{
 					Int index;
@@ -1756,6 +1794,11 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 				break;
 			GameWindow *control = (GameWindow *)mData1;
 			Int controlID = control->winGetWindowId();
+
+			// GeneralsX @feature Flux Build 04/12/2026 v1.5 Tab buttons switch the page; other controls show their description
+			// in the About panel (from GeneralsOnline genonline-client v2026.11, GPL)
+			if( GXOptionsTabsButtonSelected(control) )
+				break;
 
 			if( controlID == buttonBack )
 			{
@@ -1893,6 +1936,30 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			}
 			break;
 
+		}
+
+		// GeneralsX @feature Flux Build 04/12/2026 v1.5 About panel: the description of the control that was pointed at, touched
+		// (a finger's first contact moves the cursor there) or changed last (from GeneralsOnline genonline-client v2026.11, GPL)
+		case GBM_MOUSE_ENTERING:
+		{
+			if(!ignoreSelected && mData1 != 0)
+				GXOptionsTabsDescribe((GameWindow *)mData1);
+			break;
+		}
+
+		case GSM_SLIDER_TRACK:
+		{
+			if(!ignoreSelected && mData1 != 0)
+				GXOptionsTabsSliderMoved((GameWindow *)mData1);
+			break;
+		}
+
+		case GGM_FOCUS_CHANGE:
+		{
+			// a drop-down that took the focus; mData2 is its window id
+			if(!ignoreSelected && mData1 == TRUE)
+				GXOptionsTabsDescribe(TheWindowManager->winGetWindowFromId(nullptr, (NameKeyType)mData2));
+			break;
 		}
 
 		default:

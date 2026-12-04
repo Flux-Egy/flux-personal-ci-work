@@ -24,3 +24,7 @@ new_sqlite_classes = ["Community"]
 # GeneralsX @feature Flux Build 28/11/2026 v1.5 12219 automatic translation of the news (Workers AI, free daily allowance)
 [ai]
 binding = "AI"
+
+# Flux 04/12/2026 v1.5: Cron Trigger: publishes the news scheduled from the Telegram bot (worker.js scheduled()).
+[triggers]
+crons = ["*/5 * * * *"]

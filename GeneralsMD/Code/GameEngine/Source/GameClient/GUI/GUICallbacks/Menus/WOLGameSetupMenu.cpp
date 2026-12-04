@@ -34,6 +34,7 @@
 #include "Common/GameState.h"
 #include "Common/MultiplayerSettings.h"
 #include "Common/OptionPreferences.h"
+#include "GameClient/GXUserSection.h"
 #include "GameClient/GameText.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/CustomMatchPreferences.h"
@@ -1322,6 +1323,88 @@ static void StartPressed()
 }
 
 
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 lobby camera height entry, read-only observers checkbox, hidden edit-lobby button (from GeneralsOnline genonline-client v2026.11, GPL)
+static GameWindow *buttonEditLobby = NULL;
+static GameWindow *checkBoxAllowObservers = NULL;
+static GameWindow *cameraHeightLabel = NULL;
+static GameWindow *textEntryCameraHeight = NULL;
+static Bool s_cameraEntryFocused = FALSE;
+
+static Int GXCurrentLobbyCameraHeight()
+{
+	NGMP_OnlineServices_LobbyInterface* lobby = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
+	const Int height = (lobby == nullptr) ? 0 : (Int)lobby->GetCurrentLobby().max_cam_height;
+	return height == 0 ? GENERALS_ONLINE_DEFAULT_LOBBY_CAMERA_ZOOM : height;
+}
+
+static void GXShowCameraHeight(Int height)
+{
+	UnicodeString text;
+	text.format(L"%d", height);
+	if (text.compare(GadgetTextEntryGetText(textEntryCameraHeight)) != 0)
+	{
+		GadgetTextEntrySetText(textEntryCameraHeight, text);
+	}
+}
+
+// Host: a typed height outside the range snaps to the nearest end of it; an empty entry keeps the current height.
+static void GXCommitCameraHeight()
+{
+	if (textEntryCameraHeight == nullptr)
+		return;
+
+	NGMP_OnlineServices_LobbyInterface* lobby = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
+	Int height = GXCurrentLobbyCameraHeight();
+	const UnicodeString typed = GadgetTextEntryGetText(textEntryCameraHeight);
+	if (!typed.isEmpty() && lobby != nullptr && lobby->IsInLobby() && lobby->IsHost())
+	{
+		Int newHeight = _wtoi(typed.str());
+		if (newHeight < GENERALS_ONLINE_MIN_LOBBY_CAMERA_ZOOM)
+			newHeight = GENERALS_ONLINE_MIN_LOBBY_CAMERA_ZOOM;
+		else if (newHeight > GENERALS_ONLINE_MAX_LOBBY_CAMERA_ZOOM)
+			newHeight = GENERALS_ONLINE_MAX_LOBBY_CAMERA_ZOOM;
+
+		if (newHeight != height)
+		{
+			NGMP_OnlineServicesManager::Settings.Save_Camera_MaxHeight_WhenLobbyHost((float)newHeight);
+			lobby->UpdateCurrentLobbyMaxCameraHeight((uint16_t)newHeight);
+			height = newHeight;
+		}
+	}
+	GXShowCameraHeight(height);
+}
+
+// Called every frame: everybody sees the lobby camera height; only the host can edit it.
+static void GXUpdateCameraHeightAndObservers()
+{
+	NGMP_OnlineServices_LobbyInterface* lobby = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
+	const Bool inLobby = lobby != nullptr && lobby->IsInLobby();
+	const Bool isHost = inLobby && lobby->IsHost();
+
+	if (textEntryCameraHeight != nullptr)
+	{
+		const Bool focused = TheWindowManager->winGetFocus() == textEntryCameraHeight;
+		if (s_cameraEntryFocused && !focused)
+			GXCommitCameraHeight();
+		s_cameraEntryFocused = focused;
+
+		if (!focused && inLobby)
+			GXShowCameraHeight(GXCurrentLobbyCameraHeight());
+
+		textEntryCameraHeight->winEnable(isHost);
+		if (cameraHeightLabel != nullptr)
+			cameraHeightLabel->winEnable(isHost);
+	}
+
+	// Our server protocol only carries "allow observers" at lobby creation (no update field), so this is a read-only indicator.
+	if (checkBoxAllowObservers != nullptr && inLobby)
+	{
+		NGMPGame* game = lobby->GetCurrentGame();
+		if (game != nullptr && GadgetCheckBoxIsChecked(checkBoxAllowObservers) != (game->getAllowObservers() ? TRUE : FALSE))
+			GadgetCheckBoxSetChecked(checkBoxAllowObservers, game->getAllowObservers());
+	}
+}
+
 //-------------------------------------------------------------------------------------------------
 /** Update options on screen */
 //-------------------------------------------------------------------------------------------------
@@ -1627,6 +1710,43 @@ Bool InitWOLGameGadgets()
     return FALSE;
   }
 
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 look up the four GO game-setup windows (from GeneralsOnline genonline-client v2026.11, GPL)
+  {
+    auto findGo = [](const char *name)
+    {
+      AsciiString full;
+      full.format("GameSpyGameOptionsMenu.wnd:%s", name);
+      return TheWindowManager->winGetWindowFromId(parentWOLGameSetup, TheNameKeyGenerator->nameToKey(full));
+    };
+    buttonEditLobby = findGo("ButtonEditLobby");
+    cameraHeightLabel = findGo("MaxCameraHeightLabel");
+    textEntryCameraHeight = findGo("TextEntryMaxCameraHeight");
+    checkBoxAllowObservers = findGo("CheckBoxAllowObservers");
+    s_cameraEntryFocused = FALSE;
+
+    // Edit-lobby popup (name/access/password) is not ported: our protocol only has password change/remove, which stay
+    // available as /setpassword and /removepassword chat commands. Keep the button hidden.
+    if (buttonEditLobby != nullptr)
+      buttonEditLobby->winHide(TRUE);
+    if (cameraHeightLabel != nullptr)
+      GadgetStaticTextSetText(cameraHeightLabel, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineCameraHeight", L"Camera height"));
+    if (textEntryCameraHeight != nullptr)
+    {
+      EntryData *entryData = (EntryData *)textEntryCameraHeight->winGetUserData();
+      if (entryData != nullptr)
+      {
+        entryData->numericalOnly = TRUE;
+        entryData->maxTextLen = 4;
+      }
+      textEntryCameraHeight->winSetTooltip(TheGameText->FETCH_OR_SUBSTITUTE("TOOLTIP:GenOnlineCameraHeight", L"The highest camera view, from 210 to 1000"));
+    }
+    if (checkBoxAllowObservers != nullptr)
+    {
+      GadgetCheckBoxSetText(checkBoxAllowObservers, TheGameText->FETCH_OR_SUBSTITUTE("GUI:AllowObservers", L"Allow Observers"));
+      checkBoxAllowObservers->winEnable(FALSE);
+    }
+  }
+
   // Limit Armies can ONLY be set in the Host Game window (PopupHostGame.wnd)
   checkBoxLimitArmies->winEnable( false );
   // Ditto use stats
@@ -1815,6 +1935,12 @@ Bool InitWOLGameGadgets()
 
 void DeinitWOLGameGadgets()
 {
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 drop GO window pointers (from GeneralsOnline genonline-client v2026.11, GPL)
+	buttonEditLobby = NULL;
+	checkBoxAllowObservers = NULL;
+	cameraHeightLabel = NULL;
+	textEntryCameraHeight = NULL;
+	s_cameraEntryFocused = FALSE;
 	parentWOLGameSetup = NULL;
 	buttonEmote = NULL;
 	buttonSelectMap = NULL;
@@ -2238,6 +2364,8 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 
 	// Show the Menu
 	layout->hide( FALSE );
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 the player's badge and profile panel (GXUserSection, from GeneralsOnline genonline-client v2026.11, GPL)
+	GXUserSectionShow(parentWOLGameSetup);
 
 	// Make sure the text fields are clear
 	GadgetListBoxReset( listboxGameSetupChat );
@@ -2379,6 +2507,9 @@ static void shutdownComplete( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void WOLGameSetupMenuShutdown( WindowLayout *layout, void *userData )
 {
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 the player's badge and profile panel (GXUserSection, from GeneralsOnline genonline-client v2026.11, GPL)
+	GXUserSectionHide();
+
 	NGMP_OnlineServices_LobbyInterface* pLobbyInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
 
 	if (pLobbyInterface != nullptr)
@@ -2455,6 +2586,8 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 {
 	// Refresh only the fast-changing connection indicators each frame.
 	WOLRefreshConnectionIndicators();
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 camera height entry / observers indicator (from GeneralsOnline genonline-client v2026.11, GPL)
+	GXUpdateCameraHeightAndObservers();
 
 	// need to exit?
 	if (NGMP_OnlineServicesManager::GetInstance() != nullptr && NGMP_OnlineServicesManager::GetInstance()->IsPendingFullTeardown())
@@ -4266,6 +4399,12 @@ WindowMsgHandledType WOLGameSetupMenuSystem( GameWindow *window, UnsignedInt msg
 				Int controlID = control->winGetWindowId();
 				// Take the user's input and echo it into the chat window as well as
 				// send it to the other clients on the lan
+				// GeneralsX @feature Flux Build 04/12/2026 v1.5 Enter in the camera height entry commits it (from GeneralsOnline genonline-client v2026.11, GPL)
+				if ( textEntryCameraHeight != nullptr && controlID == textEntryCameraHeight->winGetWindowId() )
+				{
+					GXCommitCameraHeight();
+					break;
+				}
 				if ( controlID == textEntryChatID )
 				{
 

@@ -50,6 +50,11 @@
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer stats table (from GeneralsOnline genonline-client v2026.11, GPL)
+#include "Common/Energy.h"
+#include "Common/Money.h"
+#include "Common/Science.h"
+#include "Common/ScoreKeeper.h"
 #include "Common/Radar.h"
 #include "Common/Team.h"
 #include "Common/ThingFactory.h"
@@ -1247,6 +1252,19 @@ InGameUI::InGameUI()
 	m_gameTimeColor = GameMakeColor( 255, 255, 255, 255 );
 	m_gameTimeDropColor = GameMakeColor( 0, 0, 0, 255 );
 
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer stats table and notification defaults, from GeneralsOnline genonline-client v2026.11 (GPL)
+	m_observerStatsString = nullptr;
+	m_observerStatsFont = "Tahoma";
+	m_observerStatsPointSize = -1;	// forces the first draw to build the strings from GlobalData
+	m_observerStatsBold = TRUE;
+	m_observerStatsPosition.x = kHudAnchorX;
+	m_observerStatsPosition.y = kHudAnchorY;
+	m_observerStatsLineStep = 0;
+	m_observerNotificationString = nullptr;
+	m_observerNotificationPointSize = TheGlobalData->m_observerNotificationFontSize;
+	m_observerNotificationsHidden = false;
+	m_observerMilestoneFrame = 0;
+
 	m_playerInfoListFont = "Tahoma";
 	m_playerInfoListPointSize = TheGlobalData->m_playerInfoListFontSize;
 	m_playerInfoListBold = TRUE;
@@ -1351,6 +1369,14 @@ InGameUI::~InGameUI()
 	// clear world animations
 	clearWorldAnimations();
 	resetIdleWorker();
+
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 free the observer overlay strings, from GeneralsOnline genonline-client v2026.11 (GPL)
+	if (TheDisplayStringManager != nullptr)
+	{
+		TheDisplayStringManager->freeDisplayString(m_observerNotificationString);
+		m_observerNotificationString = nullptr;
+	}
+	cleanupObserverOverlay();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1630,7 +1656,9 @@ void InGameUI::handleRadiusCursor()
 #if defined(__ANDROID__) || (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
 			// GeneralsX @feature Android port 05/10/2026 ...unless the player chose a pointer
 			// (GXMouseMode.h): then there is one, and it aims, as on a PC.
-			if( !GXMouseModeEnabled() )
+			// GeneralsX @bugfix Flux Build 04/12/2026 v1.5 a connected (hardware) mouse aims too: since the touchpad mode
+			// was removed (29/11) GXMouseModeEnabled() is always false, so a real mouse lost the PC behaviour.
+			if( !GXMouseModeEnabled() && !GXHardwarePointerActive().load() )
 			{
 				if( !m_touchAimKnown )
 				{
@@ -2069,7 +2097,9 @@ void InGameUI::handleBuildPlacements()
 			// where the building is going, and nowhere before that.
 			// GeneralsX @feature Android port 05/10/2026 With a pointer (GXMouseMode.h) the ghost
 			// follows it, as on a PC.
-			if( GXMouseModeEnabled() )
+			// GeneralsX @bugfix Flux Build 04/12/2026 v1.5 the building silhouette follows a connected (hardware) mouse
+			// again, as on a PC (lost when the touchpad mode was removed on 29/11).
+			if( GXMouseModeEnabled() || GXHardwarePointerActive().load() )
 			{
 				loc = TheMouse->getMouseStatus()->pos;
 			}
@@ -2689,6 +2719,17 @@ void InGameUI::reset()
 	setCameraTrackingDrawable(false);
 
 	m_windowLayouts.clear();
+
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 start every game with a fresh observer overlay, from GeneralsOnline genonline-client v2026.11 (GPL)
+	m_observerStatsHidden = false;
+	m_observerNotificationsHidden = false;
+	m_observerNotifications.clear();
+	m_observerMilestones.clear();
+	m_observerMilestoneFrame = 0;
+	lastUpdateFrame = 0;
+	isUpdating = false;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+		m_mapOverlayPlayerData[i].isPresent = false;
 
 	m_tooltipsDisabledUntil = 0;
 
@@ -4289,6 +4330,20 @@ void InGameUI::postWindowDraw()
 	if (m_playerInfoListPointSize > 0 && TheGameLogic->isInGame() && TheControlBar->isObserverControlBarOn())
 	{
 		drawPlayerInfoList();
+	}
+
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer stats table and notifications, from GeneralsOnline genonline-client v2026.11 (GPL)
+	// The x offset starts at the screen safe area like the rest of our HUD.
+	if (TheGameLogic->isInGame() && !TheGameLogic->isInShellGame())
+	{
+		hudOffsetX = GXSafeArea::leftPx();
+		hudOffsetY += 250;
+
+		if (m_observerStatsPointSize > 0 || (TheGlobalData && TheGlobalData->m_observerStatsFontSize > 0))
+			drawObserverStats(hudOffsetX, hudOffsetY);
+
+		if (m_observerNotificationPointSize > 0)
+			drawObserverNotifications(hudOffsetX, hudOffsetY);
 	}
 
 	if (TheGlobalData && TheGlobalData->m_showSpendingBoxFunds && !TheGameLogic->isInShellGame() && TheGameLogic->isInGame())
@@ -7212,5 +7267,818 @@ void InGameUI::drawSpendingBoxFunds()
 	{
 		m_spendingFundsString->setText(fundsStr);
 		m_spendingFundsString->draw(bx + 4, by - 18, GameMakeColor(255, 235, 59, 255), GameMakeColor(0, 0, 0, 220));
+	}
+}
+
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 Observer stats table and observer notifications,
+// ported from GeneralsOnline genonline-client v2026.11 (GPL). Everything below is client side UI
+// only: it reads game state but never writes it, never uses the logic random generator and is
+// not part of save/load or the CRC. Texts go through TheGameText so they can be translated.
+
+// ======================================================================================
+// Observer Overlay
+// ======================================================================================
+void InGameUI::initObserverOverlay()
+{
+	if (TheWindowManager == nullptr || TheDisplayStringManager == nullptr || TheGlobalData == nullptr)
+	{
+		return;
+	}
+
+	cleanupObserverOverlay();
+
+	if (m_observerStatsString == nullptr)
+	{
+		m_observerStatsString = TheDisplayStringManager->newDisplayString();
+	}
+
+	// force the next draw to gather the player data again
+	lastUpdateFrame = 0;
+	lastFontSize = -1;
+
+	m_observerStatsPointSize = TheGlobalData->m_observerStatsFontSize > 0 ? TheGlobalData->m_observerStatsFontSize : 0;
+	if (m_observerStatsPointSize <= 0)
+		return;
+
+	Int adjustedFontSize = TheGlobalLanguageData->adjustFontSize(m_observerStatsPointSize);
+	GameFont* statsFont = TheWindowManager->winFindFont(m_observerStatsFont, adjustedFontSize, m_observerStatsBold);
+	m_observerStatsString->setFont(statsFont);
+	m_observerStatsLineStep = statsFont ? statsFont->height + 2 : adjustedFontSize + 2; // Line spacing based on real font height
+
+	UnicodeString headers[numCols];
+	headers[0] = TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverStatsColPlayer", L"(T) Player");
+	headers[1] = TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverStatsColArmy", L"Army");
+	headers[2] = TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverStatsColCash", L"Cash");
+	headers[3] = TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverStatsColCashPerMin", L"Cash/m");
+	headers[4] = TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverStatsColXP", L"(R) XP");
+	headers[5] = TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverStatsColSP", L"SP");
+	headers[6] = TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverStatsColKD", L"K/D");
+	headers[7] = TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverStatsColPower", L"Power");
+
+	// Create Display Strings
+	for (Int i = 0; i < numCols; ++i)
+	{
+		DisplayString* ds = TheDisplayStringManager->newDisplayString();
+		ds->setFont(m_observerStatsString->getFont());
+		ds->setText(headers[i]);
+		m_headerStrings.push_back(ds);
+	}
+
+	// create per-player strings
+	for (Int plrIndex = 0; plrIndex < MAX_SLOTS; ++plrIndex)
+	{
+		for (Int col = 0; col < numCols; ++col)
+		{
+			DisplayString* ds = TheDisplayStringManager->newDisplayString();
+			ds->setFont(m_observerStatsString->getFont());
+			m_mapOverlayPlayerData[plrIndex].playerCellStrings[col] = ds;
+		}
+	}
+}
+
+void InGameUI::cleanupObserverOverlay()
+{
+	if (TheDisplayStringManager == nullptr)
+	{
+		return;
+	}
+
+	for (DisplayString* ds : m_headerStrings)
+	{
+		if (ds != nullptr)
+		{
+			TheDisplayStringManager->freeDisplayString(ds);
+		}
+	}
+	m_headerStrings.clear();
+
+	for (Int plrIndex = 0; plrIndex < MAX_SLOTS; ++plrIndex)
+	{
+		m_mapOverlayPlayerData[plrIndex].isPresent = false;
+		for (Int col = 0; col < numCols; ++col)
+		{
+			DisplayString* ds = m_mapOverlayPlayerData[plrIndex].playerCellStrings[col];
+			if (ds != nullptr)
+			{
+				TheDisplayStringManager->freeDisplayString(ds);
+				m_mapOverlayPlayerData[plrIndex].playerCellStrings[col] = nullptr;
+			}
+		}
+	}
+
+	if (m_observerStatsString != nullptr)
+	{
+		TheDisplayStringManager->freeDisplayString(m_observerStatsString);
+		m_observerStatsString = nullptr;
+	}
+}
+
+// ======================================================================================
+// Observer Notification
+// ======================================================================================
+namespace
+{
+const Int MAX_NOTIFICATIONS = 8;		// Maximum number of notifs to show at once on screen
+const UnsignedInt SLIDE_IN_MS = 300;
+const UnsignedInt VISIBLE_MS = 3000;
+const UnsignedInt SLIDE_OUT_MS = 300;
+const UnsignedInt TOTAL_LIFETIME_MS = SLIDE_IN_MS + VISIBLE_MS + SLIDE_OUT_MS;
+const Real BRIGHTNESS_BOOST = 0.4f;		// Apply a slight brightness to make darker colors more visible
+
+// Layout for notifications
+const Int NOTIF_LEFT_MARGIN = 7;
+const Int NOTIF_VERTICAL_OFFSET = 300;  // Offset from center of screen
+const Int NOTIF_PADDING_X = 15;
+const Int NOTIF_PADDING_Y = 10;
+const Int NOTIF_BOX_SPACING = 5;		// Vertical spacing between notification boxes
+
+// Compute animation progress from elapsed render time (0 = sliding in, 1 = visible, 2 = expired)
+Real computeSlideProgress(UnsignedInt ageMs)
+{
+	if (ageMs < SLIDE_IN_MS) return (Real)ageMs / SLIDE_IN_MS;
+	if (ageMs < SLIDE_IN_MS + VISIBLE_MS) return 1.0f;
+	if (ageMs < TOTAL_LIFETIME_MS) return 1.0f + (Real)(ageMs - SLIDE_IN_MS - VISIBLE_MS) / SLIDE_OUT_MS;
+	return 2.0f;
+}
+
+// Apply easing curve to slide animation
+Real applyEasing(Real progress)
+{
+	Real t = (progress < 1.0f) ? progress : (progress - 1.0f);
+	return (progress < 1.0f) ? (1.0f - (1.0f - t) * (1.0f - t)) : (t * t);
+}
+
+// Map internal special power names to a translatable action text ("<player> <action>"), only
+// powers in this table produce a notification.
+struct PowerActionEntry
+{
+	const char* key;			// special power template name
+	const char* label;		// GUI: string label
+	const wchar_t* fallback;	// English text if the label is missing
+};
+
+const PowerActionEntry s_powerActions[] =
+{
+	{"SuperweaponScudStorm",						"GUI:ObserverPowerScudStorm",		L"launched a Scud Storm"},
+	{"SuperweaponNeutronMissile",					"GUI:ObserverPowerNuke",			L"launched a Nuke Missile"},
+	{"SuperweaponParticleUplinkCannon",				"GUI:ObserverPowerParticle",		L"fired a Particle Cannon"},
+	{"SuperweaponAnthraxBomb",						"GUI:ObserverPowerAnthrax",			L"dropped an Anthrax Bomb"},
+	{"SuperweaponRebelAmbush",						"GUI:ObserverPowerRebel",			L"called in a Rebel Ambush"},
+	{"SuperweaponArtilleryBarrage",					"GUI:ObserverPowerArtillery",		L"called in an Artillery Barrage"},
+	{"SuperweaponEMPPulse",							"GUI:ObserverPowerEMP",				L"called in an EMP Bomb"},
+	{"SuperweaponCIAIntelligence",					"GUI:ObserverPowerIntel",			L"activated the Intelligence"},
+	{"SuperweaponSneakAttack",						"GUI:ObserverPowerSneak",			L"opened a Sneak Attack"},
+
+	{"SuperweaponDaisyCutter",						"GUI:ObserverPowerMOAB",			L"called in a MOAB"},
+	{"AirF_SuperweaponDaisyCutter",					"GUI:ObserverPowerMOAB",			L"called in a MOAB"},
+
+	{"SuperweaponClusterMines",						"GUI:ObserverPowerMines",			L"called in a Mine Drop"},
+	{"Nuke_SuperweaponClusterMines",				"GUI:ObserverPowerMines",			L"called in a Mine Drop"},
+
+	{"AirF_SuperweaponA10ThunderboltMissileStrike", "GUI:ObserverPowerA10",				L"called in an A10 Strike"},
+	{"SuperweaponA10ThunderboltMissileStrike",		"GUI:ObserverPowerA10",				L"called in an A10 Strike"},
+
+	{"AirF_SuperweaponSpectreGunship",				"GUI:ObserverPowerSpectre",			L"called in a Spectre Gunship"},
+	{"SuperweaponSpectreGunship",					"GUI:ObserverPowerSpectre",			L"called in a Spectre Gunship"},
+
+	{"AirF_SuperweaponCarpetBomb",					"GUI:ObserverPowerCarpet",			L"called in a Carpet Bomb"},
+	{"Nuke_SuperweaponChinaCarpetBomb",				"GUI:ObserverPowerCarpet",			L"called in a Carpet Bomb"},
+	{"Early_SuperweaponChinaCarpetBomb",			"GUI:ObserverPowerCarpet",			L"called in a Carpet Bomb"},
+	{"SuperweaponChinaCarpetBomb",					"GUI:ObserverPowerCarpet",			L"called in a Carpet Bomb"},
+
+	{"SuperweaponLeafletDrop",						"GUI:ObserverPowerLeaflet",			L"called in a Leaflet Drop"},
+	{"Early_SuperweaponLeafletDrop",				"GUI:ObserverPowerLeaflet",			L"called in a Leaflet Drop"},
+};
+
+UnicodeString formatPowerAction(const AsciiString& powerNameAscii)
+{
+	for (const PowerActionEntry& entry : s_powerActions)
+		if (powerNameAscii == entry.key)
+			return TheGameText->FETCH_OR_SUBSTITUTE(entry.label, entry.fallback);
+	return UnicodeString(); // not in table, suppress notification
+}
+} // namespace
+
+void InGameUI::drawObserverNotifications(Int& x, Int& y)
+{
+	if (!TheGameLogic || !TheInGameUI->getInputEnabled() || TheGameLogic->isIntroMoviePlaying() || TheGameLogic->isLoadingMap() ||
+		TheInGameUI->isQuitMenuVisible() || TheGameLogic->getFrame() <= 1 || m_observerNotificationsHidden)
+		return;
+
+	Player* localPlayer = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
+	if (!localPlayer || !localPlayer->isPlayerObserver())
+		return;
+
+	// Check the milestones about once per logic second (reads game state only).
+	const UnsignedInt currentFrame = TheGameLogic->getFrame();
+	if (m_observerMilestoneFrame == 0 || currentFrame < m_observerMilestoneFrame || currentFrame - m_observerMilestoneFrame >= LOGICFRAMES_PER_SECOND)
+	{
+		m_observerMilestoneFrame = currentFrame;
+		checkObserverMilestones(currentFrame);
+	}
+
+	if (m_observerNotifications.empty())
+		return;
+
+	// Ensure font resources initialized
+	if (!m_observerNotificationString)
+		refreshObserverNotificationResources();
+
+	if (!m_observerNotificationString || m_observerNotificationPointSize <= 0)
+		return;
+
+	GameFont* notifFont = m_observerNotificationString->getFont();
+	Int fontHeight = notifFont ? notifFont->height : m_observerNotificationPointSize;
+
+	// Layout calculations
+	Int screenW = TheDisplay->getWidth();
+	Int screenH = TheDisplay->getHeight();
+	Real scale = (Real)screenW / 1920.0f;
+	scale = (scale < 0.7f) ? 0.7f : (scale > 2.0f) ? 2.0f : scale;
+
+	// x is the left edge of the screen safe area, so a cutout does not clip the boxes
+	Int baseX = x + Int(NOTIF_LEFT_MARGIN * scale);
+	Int baseY = (screenH / 2) - Int(NOTIF_VERTICAL_OFFSET * scale);
+	if (baseY < GXSafeArea::topPx())
+		baseY = GXSafeArea::topPx();
+	Int padX = Int(NOTIF_PADDING_X * scale);
+	Int padY = Int(NOTIF_PADDING_Y * scale);
+	Int boxSpacing = Int(NOTIF_BOX_SPACING * scale);
+
+	Color bgColor = TheWindowManager->winMakeColor(0, 0, 0, 90);
+	Color borderColor = TheWindowManager->winMakeColor(255, 255, 255, 90);
+
+	UnsignedInt nowMs = timeGetTime();
+
+	// Render active notifications in their fixed slots
+	for (size_t slot = 0; slot < m_observerNotifications.size(); ++slot) {
+		ObserverNotification& notif = m_observerNotifications[slot];
+		if (!notif.active)
+			continue;
+
+		// Compute animation state from render time
+		UnsignedInt ageMs = nowMs - notif.createdRenderMs;
+		Real progress = computeSlideProgress(ageMs);
+
+		// Expire notification if animation complete
+		if (progress >= 2.0f) {
+			notif.active = false;
+			continue;
+		}
+
+		// Compute slide position with easing
+		Real eased = applyEasing(progress);
+		m_observerNotificationString->setText(notif.message);
+		Int bgW = m_observerNotificationString->getWidth() + (padX * 2);
+		Int bgH = fontHeight + (padY * 2);
+		Int slotY = baseY + (Int)(slot * (bgH + boxSpacing));
+		Int slideX = baseX - Int((bgW + baseX) * ((progress < 1.0f) ? (1.0f - eased) : eased));
+
+		// Draw background and border
+		TheWindowManager->winFillRect(bgColor, 1, slideX, slotY, slideX + bgW, slotY + bgH);
+		TheWindowManager->winFillRect(borderColor, 1, slideX, slotY, slideX + bgW, slotY + 1);
+		TheWindowManager->winFillRect(borderColor, 1, slideX, slotY + bgH - 1, slideX + bgW, slotY + bgH);
+		TheWindowManager->winFillRect(borderColor, 1, slideX, slotY, slideX + 1, slotY + bgH);
+		TheWindowManager->winFillRect(borderColor, 1, slideX + bgW - 1, slotY, slideX + bgW, slotY + bgH);
+
+		// Brighten player color for readability
+		UnsignedInt r = (notif.color >> 16) & 0xFF;
+		UnsignedInt g = (notif.color >> 8) & 0xFF;
+		UnsignedInt b = notif.color & 0xFF;
+		UnsignedInt lr = r + UnsignedInt((255 - r) * BRIGHTNESS_BOOST);
+		UnsignedInt lg = g + UnsignedInt((255 - g) * BRIGHTNESS_BOOST);
+		UnsignedInt lb = b + UnsignedInt((255 - b) * BRIGHTNESS_BOOST);
+
+		Color textColor = TheWindowManager->winMakeColor(lr, lg, lb, 255);
+		Color shadowColor = TheWindowManager->winMakeColor(0, 0, 0, 255);
+		m_observerNotificationString->draw(slideX + padX, slotY + padY, textColor, shadowColor);
+	}
+}
+
+void InGameUI::checkObserverMilestones(UnsignedInt currentFrame)
+{
+	if (!TheGlobalData->m_observerNotificationMilestone)
+		return;
+
+	if (m_observerMilestones.size() < (size_t)MAX_SLOTS)
+	{
+		ObserverMilestone cleared = { false, false, false, false, false };
+		m_observerMilestones.resize(MAX_SLOTS, cleared);
+	}
+
+	if (!ThePlayerList || !TheNameKeyGenerator || !TheGameLogic)
+		return;
+
+	for (Int slotIndex = 0; slotIndex < MAX_SLOTS; ++slotIndex) {
+		const GameSlot* slot = TheGameInfo ? TheGameInfo->getConstSlot(slotIndex) : nullptr;
+		if (!slot || !slot->isOccupied())
+			continue;
+
+		AsciiString nameKeyStr;
+		nameKeyStr.format("player%d", slotIndex);
+
+		Player* p = ThePlayerList->findPlayerWithNameKey(TheNameKeyGenerator->nameToKey(nameKeyStr));
+
+		if (!p || !p->isPlayerActive() || p->isPlayerObserver())
+			continue;
+
+		UnicodeString name = p->getPlayerDisplayName();
+		if (name.isEmpty())
+			continue;
+
+		ObserverMilestone& milestone = m_observerMilestones[slotIndex];
+		Color playerColor = p->getPlayerColor();
+
+		// Check rank milestones
+		Bool earlyGame = currentFrame < LOGICFRAMES_PER_SECOND * 10; // skip milestone notifications early game for modded maps that start with high rank or income
+		Int rank = p->getRankLevel();
+		if (rank >= 3 && !milestone.reachedLevel3) {
+			milestone.reachedLevel3 = true;
+			if (!earlyGame) addObserverNotification(name, TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverNotifyRank3", L"%ls reached Rank 3"), playerColor);
+		}
+		if (rank >= 5 && !milestone.reachedLevel5) {
+			milestone.reachedLevel5 = true;
+			if (!earlyGame) addObserverNotification(name, TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverNotifyRank5", L"%ls reached Rank 5"), playerColor);
+		}
+
+		Money* money = p->getMoney();
+		if (!money)
+			continue;
+
+		UnsignedInt cpm = money->getCashPerMinute();
+		if (cpm >= 10000 && !milestone.reached10kCPM) {
+			milestone.reached10kCPM = true;
+			if (!earlyGame) addObserverNotification(name, TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverNotifyIncome10k", L"%ls reached 10k/min income"), playerColor);
+		}
+
+		const Energy* energy = p->getEnergy();
+		AsciiString side = p->getSide();
+		Bool isGLA = side == "GLA" || side == "GLAStealthGeneral" || side == "GLAToxinGeneral" || side == "GLADemolitionGeneral";
+		Bool hasPower = energy && energy->getProduction() > 0;
+		if (isGLA && hasPower && !milestone.stolenPower) {
+			milestone.stolenPower = true;
+			addObserverNotification(name, TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverNotifyHasPower", L"%ls now has power"), playerColor);
+		}
+
+		if (!milestone.gotHunted && !isGLA)
+		{
+			Bool hasBuilder = false;
+			for (Object* obj = TheGameLogic->getFirstObject(); obj && !(hasBuilder); obj = obj->getNextObject()) {
+				if (obj->getControllingPlayer() != p || obj->isEffectivelyDead())
+					continue;
+
+				hasBuilder = obj->isKindOf(KINDOF_DOZER) || (!obj->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) && obj->isKindOf(KINDOF_COMMANDCENTER));
+			}
+
+			// GeneralsX @bugfix Flux Build 04/12/2026 v1.5 not in the first 10 s, like the other milestones (a mode may start without a builder)
+			if (!hasBuilder && !earlyGame) {
+				milestone.gotHunted = true;
+				addObserverNotification(name, TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverNotifyDozerHunted", L"%ls got dozer hunted"), playerColor);
+			}
+		}
+	}
+}
+
+// messageFormat holds a single %ls that receives the player name
+void InGameUI::addObserverNotification(const UnicodeString& playerName, const UnicodeString& messageFormat, Color playerColor)
+{
+	UnicodeString fullMsg;
+	fullMsg.format(messageFormat.str(), playerName.str());
+	addObserverNotificationRaw(fullMsg, playerColor);
+}
+
+void InGameUI::addObserverNotificationRaw(const UnicodeString& message, Color color)
+{
+	UnsignedInt nowMs = timeGetTime();
+
+	ObserverNotification fresh;
+	fresh.message = message;
+	fresh.color = color;
+	fresh.createdRenderMs = nowMs;
+	fresh.active = true;
+
+	// Reuse first inactive slot
+	for (ObserverNotification& notif : m_observerNotifications)
+		if (!notif.active) {
+			notif = fresh;
+			return;
+		}
+
+	if (m_observerNotifications.size() < (size_t)MAX_NOTIFICATIONS) {
+		m_observerNotifications.push_back(fresh);
+		return;
+	}
+}
+
+void InGameUI::notifyGeneralPromotion(Player* player, ScienceType science)
+{
+	if (!player || !player->isPlayerActive() || player->isPlayerObserver())
+		return;
+
+	if (!TheGlobalData->m_observerNotificationSpecialPowerPurchase)
+		return;
+
+	// Only observers see these, do not bother building the text for anyone else.
+	Player* localPlayer = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
+	if (!localPlayer || !localPlayer->isPlayerObserver())
+		return;
+
+	UnicodeString scienceName, description;
+	if (!TheScienceStore->getNameAndDescription(science, scienceName, description))
+		return;
+
+	UnicodeString msg;
+	msg.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverNotifyPurchased", L"%ls purchased %ls").str(),
+		player->getPlayerDisplayName().str(), scienceName.str());
+	addObserverNotificationRaw(msg, player->getPlayerColor());
+}
+
+void InGameUI::notifySpecialPowerUsed(Player* player, const SpecialPowerTemplate* powerTemplate)
+{
+	if (!player || !player->isPlayerActive() || !powerTemplate || player->isPlayerObserver())
+		return;
+
+	if (!TheGlobalData->m_observerNotificationSpecialPowerUsage)
+		return;
+
+	// Only observers see these, do not bother building the text for anyone else.
+	Player* localPlayer = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
+	if (!localPlayer || !localPlayer->isPlayerObserver())
+		return;
+
+	UnicodeString action = formatPowerAction(powerTemplate->getName());
+	if (action.isEmpty())
+		return;
+
+	UnicodeString msg;
+	msg.format(L"%ls %ls", player->getPlayerDisplayName().str(), action.str());
+	addObserverNotificationRaw(msg, player->getPlayerColor());
+}
+
+void InGameUI::refreshObserverNotificationResources(void)
+{
+	if (!TheDisplayStringManager || !TheGlobalData)
+		return;
+
+	if (!m_observerNotificationString)
+		m_observerNotificationString = TheDisplayStringManager->newDisplayString();
+
+	m_observerNotificationPointSize = TheGlobalData->m_observerNotificationFontSize;
+	if (m_observerNotificationPointSize <= 0)
+		return;
+
+	Int adjustedFontSize = TheGlobalLanguageData->adjustFontSize(m_observerNotificationPointSize);
+	m_observerNotificationString->setFont(TheWindowManager->winFindFont("Tahoma", adjustedFontSize, true));
+}
+
+// ======================================================================================
+// Observer Stats table
+// ======================================================================================
+namespace
+{
+// 1234567 -> "1,234,567"
+UnicodeString formatThousands(UnsignedInt v)
+{
+	UnicodeString digits;
+	digits.format(L"%u", v);
+	UnicodeString out;
+	const Int len = digits.getLength();
+	for (Int i = 0; i < len; ++i)
+	{
+		if (i > 0 && ((len - i) % 3) == 0)
+			out.concat(L',');
+		out.concat(digits.getCharAt(i));
+	}
+	return out;
+}
+
+// Faction abbreviations, we don't want to show full army names in the table
+UnicodeString factionShortName(const AsciiString& side)
+{
+	if (side == "AmericaAirForceGeneral")	return TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverFactionAFG", L"AFG");
+	if (side == "ChinaTankGeneral")			return TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverFactionTank", L"Tank");
+	if (side == "GLAStealthGeneral")		return TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverFactionStealth", L"Stealth");
+	if (side == "America")					return TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverFactionUSA", L"USA");
+	if (side == "GLAToxinGeneral")			return TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverFactionToxin", L"Tox");
+	if (side == "GLADemolitionGeneral")		return TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverFactionDemo", L"Demo");
+	if (side == "ChinaInfantryGeneral")		return TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverFactionInfantry", L"Inf");
+	if (side == "ChinaNukeGeneral")			return TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverFactionNuke", L"Nuke");
+	if (side == "AmericaSuperWeaponGeneral")return TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverFactionSWG", L"SWG");
+	if (side == "AmericaLaserGeneral")		return TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverFactionLaser", L"Laser");
+	UnicodeString other;
+	other.translate(side);
+	return other;
+}
+} // namespace
+
+void InGameUI::drawObserverStats(Int & x, Int & y)
+{
+	if (TheWindowManager == nullptr || TheGlobalData == nullptr || TheGameLogic == nullptr || ThePlayerList == nullptr)
+		return;
+
+	// do we need to re-create our fonts / strings?
+	const Int wantedFontSize = TheGlobalData->m_observerStatsFontSize > 0 ? TheGlobalData->m_observerStatsFontSize : 0;
+	if (m_observerStatsString == nullptr || m_observerStatsPointSize != wantedFontSize)
+	{
+		cleanupObserverOverlay();
+		initObserverOverlay();
+	}
+
+	if (m_observerStatsString == nullptr || m_observerStatsPointSize <= 0 || (Int)m_headerStrings.size() != numCols)
+		return;
+
+	// GeneralsX @bugfix Flux Build 04/12/2026 v1.5 cheap checks first: a playing (non-observer, alive) player returns
+	// here every frame without the window-tree search below; the window key is looked up once.
+	{
+		Player* earlyLocal = ThePlayerList->getLocalPlayer();
+		if (!earlyLocal || (!earlyLocal->isPlayerObserver() && !earlyLocal->isPlayerDead()) || m_observerStatsHidden)
+			return;
+	}
+
+	// game state checks
+	static const NameKeyType s_moneyDisplayKey = TheNameKeyGenerator->nameToKey("ControlBar.wnd:MoneyDisplay");
+	GameWindow* moneyWin = TheWindowManager->winGetWindowFromId(nullptr, s_moneyDisplayKey);
+	if (moneyWin && !moneyWin->winIsHidden())
+		return;
+
+	if (!TheInGameUI->getInputEnabled() || TheGameLogic->isIntroMoviePlaying() ||
+		TheGameLogic->isLoadingMap() || TheInGameUI->isQuitMenuVisible())
+		return;
+
+	Player* localPlayer = ThePlayerList->getLocalPlayer();
+	if (!localPlayer || TheGameLogic->getFrame() <= 1)
+		return;
+
+	if (!localPlayer->isPlayerObserver() && !localPlayer->isPlayerDead())
+		return;
+
+	if (!isAtHudAnchorPos(m_observerStatsPosition) || m_observerStatsHidden)
+		return;
+
+	// Screen info
+	Int screenW = TheDisplay->getWidth();
+	Int screenH = TheDisplay->getHeight();
+	Real scale = (Real)screenW / 1920.0f;
+	scale = (scale < 0.7f) ? 0.7f : (scale > 2.0f) ? 2.0f : scale;
+
+	if (isUpdating)
+		return;
+
+	UnsignedInt currentFrame = TheGameLogic->getFrame();
+	Bool needUpdate = (lastUpdateFrame == 0) ||
+		(currentFrame < lastUpdateFrame) ||
+		(currentFrame - lastUpdateFrame >= LOGICFRAMES_PER_SECOND) ||
+		(lastFontSize != TheGlobalData->m_observerStatsFontSize);
+
+	Int colSpacing = Int(16 * scale);
+
+	// ====================================================================
+	// UPDATE: gather data, format strings, measure layout (about once a logic second)
+	// ====================================================================
+	if (needUpdate)
+	{
+		isUpdating = true;
+		lastUpdateFrame = currentFrame;
+		lastFontSize = TheGlobalData->m_observerStatsFontSize;
+
+		// Gather player data
+		std::set<Int> setTeams;
+
+		for (Int slotIndex = 0; slotIndex < MAX_SLOTS; ++slotIndex)
+		{
+			const GameSlot* slot = TheGameInfo ? TheGameInfo->getConstSlot(slotIndex) : nullptr;
+			if (!slot || !slot->isOccupied())
+			{
+				m_mapOverlayPlayerData[slotIndex].isPresent = false;
+				continue;
+			}
+
+			AsciiString nameKeyStr;
+			nameKeyStr.format("player%d", slotIndex);
+			const NameKeyType key = TheNameKeyGenerator->nameToKey(nameKeyStr);
+			Player* p = ThePlayerList->findPlayerWithNameKey(key);
+			if (!p || !p->isPlayerActive() || p->isPlayerObserver())
+			{
+				m_mapOverlayPlayerData[slotIndex].isPresent = false;
+				continue;
+			}
+
+			UnicodeString name = p->getPlayerDisplayName();
+			if (name.isEmpty())
+			{
+				m_mapOverlayPlayerData[slotIndex].isPresent = false;
+				continue;
+			}
+
+			// Truncate long names
+			if (name.getLength() > 12) {
+				UnicodeString tmp;
+				tmp.format(L"%.*ls.", 12, name.str());
+				name = tmp;
+			}
+
+			Int team = slot->getTeamNumber();
+
+			// Gather stats
+			Money* money = p->getMoney();
+			ScoreKeeper* sk = p->getScoreKeeper();
+			const Energy* energy = p->getEnergy();
+			Int kills = sk ? sk->getTotalUnitsDestroyed() : 0;
+			Int deaths = sk ? sk->getTotalUnitsLost() : 0;
+			Real kd = deaths > 0 ? (Real)kills / deaths : (Real)kills;
+
+			Bool hasPower = energy && (energy->getProduction() > 0 || energy->getConsumption() > 0);
+			Int powerDelta = energy ? (energy->getProduction() - energy->getConsumption()) : 0;
+
+			PlayerData pd;
+			pd.name = name;
+			pd.faction = factionShortName(p->getSide());
+			pd.team = team;
+			pd.money = money ? money->countMoney() : 0;
+			pd.cpm = money ? money->getCashPerMinute() : 0;
+			pd.xp = p->getSkillPoints();
+			pd.rank = p->getRankLevel();
+			pd.kd = kd;
+			pd.sp = p->getSciencePurchasePoints();
+			pd.powerValue = powerDelta;
+			pd.showPower = hasPower;
+			pd.lowPower = energy && !energy->hasSufficientPower();
+			pd.color = p->getPlayerColor();
+
+			m_mapOverlayPlayerData[slotIndex].isPresent = true;
+			m_mapOverlayPlayerData[slotIndex].playerData = pd;
+
+			setTeams.insert(team);
+		}
+
+		// Format the cells of every present player
+		for (Int slotIndex = 0; slotIndex < MAX_SLOTS; ++slotIndex)
+		{
+			if (!m_mapOverlayPlayerData[slotIndex].isPresent)
+				continue;
+
+			const PlayerData& pd = m_mapOverlayPlayerData[slotIndex].playerData;
+
+			UnicodeString cells[numCols];
+			cells[0].format(L"(%d) %ls", pd.team + 1, pd.name.str());
+			cells[1] = pd.faction;
+			cells[2] = formatThousands(pd.money);
+			cells[3].format(L"+%ls", formatThousands(pd.cpm).str());
+			cells[4].format(L"(%d) %d", pd.rank, pd.xp);
+			cells[5].format(L"%d", pd.sp);
+			cells[6].format(L"%.1f", pd.kd);
+			if (pd.showPower) {
+				cells[7] = pd.lowPower
+					? TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:ObserverStatsPowerOff", L"OFF (%d)", pd.powerValue)
+					: TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:ObserverStatsPowerOn", L"ON (%d)", pd.powerValue);
+			}
+			else {
+				cells[7] = L"-";
+			}
+
+			for (Int i = 0; i < numCols; ++i)
+			{
+				DisplayString* ds = m_mapOverlayPlayerData[slotIndex].playerCellStrings[i];
+				if (ds)
+					ds->setText(cells[i]);
+			}
+		}
+
+		// Measure column widths (only changes when the text does)
+		for (Int i = 0; i < numCols; ++i)
+			colWidths[i] = m_headerStrings[i]->getWidth();
+
+		for (Int slotIndex = 0; slotIndex < MAX_SLOTS; ++slotIndex)
+		{
+			if (!m_mapOverlayPlayerData[slotIndex].isPresent)
+				continue;
+			for (Int col = 0; col < numCols; ++col)
+			{
+				DisplayString* ds = m_mapOverlayPlayerData[slotIndex].playerCellStrings[col];
+				Int w = ds ? ds->getWidth() : 0;
+				if (w > colWidths[col])
+					colWidths[col] = w;
+			}
+		}
+
+		totalWidth = 0;
+		for (Int i = 0; i < numCols; ++i)
+		{
+			colWidths[i] += colSpacing;
+			totalWidth += colWidths[i];
+		}
+
+		isUpdating = false;
+	}
+
+	// calculate num players outside of the above if, because its only when updating
+	Int actualNumPlayers = 0;
+	for (Int slotIndex = 0; slotIndex < MAX_SLOTS; ++slotIndex)
+	{
+		if (m_mapOverlayPlayerData[slotIndex].isPresent)
+			++actualNumPlayers;
+	}
+
+	if (actualNumPlayers == 0)
+		return;
+
+	Int lineHeight = (m_observerStatsLineStep > 0) ? m_observerStatsLineStep : Int(16 * scale);
+	Int rowSpacing = Int(2 * scale);
+
+	totalHeight = (lineHeight + rowSpacing) * (1 + actualNumPlayers);
+
+	// ====================================================================
+	// DRAWINGS
+	// ====================================================================
+	Int totalRowHeight = lineHeight + rowSpacing;
+
+	Int padX = Int(10 * scale);
+	Int padY = Int(6 * scale);
+
+	Int bgW = totalWidth + padX * 2;
+	Int bgH = totalHeight + padY * 2;
+
+	// Keep the table inside the screen safe area (x is its left edge): centered horizontally,
+	// stuck to the bottom edge.
+	const Int safeLeft = x;
+	const Int safeRight = screenW - GXSafeArea::rightPx();
+	const Int safeTop = GXSafeArea::topPx();
+	const Int safeBottom = screenH - GXSafeArea::bottomPx();
+
+	Int baseX = safeLeft + ((safeRight - safeLeft) - bgW) / 2;
+	Int baseY = safeBottom - bgH;
+
+	if (baseX < safeLeft) baseX = safeLeft;
+	if (baseY < safeTop) baseY = safeTop;
+
+	Int contentX = baseX + padX;
+	Int contentY = baseY + padY;
+
+	// Draw background
+	TheWindowManager->winFillRect(TheWindowManager->winMakeColor(0, 0, 0, 150), 1, baseX, baseY, baseX + bgW, baseY + bgH);
+
+	// Draw border
+	Color border = TheWindowManager->winMakeColor(255, 255, 255, 110);
+	TheWindowManager->winFillRect(border, 1, baseX, baseY, baseX + bgW, baseY + 1);
+	TheWindowManager->winFillRect(border, 1, baseX, baseY + bgH - 1, baseX + bgW, baseY + bgH);
+	TheWindowManager->winFillRect(border, 1, baseX, baseY, baseX + 1, baseY + bgH);
+	TheWindowManager->winFillRect(border, 1, baseX + bgW - 1, baseY, baseX + bgW, baseY + bgH);
+
+	// Draw separators
+	Int headerSepY = contentY + totalRowHeight - (rowSpacing / 2);
+	TheWindowManager->winFillRect(border, 1, baseX + 1, headerSepY, baseX + bgW - 1, headerSepY + 1);
+
+	Int colX = contentX;
+	for (Int i = 0; i < numCols - 1; ++i) {
+		colX += colWidths[i];
+		TheWindowManager->winFillRect(border, 1, colX - (colSpacing / 2), baseY + 1,
+			colX - (colSpacing / 2) + 1, baseY + bgH - 1);
+	}
+
+	// Draw text
+	Color headerColor = TheWindowManager->winMakeColor(255, 255, 255, 255);
+	Color dropShadow = TheWindowManager->winMakeColor(0, 0, 0, 220);
+
+	Int drawX = contentX;
+	Int drawY = contentY;
+	for (Int i = 0; i < numCols; ++i) {
+		m_headerStrings[i]->draw(drawX, drawY, headerColor, dropShadow);
+		drawX += colWidths[i];
+	}
+
+	drawY += totalRowHeight;
+
+	// Rows are grouped by team, in ascending team order
+	std::set<Int> teamsToDraw;
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+		if (m_mapOverlayPlayerData[i].isPresent)
+			teamsToDraw.insert(m_mapOverlayPlayerData[i].playerData.team);
+
+	Real brightnessBoost = 0.3f;
+	for (Int team : teamsToDraw)
+	{
+		for (Int i = 0; i < MAX_SLOTS; ++i)
+		{
+			if (!m_mapOverlayPlayerData[i].isPresent || m_mapOverlayPlayerData[i].playerData.team != team)
+				continue;
+
+			Color raw = m_mapOverlayPlayerData[i].playerData.color;
+			UnsignedInt r = (raw >> 16) & 0xFF;
+			UnsignedInt g = (raw >> 8) & 0xFF;
+			UnsignedInt b = raw & 0xFF;
+			UnsignedInt lr = r + UnsignedInt((255 - r) * brightnessBoost);
+			UnsignedInt lg = g + UnsignedInt((255 - g) * brightnessBoost);
+			UnsignedInt lb = b + UnsignedInt((255 - b) * brightnessBoost);
+
+			Color boostedColor = TheWindowManager->winMakeColor(lr, lg, lb, 255);
+			drawX = contentX;
+			for (Int col = 0; col < numCols; ++col) {
+				DisplayString* ds = m_mapOverlayPlayerData[i].playerCellStrings[col];
+				if (ds)
+					ds->draw(drawX, drawY, boostedColor, dropShadow);
+				drawX += colWidths[col];
+			}
+			drawY += totalRowHeight;
+		}
 	}
 }

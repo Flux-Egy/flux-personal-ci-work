@@ -3613,35 +3613,30 @@ public class SetupActivity extends Activity {
     // off by default. A marker file in the app's own files dir, read natively at start
     // (GXMouseMode.h), so it holds before any game folder is chosen and for both games.
     static final String MOUSE_MODE_MARKER = "mouse_mode";
+    // GeneralsX @feature Flux Build 29/11/2026 v1.5 12219 The mouse cursor's size in percent, read natively at
+    // start (GXMouseMode.h, GXMouseCursorPercent). No file is 100%.
+    static final String CURSOR_SIZE_FILE = "cursor_size";
+    static final int CURSOR_SIZE_MIN = 50;
+    static final int CURSOR_SIZE_MAX = 300;
 
     // GeneralsX @refactor Android port 18/10/2026 Rows inside the control scheme's card, no longer a
     // card of their own: owner, a29 -- two "controls" cards read as two answers to one question. The
     // scheme says what an order does; this says whether a finger or a cursor gives it.
+    // GeneralsX @feature Flux Build 29/11/2026 v1.5 12219 Touchpad mouse mode removed (owner: "no cursor with
+    // touch, ever"). A finger always plays by touch; a connected mouse still works as on a PC on its own
+    // (SDL3Mouse's hardware-mouse path). The old mode's marker is deleted so no older build reads it either, and
+    // the cursor size is its own setting now, always shown: the size of the cursor a connected mouse moves.
     private void buildMouseModeRows(LinearLayout content) {
-        SwitchCompat mouse = UiKit.switchRow(content,
-            getString(R.string.setup_switch_mouse_mode), getString(R.string.setup_switch_mouse_mode_desc));
+        //noinspection ResultOfMethodCallIgnored
+        new File(getFilesDir(), MOUSE_MODE_MARKER).delete();
+        final File sizeFile = new File(getFilesDir(), CURSOR_SIZE_FILE);
 
-        TextView warning = new TextView(this);
-        warning.setText(R.string.setup_mouse_mode_warning);
-        warning.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        warning.setTypeface(Typeface.DEFAULT_BOLD);
-        warning.setTextColor(0xFFFFC400); // Prominent amber/gold warning
-        warning.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 4), UiKit.dp(this, 12), UiKit.dp(this, 6));
-        content.addView(warning);
-
-        final File marker = new File(getFilesDir(), MOUSE_MODE_MARKER);
-        mouse.setChecked(marker.isFile());
-
-        // GeneralsX @feature Android port 05/10/2026 Cursor size for the touchpad pointer, 50-200%,
-        // shown only while the mode is on. Kept as the marker's content (GXMouseCursorPercent).
-        final LinearLayout cursorBox = new LinearLayout(this);
-        cursorBox.setOrientation(LinearLayout.VERTICAL);
-        final TextView cursorLabel = UiKit.body(cursorBox, null);
+        final TextView cursorLabel = UiKit.body(content, null);
         final Slider cursorSlider = new Slider(this);
-        cursorSlider.setValueFrom(50f);
-        cursorSlider.setValueTo(200f);
+        cursorSlider.setValueFrom(CURSOR_SIZE_MIN);
+        cursorSlider.setValueTo(CURSOR_SIZE_MAX);
         cursorSlider.setStepSize(10f);
-        cursorSlider.setValue(readMouseCursorPercent(marker));
+        cursorSlider.setValue(readMouseCursorPercent(sizeFile));
         cursorSlider.setLabelBehavior(LabelFormatter.LABEL_GONE);
         cursorSlider.setTrackActiveTintList(UiKit.tint(this, R.color.gzh_primary));
         cursorSlider.setTrackInactiveTintList(UiKit.tint(this, R.color.gzh_surface_container_highest));
@@ -3651,20 +3646,12 @@ public class SetupActivity extends Activity {
         cursorSlider.addOnChangeListener((slider, value, fromUser) -> {
             cursorLabel.setText(getString(R.string.setup_cursor_size_label, (int) value));
             if (fromUser) {
-                writeMouseMode(marker, true, (int) value);
+                writeMouseCursorPercent(sizeFile, (int) value);
             }
         });
-        cursorBox.addView(cursorSlider, new LinearLayout.LayoutParams(
+        content.addView(cursorSlider, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        content.addView(cursorBox, new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        cursorBox.setVisibility(marker.isFile() ? android.view.View.VISIBLE : android.view.View.GONE);
-
-        mouse.setOnCheckedChangeListener((button, checked) -> {
-            writeMouseMode(marker, checked, (int) cursorSlider.getValue());
-            cursorBox.setVisibility(checked ? android.view.View.VISIBLE : android.view.View.GONE);
-        });
-        UiKit.helpText(content, getString(R.string.setup_mouse_mode_help));
+        UiKit.helpText(content, getString(R.string.setup_mouse_cursor_size_help));
 
         // GeneralsX @feature Flux Build 16/11/2026 v1.4.5 12201 Cursor colour (owner): the game's pointer and a
         // hardware mouse's cursor, both 1.5x larger since this build. Options.ini GXCursorColor = R,G,B (or off),
@@ -3813,25 +3800,26 @@ public class SetupActivity extends Activity {
         return getString(R.string.setup_inertial_pan_value, pct, getString(feel));
     }
 
-    private static int readMouseCursorPercent(File marker) {
-        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(marker))) {
+    private static int readMouseCursorPercent(File file) {
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(file))) {
             String line = r.readLine();
             int value = line == null ? 100 : Integer.parseInt(line.trim());
-            return Math.max(50, Math.min(200, Math.round(value / 10f) * 10));
+            return Math.max(CURSOR_SIZE_MIN, Math.min(CURSOR_SIZE_MAX, Math.round(value / 10f) * 10));
         } catch (java.io.IOException | NumberFormatException e) {
             return 100;
         }
     }
 
-    private static void writeMouseMode(File marker, boolean enabled, int cursorPercent) {
-        if (!enabled) {
-            marker.delete();
+    private static void writeMouseCursorPercent(File file, int cursorPercent) {
+        if (cursorPercent == 100) {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
             return;
         }
-        try (java.io.FileWriter w = new java.io.FileWriter(marker, false)) {
+        try (java.io.FileWriter w = new java.io.FileWriter(file, false)) {
             w.write(Integer.toString(cursorPercent));
         } catch (java.io.IOException e) {
-            android.util.Log.w("SetupActivity", "could not write the mouse mode marker", e);
+            android.util.Log.w("SetupActivity", "could not write the cursor size", e);
         }
     }
 

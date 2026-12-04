@@ -400,6 +400,7 @@
     <string name="setup_appearance_light">Tag</string>
     <string name="setup_appearance_help">Ändert nur den Launcher. Standard ist das gewohnte dunkle Aussehen; Marine ist Dunkelblau mit Gold; Tag ist hell; System folgt dem Telefon (Tag, wenn es hell ist, sonst Standard). Die Grafik des Spiels ändert sich nicht.</string>
     <string name="setup_cursor_size_label">Zeigergröße: %1$d %%</string>
+    <string name="setup_mouse_cursor_size_help" formatted="false">Größe des Zeigers einer angeschlossenen Maus. 100 % ist die normale Größe. Gilt ab dem nächsten Spielstart.</string>
     <string name="setup_switch_skip_intro">Intro-Videos überspringen</string>
     <string name="setup_switch_skip_intro_desc">EA-Logos, das Intro und andere Videos vor dem Menü werden übersprungen; das Spiel lädt sofort. Für beide Spiele, auch mit Mods.</string>
 
@@ -1012,6 +1013,11 @@
     <string name="news_poll_votes">%1$d Stimme(n)</string>
     <string name="news_poll_change">Stimme ändern</string>
     <string name="news_poll_cancel">Stimme zurückziehen</string>
+    <string name="news_new">Neu</string>
+    <string name="news_archive">Frühere Neuigkeiten</string>
+    <string name="news_archive_empty">Noch keine früheren Neuigkeiten.</string>
+    <string name="news_archive_failed">Frühere Neuigkeiten konnten nicht geladen werden. Prüfe deine Internetverbindung.</string>
+    <string name="news_archive_close">Schließen</string>
     <string name="news_feedback_title">Deine Vorschläge</string>
     <string name="news_feedback_hint">Schreib deine Idee oder ein Problem…</string>
     <string name="news_feedback_note">Deine Nachricht geht an das Flux-Team. Bis zu 3 pro Tag; keine privaten Daten.</string>

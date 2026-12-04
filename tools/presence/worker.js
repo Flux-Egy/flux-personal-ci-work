@@ -31,7 +31,14 @@ const HELP = `بوت أخبار Flux — اللي بيظهر في رئيسية �
 اعرض — اللي ظاهر دلوقتي
 النتايج — الأصوات   الاقتراحات — آخر الاقتراحات
 
-الأوامر الإنجليزي شغالة برضه: /news /link /label /unlink /poll /endpoll /feedback /noimage /clearnews /show /results /suggestions
+تعديل_خبر النص — تعديل الخبر الحالي (بيترجم من جديد، ومن غير علامة "جديد")
+الارشيف — الأخبار القديمة (الأحدث أول)   تعديل_ارشيف 3 النص — تعديل خبر قديم
+احذف_خبر — يحذف الخبر الحالي   احذف_خبر 3 — يحذف رقم 3 من الأرشيف
+جدولة 2026-12-05 18:00 النص — خبر بيتنشر في الميعاد (بتوقيت القاهرة)
+المجدولة — الأخبار المجدولة   الغي_جدولة 2 — يلغي واحد منها
+نتيجة_التصويت — أصوات التصويت الحالي وآخر تصويت خلص (بالعدد والنسبة)
+
+الأوامر الإنجليزي شغالة برضه: /news /link /label /unlink /poll /endpoll /feedback /noimage /clearnews /show /results /suggestions /editnews /editarchive /delnews /archive /schedule /scheduled /unschedule /pollresults
 الموبايلات بتاخد التغيير خلال ساعة (على طول لو مكانش عندها خبر).`;
 const TTL_ON_MS = 650 * 1000;  // a bit over two 300 s reports (1.5 12219+; older builds report every 180 s)
 const TTL_QM_MS = 150 * 1000;  // a bit over two 60 s reports
@@ -102,7 +109,7 @@ function envNews(env, lang) {
     if (options.length >= 2) poll = { id: pollId, question: pick("POLL_QUESTION"), options };
   }
   const feedback = env.FEEDBACK_ON === "1" ? { prompt: pick("FEEDBACK_PROMPT") } : null;
-  return { text: pick("NEWS_TEXT"), url: buttons.length ? buttons[0].url : "", buttons, poll, feedback, image: "" };
+  return { text: pick("NEWS_TEXT"), url: buttons.length ? buttons[0].url : "", buttons, poll, feedback, image: "", id: 0, time: 0, archive: 0 };
 }
 
 // GeneralsX @feature Flux Build 28/11/2026 v1.5 12219 Polls and suggestions (owner), in the Durable Object's own
@@ -117,6 +124,76 @@ export class Community {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, voter TEXT, ip TEXT, lang TEXT, version TEXT, text TEXT)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS images (v TEXT PRIMARY KEY, mime TEXT, data BLOB)`);
+    // Flux 04/12/2026 v1.5: the news archive (past items, newest 30) and the scheduled posts (at = UTC ms).
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS archive (id INTEGER PRIMARY KEY, t INTEGER, data TEXT)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS sched (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, text TEXT)`);
+  }
+
+  // Flux 04/12/2026 v1.5: news ids count up (the launcher remembers the last one it showed: the "New" mark);
+  // a post keeps its id when edited. The archive keeps the 30 newest past items: {text, links, image} per id.
+  nextId() { const n = Number(this.get("news_seq") || 0) + 1; this.set("news_seq", String(n)); return n; }
+
+  archivePush(c) {
+    if (!c || !Object.keys(c.text || {}).length) return;
+    if (!c.id) c.id = this.nextId(); // Flux 04/12/2026 v1.5: an id-less (pre-update) item keeps the id it got, so a retry replaces its row
+    const id = c.id;
+    this.sql.exec(`INSERT OR REPLACE INTO archive (id, t, data) VALUES (?, ?, ?)`, id, c.t || Date.now(),
+      JSON.stringify({ text: c.text, links: c.links || [], image: c.image || "" }));
+    this.sql.exec(`DELETE FROM archive WHERE id NOT IN (SELECT id FROM archive ORDER BY id DESC LIMIT 30)`);
+    this.gcImages(c);
+  }
+
+  archiveRows() { return this.sql.exec(`SELECT id, t, data FROM archive ORDER BY id DESC`).toArray(); }
+
+  // Pictures still used by the current news or an archived item stay; the rest go.
+  gcImages(c) {
+    const keep = new Set();
+    if (c && c.image) keep.add(c.image);
+    for (const r of this.archiveRows()) { try { const d = JSON.parse(r.data); if (d.image) keep.add(d.image); } catch {} }
+    for (const r of this.sql.exec(`SELECT v FROM images`).toArray()) if (!keep.has(r.v)) this.sql.exec(`DELETE FROM images WHERE v = ?`, r.v);
+  }
+
+  // A new post: the item on show goes to the archive, the new text (translated) gets the next id.
+  async publish(c, text) {
+    this.archivePush(c);
+    c.text = await this.translateAll(text);
+    c.id = this.nextId();
+    c.t = Date.now();
+  }
+
+  static cairo(ms) {
+    const f = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const o = {}; for (const x of f.formatToParts(new Date(ms))) o[x.type] = x.value;
+    return `${o.year}-${o.month}-${o.day} ${o.hour}:${o.minute}`;
+  }
+
+  // "2026-12-05 18:00" in Cairo time -> UTC ms (null when the date is not real or that wall time does not exist).
+  static cairoToUtc(y, mo, d, h, mi) {
+    const wall = Date.UTC(y, mo - 1, d, h, mi);
+    const off = (ms) => { const q = Community.cairo(ms); const [dd, tt] = q.split(" "); const [yy, mm, da] = dd.split("-").map(Number);
+      const [hh, mn] = tt.split(":").map(Number); return Date.UTC(yy, mm - 1, da, hh, mn) - ms; };
+    let ms = wall - off(wall);
+    ms = wall - off(ms);
+    const pad = (n) => String(n).padStart(2, "0");
+    return Community.cairo(ms) === `${y}-${pad(mo)}-${pad(d)} ${pad(h)}:${pad(mi)}` ? ms : null;
+  }
+
+  // Cron Trigger (every 5 minutes): publish what is due. The row goes first, so a failure never repeats.
+  async runDue() {
+    const due = this.sql.exec(`SELECT id, text FROM sched WHERE at <= ? ORDER BY at`, Date.now()).toArray();
+    for (const r of due) {
+      this.sql.exec(`DELETE FROM sched WHERE id = ?`, r.id);
+      try {
+        const c = this.editableCfg();
+        await this.publish(c, r.text);
+        this.saveCfg(c);
+        await this.tell("⏰ اتنشر الخبر المجدول:\n\n" + r.text.slice(0, 500)).catch(() => {});
+      } catch (e) {
+        await this.tell("⚠️ فشل نشر الخبر المجدول، انشره بإيدك:\n\n" + r.text.slice(0, 500)).catch(() => {});
+      }
+    }
+    return due.length;
   }
 
   // ---- news managed from the bot -----------------------------------------------------------------------------
@@ -158,7 +235,22 @@ export class Community {
     }
     const feedback = c.feedback && c.feedback.on ? { prompt: pick(c.feedback.prompt) } : null;
     const image = c.image ? `${origin}/v1/news/image?v=${c.image}` : "";
-    return { text: pick(c.text), url: buttons.length ? buttons[0].url : "", buttons, poll, feedback, image };
+    const archive = this.sql.exec(`SELECT COUNT(*) AS n FROM archive`).one().n;
+    return { text: pick(c.text), url: buttons.length ? buttons[0].url : "", buttons, poll, feedback, image,
+      id: c.id || 0, time: c.t || 0, archive };
+  }
+
+  // Flux 04/12/2026 v1.5: GET /v1/news/history?lang= -> {items: [{id, time, text, buttons, image}]}, newest first.
+  historyFor(lang, origin) {
+    const pick = (m) => (m && ((lang && m[lang]) || m[""])) || "";
+    const items = [];
+    for (const r of this.archiveRows()) {
+      let d; try { d = JSON.parse(r.data); } catch { continue; }
+      items.push({ id: r.id, time: r.t, text: pick(d.text),
+        buttons: (d.links || []).map((l) => ({ label: pick(l.label), url: l.url })),
+        image: d.image ? `${origin}/v1/news/image?v=${d.image}` : "" });
+    }
+    return { items };
   }
 
   async setImage(fileId) {
@@ -169,9 +261,8 @@ export class Community {
     const data = new Uint8Array(await r.arrayBuffer());
     if (data.length > 1500000) return "The picture is over 1.5 MB; send it as a photo (compressed), not as a file.";
     const v = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-    this.sql.exec(`DELETE FROM images`);
     this.sql.exec(`INSERT INTO images (v, mime, data) VALUES (?, ?, ?)`, v, path.endsWith(".png") ? "image/png" : "image/jpeg", data);
-    const c = this.editableCfg(); c.image = v; this.saveCfg(c);
+    const c = this.editableCfg(); c.image = v; this.saveCfg(c); this.gcImages(c); // Flux 04/12/2026 v1.5: archive pictures stay
     return `🖼 Picture set (${Math.round(data.length / 1024)} KB).`;
   }
 
@@ -205,7 +296,9 @@ export class Community {
   static alias(text) {
     const words = { "خبر": "/news", "زرار": "/link", "زر": "/link", "نص_زرار": "/label", "شيل_زرار": "/unlink", "تصويت": "/poll",
       "انهي_تصويت": "/endpoll", "اقتراحات": "/feedback", "شيل_الصورة": "/noimage", "امسح_الخبر": "/clearnews", "اعرض": "/show",
-      "النتايج": "/results", "النتائج": "/results", "الاقتراحات": "/suggestions", "مساعدة": "/help", "الأوامر": "/help", "الاوامر": "/help" };
+      "تعديل_خبر": "/editnews", "تعديل_ارشيف": "/editarchive", "تعديل_أرشيف": "/editarchive", "احذف_خبر": "/delnews",
+      "الارشيف": "/archive", "الأرشيف": "/archive", "جدولة": "/schedule", "المجدولة": "/scheduled", "الغي_جدولة": "/unschedule",
+      "الغاء_جدولة": "/unschedule", "نتيجة_التصويت": "/pollresults", "نتائج_التصويت": "/pollresults", "النتايج": "/results", "النتائج": "/results", "الاقتراحات": "/suggestions", "مساعدة": "/help", "الأوامر": "/help", "الاوامر": "/help" };
     const t = text.trim();
     const first = t.split(/\s+/)[0];
     if (!words[first]) return t;
@@ -233,10 +326,62 @@ export class Community {
       case "/news": {
         takeLang(); const t = rest().trim(); if (!t) return "اكتب: خبر النص";
         if (langToken) { c.text[lang] = t; return save("📰 اتحط النص (" + (lang || "EN") + ")."); }
-        c.text = await this.translateAll(t);
-        return save("📰 الخبر اتحط واتترجم لـ " + Object.keys(c.text).length + " لغة.");
+        await this.publish(c, t); // Flux 04/12/2026 v1.5: the old item goes to the archive, the new one is "New"
+        return save("📰 الخبر اتحط واتترجم لـ " + Object.keys(c.text).length + " لغة (الخبر القديم راح الأرشيف).");
       }
-      case "/clearnews": { const fresh = { text: {}, links: [], poll: null, feedback: { on: false, prompt: {} }, image: "" }; this.saveCfg(fresh); this.sql.exec(`DELETE FROM images`); return "🧹 News cleared: no card is shown.\n\n" + this.summary(fresh); }
+      // Flux 04/12/2026 v1.5: edit the current news (same id: no new "New" mark) or an archived one, translated like a post.
+      case "/editnews": {
+        takeLang(); const t = rest().trim(); if (!t) return "اكتب: تعديل_خبر النص";
+        if (!Object.keys(c.text || {}).length) return "مفيش خبر ظاهر دلوقتي. استخدم: خبر النص";
+        if (langToken) { c.text[lang] = t; return save("✏️ اتعدل النص (" + (lang || "EN") + ")."); }
+        c.text = await this.translateAll(t);
+        return save("✏️ الخبر اتعدل واتترجم لـ " + Object.keys(c.text).length + " لغة.");
+      }
+      case "/editarchive": {
+        const n = parseInt(parts.shift() || "", 10), rows = this.archiveRows();
+        const t = parts.join(" ").trim();
+        if (!(n >= 1 && n <= rows.length) || !t) return "اكتب: تعديل_ارشيف 3 النص (الرقم من أمر الارشيف)";
+        const d = JSON.parse(rows[n - 1].data); d.text = await this.translateAll(t);
+        this.sql.exec(`UPDATE archive SET data = ? WHERE id = ?`, JSON.stringify(d), rows[n - 1].id);
+        return "✏️ خبر الأرشيف رقم " + n + " اتعدل واتترجم.";
+      }
+      case "/delnews": {
+        const arg = parts.shift();
+        if (arg === undefined) {
+          if (!Object.keys(c.text || {}).length) return "مفيش خبر ظاهر دلوقتي.";
+          c.text = {}; c.links = []; c.image = ""; c.id = 0; c.t = 0;
+          this.gcImages(c);
+          return save("🗑 الخبر الحالي اتحذف (مش في الأرشيف).");
+        }
+        const n = parseInt(arg, 10), rows = this.archiveRows();
+        if (!(n >= 1 && n <= rows.length)) return "اكتب: احذف_خبر 3 (الرقم من أمر الارشيف) أو احذف_خبر لوحده للخبر الحالي";
+        this.sql.exec(`DELETE FROM archive WHERE id = ?`, rows[n - 1].id); this.gcImages(c);
+        return "🗑 خبر الأرشيف رقم " + n + " اتحذف.";
+      }
+      case "/archive": return this.archiveText();
+      case "/schedule": {
+        const m = /^(\d{4})-(\d{1,2})-(\d{1,2})[ T]+(\d{1,2}):(\d{2})\s+([\s\S]+)$/.exec(rest().trim());
+        if (!m) return "اكتب: جدولة 2026-12-05 18:00 النص (بتوقيت القاهرة)";
+        const at = Community.cairoToUtc(+m[1], +m[2], +m[3], +m[4], +m[5]);
+        if (at === null) return "التاريخ أو الساعة مش صح.";
+        if (at <= Date.now()) return "الميعاد ده عدّى. اكتب ميعاد جاي.";
+        if (this.sql.exec(`SELECT COUNT(*) AS n FROM sched`).one().n >= 20) return "فيه 20 خبر مجدول؛ الغي واحد الأول.";
+        this.sql.exec(`INSERT INTO sched (at, text) VALUES (?, ?)`, at, m[6].trim().slice(0, 1500));
+        return "⏰ اتجدول الخبر على " + Community.cairo(at) + " (القاهرة). بيتنشر في خلال 5 دقايق من الميعاد.\n\n" + this.scheduledText();
+      }
+      case "/scheduled": return this.scheduledText();
+      case "/unschedule": {
+        const n = parseInt(parts.shift() || "", 10), rows = this.sql.exec(`SELECT id FROM sched ORDER BY at`).toArray();
+        if (!(n >= 1 && n <= rows.length)) return "اكتب: الغي_جدولة 2 (الرقم من أمر المجدولة)\n\n" + this.scheduledText();
+        this.sql.exec(`DELETE FROM sched WHERE id = ?`, rows[n - 1].id);
+        return "❌ الجدولة رقم " + n + " اتلغت.\n\n" + this.scheduledText();
+      }
+      case "/pollresults": return this.pollResultsText(c);
+      case "/clearnews": {
+        this.archivePush(c); // Flux 04/12/2026 v1.5: what was on show stays in the archive
+        if (c.poll) this.set("last_poll", JSON.stringify(c.poll));
+        const fresh = { text: {}, links: [], poll: null, feedback: { on: false, prompt: {} }, image: "", id: 0, t: 0 };
+        this.saveCfg(fresh); this.gcImages(fresh); return "🧹 News cleared: no card is shown.\n\n" + this.summary(fresh); }
       case "/link": {
         const n = parseInt(parts.shift() || "", 10), u = parts.shift() || "";
         if (!(n >= 1 && n <= 4) || !/^https?:\/\//.test(u)) return "Send: /link 1 https://... [button text]";
@@ -261,12 +406,13 @@ export class Community {
           c.poll.question[lang] = seg[0]; c.poll.options[lang] = seg.slice(1, 11).join(" | ");
           return save("🗳 ترجمة التصويت اتحطت (" + (lang || "EN") + ")؛ خلي ترتيب الاختيارات زي ما هو.");
         }
+        if (c.poll) this.set("last_poll", JSON.stringify(c.poll)); // Flux 04/12/2026 v1.5: for /pollresults
         c.poll = { id: "p" + Date.now().toString(36), question: await this.translateAll(seg[0]), options: {} };
         const opts = await Promise.all(seg.slice(1, 11).map((x) => this.translateAll(x)));
         for (const k of Object.keys(c.poll.question)) c.poll.options[k] = opts.map((o) => o[k] || o[""] || "").join(" | ");
         return save("🗳 تصويت جديد اتعمل واتترجم (الأصوات بتبدأ من صفر).");
       }
-      case "/endpoll": { c.poll = null; return save("Poll removed (its votes stay in /results)."); }
+      case "/endpoll": { if (c.poll) this.set("last_poll", JSON.stringify(c.poll)); c.poll = null; return save("Poll removed (its votes stay in /results)."); }
       case "/feedback": {
         const a = (parts[0] || "").toLowerCase();
         if (a === "on" || a === "off") { c.feedback.on = a === "on"; return save("💬 Suggestions " + a + "."); }
@@ -275,7 +421,7 @@ export class Community {
         if (langToken) c.feedback.prompt[lang] = t; else c.feedback.prompt = await this.translateAll(t);
         return save("💬 عنوان الاقتراحات اتحط.");
       }
-      case "/noimage": { c.image = ""; this.sql.exec(`DELETE FROM images`); return save("Picture removed."); }
+      case "/noimage": { c.image = ""; this.gcImages(c); return save("Picture removed."); }
       case "/show": return this.summary(c);
       case "/results": return this.resultsText();
       case "/suggestions": return this.suggestionsText(15);
@@ -283,9 +429,43 @@ export class Community {
     }
   }
 
+  // Flux 04/12/2026 v1.5: texts for the archive, the schedule and the poll results (bot replies, Arabic first).
+  archiveText() {
+    const rows = this.archiveRows();
+    if (!rows.length) return "الأرشيف فاضي.";
+    return "🗂 الأرشيف (الأحدث أول):\n" + rows.map((r, i) => {
+      let d = {}; try { d = JSON.parse(r.data); } catch {}
+      const t = (d.text && (d.text.AR || d.text[""] || Object.values(d.text)[0]) || "").replace(/\s+/g, " ").slice(0, 70);
+      return `${i + 1}. [${Community.cairo(r.t)}]${d.image ? " 🖼" : ""} ${t}`;
+    }).join("\n").slice(0, 3900);
+  }
+
+  scheduledText() {
+    const rows = this.sql.exec(`SELECT at, text FROM sched ORDER BY at`).toArray();
+    if (!rows.length) return "مفيش أخبار مجدولة.";
+    return "⏰ المجدولة (بتوقيت القاهرة):\n" + rows.map((r, i) => `${i + 1}. [${Community.cairo(r.at)}] ${r.text.replace(/\s+/g, " ").slice(0, 70)}`).join("\n");
+  }
+
+  pollResultsText(c) {
+    const block = (p, title) => {
+      const pick = (m) => (m && (m.AR || m[""] || Object.values(m)[0])) || "";
+      const names = pick(p.options).split("|").map((x) => x.trim()).filter((x) => x);
+      const counts = this.counts(p.id);
+      let total = 0; for (let i = 0; i < names.length; i++) total += counts[i] || 0;
+      let out = `${title}\n❓ ${pick(p.question)}\n`;
+      names.forEach((nm, i) => { const n = counts[i] || 0; out += `  ${i + 1}. ${nm}: ${n} (${total ? Math.round(n * 100 / total) : 0}%)\n`; });
+      return out + `  المجموع: ${total} صوت`;
+    };
+    const parts = [];
+    if (c.poll && c.poll.id) parts.push(block(c.poll, "📊 التصويت الحالي"));
+    const raw = this.get("last_poll");
+    if (raw) { try { const lp = JSON.parse(raw); if (!c.poll || lp.id !== c.poll.id) parts.push(block(lp, "📊 آخر تصويت خلص")); } catch {} }
+    return parts.length ? parts.join("\n\n") : "مفيش تصويت حالي ولا قديم.";
+  }
+
   summary(c) {
     const t = (m) => Object.entries(m || {}).map(([k, v]) => `  ${k || "default"}: ${v}`).join("\n") || "  (none)";
-    let out = "اللي ظاهر في اللانشر دلوقتي:\n📰 الخبر:\n" + t(c.text);
+    let out = "اللي ظاهر في اللانشر دلوقتي:\n📰 الخبر" + (c.id ? " (#" + c.id + ")" : "") + ":\n" + t(c.text);
     out += "\n🔗 الأزرار:" + ((c.links || []).length ? "" : " (مفيش)");
     (c.links || []).forEach((l, i) => { out += `\n  ${i + 1}. ${l.url}` + (Object.keys(l.label || {}).length ? "\n" + t(l.label).replace(/^/gm, "  ") : "  (automatic text)"); });
     out += "\n🗳 التصويت: " + (c.poll ? "\n" + t(c.poll.question) + "\n" + t(c.poll.options) : "(مفيش)");
@@ -345,6 +525,13 @@ export class Community {
       return new Response(JSON.stringify(this.newsFor(lang === "EN" ? "" : lang, url.origin)), {
         headers: { "content-type": "application/json", "cache-control": "no-store" } });
     }
+    if (url.pathname === "/v1/news/history" && request.method === "GET") {
+      const lang = (url.searchParams.get("lang") || "").toUpperCase().replace(/[^A-Z_]/g, "").slice(0, 6);
+      return new Response(JSON.stringify(this.historyFor(lang === "EN" ? "" : lang, url.origin)), {
+        headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    }
+    // Flux 04/12/2026 v1.5: called by the Worker's own scheduled() only (the public router never forwards this path).
+    if (url.pathname === "/v1/cron-internal" && request.method === "POST") return json({ published: await this.runDue() });
     if (url.pathname === "/v1/news/image" && request.method === "GET") {
       const r = this.sql.exec(`SELECT mime, data FROM images WHERE v = ?`, url.searchParams.get("v") || "").toArray();
       if (!r.length) return new Response("not found", { status: 404 });
@@ -419,7 +606,7 @@ export class Community {
             await this.tell(await this.setImage(best.file_id) + "\n\n" + this.summary(this.editableCfg()));
           } else if (typeof m.text === "string") {
             const c0 = Community.alias(m.text).split(/\s+/)[0];
-            if (["/news", "/poll", "/link", "/feedback"].includes(c0) && !/^\S+\s+(on|off|en|ar|de|es|fa|fr|isv|ko|pl|pt_br|ru|uk|zh)\b/i.test(Community.alias(m.text))) {
+            if (["/news", "/poll", "/link", "/feedback", "/editnews", "/editarchive"].includes(c0) && !/^\S+\s+(on|off|en|ar|de|es|fa|fr|isv|ko|pl|pt_br|ru|uk|zh)\b/i.test(Community.alias(m.text))) {
               await this.tell("⏳ بترجم...");
             }
             await this.tell(await this.command(m.text));
@@ -452,6 +639,10 @@ export class Community {
 }
 
 export default {
+  // Flux 04/12/2026 v1.5: Cron Trigger (wrangler.toml) publishes the scheduled news that are due.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(env.COMMUNITY.get(env.COMMUNITY.idFromName("community")).fetch("https://flux-internal/v1/cron-internal", { method: "POST" }));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname === "/v1/presence") {

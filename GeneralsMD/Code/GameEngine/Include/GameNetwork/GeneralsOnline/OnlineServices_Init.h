@@ -199,6 +199,10 @@ public:
 
 	int Ping();
 
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 for the menus: the connection to the service was lost
+	// and is being restored.
+	bool IsReconnecting() const { return m_bReconnecting; }
+
 	void Send(const char* message);
 
 	// TODO_STEAM: clear this on connect
@@ -221,14 +225,30 @@ private:
 
 	bool m_bConnected = false;
 
-    const int maxReconnectAttempts_Frontend = 15;
-	const int timeBetweenReconnectAttempts_Frontend = 1000;
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 Reconnect timing of the GeneralsOnline client
+	// (genonline-client v2026.11, RealtimeHubSession.h ReconnectPolicy and GenOnlineInit.h): the first
+	// attempt after a random 0.5 to 3 s, then 2 s doubling up to 30 s; an attempt that has not connected
+	// within 15 s is replaced; outside a match the player is signed out after 120 s without a connection,
+	// in a match the attempts go on. Replaces the old 15 x 1 s (menus) / 240 x 2.5 s (match) loop.
+	static constexpr int64_t RECONNECT_FIRST_MIN_MS = 500;
+	static constexpr int64_t RECONNECT_FIRST_MAX_MS = 3000;
+	static constexpr int64_t RECONNECT_STEP_BASE_MS = 2000;
+	static constexpr int64_t RECONNECT_STEP_CAP_MS = 30000;
+	static constexpr int64_t RECONNECT_ATTEMPT_TIMEOUT_MS = 15000;
+	static constexpr int64_t RECONNECT_GIVE_UP_MS = 120000;
 
-	const int maxReconnectAttempts_Ingame = 240;
-	const int timeBetweenReconnectAttempts_Ingame = 2500;
 	bool m_bReconnecting = false;
-    int m_numReconnectAttempts = 0;
-    int64_t m_lastReconnectAttempt = -1;
+	int m_numReconnectAttempts = 0;
+	int m_reconnectPolicyAttempt = 0;		// backoff step, back to 0 once a connection succeeds
+	int64_t m_nextReconnectAttempt = -1;
+	int64_t m_reconnectAttemptStarted = -1;	// -1 = no attempt in flight
+	int64_t m_firstLostAt = -1;				// when the working connection was lost, kept across attempts
+
+	void BeginReconnect();			// idempotent: repeated drop signals keep the running backoff
+	void EndReconnect();
+	void UpdateReconnect();
+	int64_t NextReconnectDelayMs();
+	void ScheduleNextReconnectAttempt();	// an attempt failed: wait the next backoff step
 
 	// GeneralsX @bugfix Android port 12/07/2026 A device log showed the very
 	// first WebSocket connect of a session fail with a transient HTTP error
