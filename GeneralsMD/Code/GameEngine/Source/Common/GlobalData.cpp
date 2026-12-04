@@ -1022,6 +1022,7 @@ GlobalData::GlobalData()
 	m_observerNotificationSpecialPowerUsage = TRUE;
 	m_observerNotificationSpecialPowerPurchase = TRUE;
 	m_observerNotificationMilestone = TRUE;
+	m_observerProductionQueue = TRUE; // GeneralsX @feature Flux Build 04/12/2026 v1.5
 
 	m_debugShowGraphicalFramerate = FALSE;
 
@@ -1512,6 +1513,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_observerNotificationSpecialPowerUsage = optionPref.getObserverNotificationSpecialPowerUsage();
 	TheWritableGlobalData->m_observerNotificationSpecialPowerPurchase = optionPref.getObserverNotificationSpecialPowerPurchase();
 	TheWritableGlobalData->m_observerNotificationMilestone = optionPref.getObserverNotificationMilestone();
+	TheWritableGlobalData->m_observerProductionQueue = optionPref.getObserverProductionQueue();
 
 	TheWritableGlobalData->m_antiAliasLevel = optionPref.getAntiAliasing();
 	TheWritableGlobalData->m_textureFilteringMode = optionPref.getTextureFilterMode();

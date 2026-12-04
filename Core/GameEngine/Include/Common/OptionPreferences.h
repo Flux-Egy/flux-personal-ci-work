@@ -144,4 +144,5 @@ public:
 	Bool getObserverNotificationSpecialPowerUsage() const;
 	Bool getObserverNotificationSpecialPowerPurchase() const;
 	Bool getObserverNotificationMilestone() const;
+	Bool getObserverProductionQueue() const; // GeneralsX @feature Flux Build 04/12/2026 v1.5 production row above factories
 };

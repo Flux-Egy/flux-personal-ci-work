@@ -4327,7 +4327,10 @@ void InGameUI::postWindowDraw()
 		drawGameTime();
 	}
 
-	if (m_playerInfoListPointSize > 0 && TheGameLogic->isInGame() && TheControlBar->isObserverControlBarOn())
+	// GeneralsX @tweak Flux Build 04/12/2026 v1.5 the old player list steps aside while the observer stats table shows
+	// the same values (as on the PC screenshots); hiding the table brings it back.
+	const Bool observerTableShown = TheGlobalData->m_observerStatsFontSize > 0 && !m_observerStatsHidden;
+	if (m_playerInfoListPointSize > 0 && !observerTableShown && TheGameLogic->isInGame() && TheControlBar->isObserverControlBarOn())
 	{
 		drawPlayerInfoList();
 	}

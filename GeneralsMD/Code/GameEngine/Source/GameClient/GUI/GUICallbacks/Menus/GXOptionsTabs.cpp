@@ -177,6 +177,8 @@ const OptionText kTexts[] =
 	{ "CheckObserverPowerUsedLabel", L"Special power used", "CheckObserverPowerUsed", L"Notifies when a player uses a special power." },
 	{ "CheckObserverPowerBoughtLabel", L"Special power bought", "CheckObserverPowerBought", L"Notifies when a player buys a special power." },
 	{ "CheckObserverMilestoneLabel", L"Milestones", "CheckObserverMilestone", L"Notifies when a player reaches a milestone." },
+	// GeneralsX @feature Flux Build 04/12/2026 v1.5 the production row above factories while observing
+	{ "CheckObserverProductionLabel", L"Production above buildings", "CheckObserverProduction", L"While observing, shows what each building is producing, how many are queued and the progress, above the building." },
 };
 
 // The description of a control by its window id, filled in from kTexts when the menu opens.
@@ -512,6 +514,7 @@ const OptionPrefCheck kPrefChecks[] =
 	{ "CheckObserverPowerUsed", "ObserverNotificationSpecialPowerUsage", &OptionPreferences::getObserverNotificationSpecialPowerUsage, TRUE },
 	{ "CheckObserverPowerBought", "ObserverNotificationSpecialPowerPurchase", &OptionPreferences::getObserverNotificationSpecialPowerPurchase, TRUE },
 	{ "CheckObserverMilestone", "ObserverNotificationMilestone", &OptionPreferences::getObserverNotificationMilestone, TRUE },
+	{ "CheckObserverProduction", "ObserverProductionQueue", &OptionPreferences::getObserverProductionQueue, TRUE },
 };
 
 // The Options.ini font size keys of the readouts in game, with the combo box of each.
@@ -713,6 +716,7 @@ void GXOptionsTabsAccept(OptionPreferences &pref)
 	TheWritableGlobalData->m_observerNotificationSpecialPowerUsage = pref.getObserverNotificationSpecialPowerUsage();
 	TheWritableGlobalData->m_observerNotificationSpecialPowerPurchase = pref.getObserverNotificationSpecialPowerPurchase();
 	TheWritableGlobalData->m_observerNotificationMilestone = pref.getObserverNotificationMilestone();
+	TheWritableGlobalData->m_observerProductionQueue = pref.getObserverProductionQueue();
 	if (TheInGameUI != nullptr)
 	{
 		if (TheGlobalData->m_observerStatsFontSize != statsFontSize)

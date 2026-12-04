@@ -448,6 +448,7 @@ public:
 	Int m_observerNotificationFontSize;									///< font size of the observer notifications, 0 disables them
 	Bool m_observerNotificationSpecialPowerUsage;				///< notify when a player uses a superweapon
 	Bool m_observerNotificationSpecialPowerPurchase;		///< notify when a player buys a general's power
+	Bool m_observerProductionQueue;										///< GeneralsX @feature Flux Build 04/12/2026 v1.5 production row above factories while observing
 	Bool m_observerNotificationMilestone;								///< notify on rank / income / power / dozer-hunt milestones
 
 	Real m_shakeSubtleIntensity;			///< Intensity for shaking a camera with SHAKE_SUBTLE

@@ -1020,3 +1020,9 @@ Bool OptionPreferences::getObserverNotificationMilestone() const
 {
 	return gxObserverFlag(*this, "ObserverNotificationMilestone");
 }
+
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 the production row above factories while observing (on by default)
+Bool OptionPreferences::getObserverProductionQueue() const
+{
+	return gxObserverFlag(*this, "ObserverProductionQueue");
+}

@@ -8540,6 +8540,40 @@ public class SetupActivity extends Activity {
         for (File child : children) {
             if (child.isFile()) {
                 copyFileOverwrite(child, new File(destDir, child.getName()));
+            } else if (child.isDirectory() && isZeroHourFolder(gameFolderPath)) {
+                // GeneralsX @bugfix Flux Build 04/12/2026 v1.5 Window/Menus/ too: the PC-style screens (12217 on)
+                // and the 1.5 Options/lobby/setup layouts live there, and only the top level was copied, so the
+                // engine (which resolves Window\ from the chosen game folder) kept the retail .big layouts.
+                syncWindowSubdir(child, new File(destDir, child.getName()));
+            }
+        }
+    }
+
+    // The bundled Menus layouts are Zero Hour's; the original Generals folder keeps its own (WindowZH.big is
+    // Zero Hour's window archive and is not in a Generals install).
+    private static boolean isZeroHourFolder(String gameFolderPath) {
+        String[] names = new File(gameFolderPath).list();
+        if (names == null) {
+            return false;
+        }
+        for (String name : names) {
+            if (name.equalsIgnoreCase("WindowZH.big")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void syncWindowSubdir(File srcDir, File destDir) {
+        File[] children = srcDir.listFiles();
+        if (children == null || (!destDir.isDirectory() && !destDir.mkdirs())) {
+            return;
+        }
+        for (File child : children) {
+            if (child.isFile()) {
+                copyFileOverwrite(child, new File(destDir, child.getName()));
+            } else if (child.isDirectory()) {
+                syncWindowSubdir(child, new File(destDir, child.getName()));
             }
         }
     }

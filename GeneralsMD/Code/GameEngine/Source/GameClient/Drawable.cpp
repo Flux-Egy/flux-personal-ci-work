@@ -48,6 +48,8 @@
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
+#include "Common/Upgrade.h"
+#include "GameLogic/Module/ProductionUpdate.h" // GeneralsX @feature Flux Build 04/12/2026 v1.5 drawProductionQueue
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
@@ -387,6 +389,8 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatusBits statu
 	m_expirationDate = 0;  // 0 == never expires
 
 	m_lastConstructDisplayed = -1.0f;
+	m_productionDisplayString = nullptr; // GeneralsX @feature Flux Build 04/12/2026 v1.5
+	m_lastProductionDisplayed = -1;
 	//Fix for the building percent
 	m_constructDisplayString = TheDisplayStringManager->newDisplayString();
 	if (m_constructDisplayString)
@@ -556,6 +560,9 @@ Drawable::~Drawable()
 	if( m_constructDisplayString )
 		TheDisplayStringManager->freeDisplayString( m_constructDisplayString );
 	m_constructDisplayString = nullptr;
+	if( m_productionDisplayString ) // GeneralsX @feature Flux Build 04/12/2026 v1.5
+		TheDisplayStringManager->freeDisplayString( m_productionDisplayString );
+	m_productionDisplayString = nullptr;
 
 	if ( m_captionDisplayString )
 		TheDisplayStringManager->freeDisplayString( m_captionDisplayString );
@@ -2788,6 +2795,7 @@ void Drawable::drawIconUI()
 
 		drawCaption( healthBarRegion );
 		drawConstructPercent( healthBarRegion );
+		drawProductionQueue( healthBarRegion ); // GeneralsX @feature Flux Build 04/12/2026 v1.5
 
 		//All Icons Below only draw on ALIVE things, so  bail here -------------------------
 		if( obj->isEffectivelyDead() || obj->isKindOf( KINDOF_IGNORED_IN_GUI )) // object explicitly wants nothing to do with these icons, so...
@@ -3655,6 +3663,105 @@ void Drawable::drawDisabled(const IRegion2D* healthBarRegion)
 //-------------------------------------------------------------------------------------------------
 /** Draw construction percent for drawables that have objects that are "under construction" */
 //-------------------------------------------------------------------------------------------------
+// GeneralsX @feature Flux Build 04/12/2026 v1.5 (owner, from a PC caster screenshot) observers, replays and defeated
+// players see what each building is producing: a row of the queued units' / upgrades' button pictures above it (at
+// most 9, "+n" after), a progress bar for the item being built and its percent. Client drawing only: the queue is
+// read, never changed (no logic state, no logic random, no CRC/xfer).
+void Drawable::drawProductionQueue( const IRegion2D *healthBarRegion )
+{
+	if( healthBarRegion == nullptr || TheGlobalData == nullptr || !TheGlobalData->m_observerProductionQueue || ThePlayerList == nullptr )
+		return;
+
+	const Player *localPlayer = ThePlayerList->getLocalPlayer();
+	if( localPlayer == nullptr || ( !localPlayer->isPlayerObserver() && !localPlayer->isPlayerDead() ) )
+		return;
+
+	Object *obj = getObject();
+	if( obj == nullptr || !obj->isKindOf( KINDOF_STRUCTURE ) || obj->isEffectivelyDead() ||
+			obj->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->getStatusBits().test( OBJECT_STATUS_SOLD ) )
+		return;
+
+	ProductionUpdateInterface *production = obj->getProductionUpdateInterface();
+	const ProductionEntry *first = production ? production->firstProduction() : nullptr;
+	if( first == nullptr )
+		return;
+
+	enum { MAX_ICONS = 9 };
+	const Image *icons[ MAX_ICONS ];
+	Int iconCount = 0;
+	Int extra = 0;
+	for( const ProductionEntry *entry = first; entry != nullptr; entry = production->nextProduction( entry ) )
+	{
+		const Image *image = nullptr;
+		if( entry->getProductionObject() != nullptr )
+			image = entry->getProductionObject()->getButtonImage();
+		else if( entry->getProductionUpgrade() != nullptr )
+			image = entry->getProductionUpgrade()->getButtonImage();
+		if( image == nullptr )
+			continue;
+		if( iconCount < MAX_ICONS )
+			icons[ iconCount++ ] = image;
+		else
+			++extra;
+	}
+	if( iconCount == 0 )
+		return;
+
+	// sizes follow the screen height (22 px icons at 720p)
+	const Int screenH = (Int)TheDisplay->getHeight();
+	const Int icon = max( 14, screenH * 22 / 720 );
+	const Int pad = max( 2, icon / 8 );
+	const Int barH = max( 3, icon / 6 );
+	const Int rowW = iconCount * icon + ( iconCount - 1 ) * pad + 2 * pad;
+	const Int rowH = icon + 2 * pad + barH + pad;
+	const Int centerX = ( healthBarRegion->lo.x + healthBarRegion->hi.x ) / 2;
+	const Int left = centerX - rowW / 2;
+	const Int top = healthBarRegion->lo.y - rowH - icon * 3 / 4 - pad; // room for the percent under the row
+
+	const Color frame = GameMakeColor( 60, 200, 60, 255 );
+	TheDisplay->drawFillRect( left, top, rowW, rowH, GameMakeColor( 0, 0, 0, 170 ) );
+	TheDisplay->drawOpenRect( left, top, rowW, rowH, 1.0f, frame );
+	for( Int i = 0; i < iconCount; ++i )
+	{
+		const Int x = left + pad + i * ( icon + pad );
+		TheDisplay->drawImage( icons[ i ], x, top + pad, x + icon, top + pad + icon );
+		TheDisplay->drawOpenRect( x, top + pad, icon, icon, 1.0f, GameMakeColor( 140, 140, 140, 255 ) );
+	}
+
+	// progress of the item being built
+	Real percent = first->getPercentComplete();
+	percent = percent < 0.0f ? 0.0f : ( percent > 100.0f ? 100.0f : percent );
+	const Int barTop = top + pad + icon + pad;
+	const Int barW = rowW - 2 * pad;
+	TheDisplay->drawFillRect( left + pad, barTop, barW, barH, GameMakeColor( 30, 30, 30, 255 ) );
+	TheDisplay->drawFillRect( left + pad, barTop, (Int)( barW * percent / 100.0f ), barH, frame );
+
+	// "74%" (and "+3" when more than nine are queued) under the row; rebuilt only when the text changes
+	const Int shownPercent = (Int)percent;
+	const Int key = shownPercent * 1000 + min( extra, 999 );
+	if( m_productionDisplayString == nullptr )
+	{
+		m_productionDisplayString = TheDisplayStringManager->newDisplayString();
+		if( m_productionDisplayString )
+			m_productionDisplayString->setFont( ResolveDrawableCaptionFont() );
+		m_lastProductionDisplayed = -1;
+	}
+	if( m_productionDisplayString == nullptr )
+		return;
+	if( key != m_lastProductionDisplayed )
+	{
+		UnicodeString text;
+		if( extra > 0 )
+			text.format( L"%d%%  +%d", shownPercent, extra );
+		else
+			text.format( L"%d%%", shownPercent );
+		m_productionDisplayString->setText( text );
+		m_lastProductionDisplayed = key;
+	}
+	const Int textW = m_productionDisplayString->getWidth();
+	m_productionDisplayString->draw( centerX - textW / 2, top + rowH, GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+}
+
 void Drawable::drawConstructPercent( const IRegion2D *healthBarRegion )
 {
 	// this data is in an attached object

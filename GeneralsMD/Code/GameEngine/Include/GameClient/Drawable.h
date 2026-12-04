@@ -717,6 +717,8 @@ private:
 	ModelConditionFlags	m_conditionState;				///< The Drawables current behavior state
 	Real								m_lastConstructDisplayed;						///< last construct percent used to make the string
 	DisplayString*			m_constructDisplayString;  ///< string to display construction % complete
+	DisplayString*			m_productionDisplayString;	///< GeneralsX @feature Flux Build 04/12/2026 v1.5 the production percent (allocated on first use)
+	Int									m_lastProductionDisplayed;	///< the percent in m_productionDisplayString
 	DisplayString*			m_captionDisplayString;		///< string to display caption
 	DisplayString*			m_groupNumber;						///< string to display the group number of this drawable
 
@@ -757,6 +759,7 @@ public:
 private:
 	// "icon" drawing methods **************
 	void drawConstructPercent( const IRegion2D *healthBarRegion );  ///< display % construction complete
+	void drawProductionQueue( const IRegion2D *healthBarRegion );   ///< GeneralsX @feature Flux Build 04/12/2026 v1.5 observers: the queue above a factory
 	void drawCaption( const IRegion2D *healthBarRegion );						///< draw caption
 	void drawAmmo( const IRegion2D *healthBarRegion );							///< draw icons
 	void drawContained( const IRegion2D *healthBarRegion );					///< draw icons

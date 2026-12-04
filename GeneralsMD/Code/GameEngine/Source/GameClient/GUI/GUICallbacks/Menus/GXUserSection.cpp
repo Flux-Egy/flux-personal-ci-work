@@ -395,10 +395,11 @@ WindowMsgHandledType inputPanel(GameWindow *window, UnsignedInt msg, WindowMsgDa
 	{
 	case GWM_LEFT_DOWN:
 	{
-		const MouseIO *mouse = TheMouse->getMouseStatus();
+		// GeneralsX @bugfix Flux Build 04/12/2026 v1.5 the tap's own position (mData1), not the cursor's
+		const Int tapX = (Short)LOLONGTOSHORT(mData1), tapY = (Short)HILONGTOSHORT(mData1);
 		for (Int i = 0; i < s_hitCount; ++i)
 		{
-			if (inside(s_hits[i], mouse->pos.x, mouse->pos.y))
+			if (inside(s_hits[i], tapX, tapY))
 			{
 				GXUIPlayKitClick();
 				break;
@@ -408,10 +409,10 @@ WindowMsgHandledType inputPanel(GameWindow *window, UnsignedInt msg, WindowMsgDa
 	}
 	case GWM_LEFT_UP:
 	{
-		const MouseIO *mouse = TheMouse->getMouseStatus();
+		const Int tapX = (Short)LOLONGTOSHORT(mData1), tapY = (Short)HILONGTOSHORT(mData1);
 		for (Int i = 0; i < s_hitCount; ++i)
 		{
-			if (inside(s_hits[i], mouse->pos.x, mouse->pos.y))
+			if (inside(s_hits[i], tapX, tapY))
 			{
 				const PanelAction chosen = s_hits[i].action;
 				runAction(chosen);
@@ -446,7 +447,9 @@ void openPanel()
 	{
 		return;
 	}
-	GameWindow *parent = s_badge->winGetParent();
+	// GeneralsX @bugfix Flux Build 04/12/2026 v1.5 top-level windows: as children of the screen's parent the panel
+	// was drawn under (and lost taps to) the screen's other windows (welcome stats, lobby lists).
+	GameWindow *parent = nullptr;
 	s_catcher = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, TheDisplay->getWidth(), TheDisplay->getHeight(), nullptr, nullptr);
 	s_panel = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, 0, 0, GXUIScaleX(PANEL_WIDTH), GXUIScaleY(PANEL_AVATAR), nullptr, nullptr);
 	if (s_catcher != nullptr)

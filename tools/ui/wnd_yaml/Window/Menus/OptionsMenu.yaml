@@ -393,6 +393,8 @@ windows:
                                                             - {component: row_check, name: CheckObserverPowerBought}
                                                             - {component: row_label, name: CheckObserverMilestoneLabel}
                                                             - {component: row_check, name: CheckObserverMilestone}
+                                                            - {component: row_label, name: CheckObserverProductionLabel}
+                                                            - {component: row_check, name: CheckObserverProduction}
                                           - ~
                             # The description of the setting last touched or pointed at (GXOptionsTabs.cpp fills in both texts).
                             - component: panel
