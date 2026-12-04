@@ -3405,8 +3405,10 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 
 				ToggleControlBar();
 				// GeneralsX @feature Flux Build 04/12/2026 v1.5 the observer stats table and notifications follow the control bar, from GeneralsOnline genonline-client v2026.11 (GPL)
+#if RTS_ZEROHOUR	// GeneralsX @bugfix Flux Build 04/12/2026 v1.5 the observer overlay exists in Zero Hour's InGameUI only (this file also builds Generals)
 				if (TheInGameUI)
 					TheInGameUI->toggleObserverStats();
+#endif
 			}
 			disp = DESTROY_MESSAGE;
 			break;
