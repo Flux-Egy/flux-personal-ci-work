@@ -44,6 +44,7 @@
 #include "GameClient/GameText.h"
 #include "GameClient/MessageBox.h"
 #include "GameNetwork/ConnectionManager.h"
+#include "Common/GXNetV2.h" // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NAT.h"
 #include "GameNetwork/NetCommandWrapperList.h"
@@ -67,6 +68,18 @@
 #include "GameNetwork/GeneralsOnline/NextGenTransport.h"
 #include "GameNetwork/GeneralsOnline/NetworkMesh.h"
 #include "GameNetwork/GeneralsOnline/NGMP_interfaces.h"
+#endif
+
+#if defined(GENERALS_ONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+static const Int FAST_DROP_DEAD_MS = 1000;	// dead time between steps of a fast drop
+static const Int SLOW_PRODUCER_FPS = LOGICFRAMES_PER_SECOND * 3 / 4;	// a player that renders slower than this cannot keep the others fed
+static const Int SLOW_PRODUCER_MIN_LAG_FRAMES = 2;	// its own cushion above the run ahead by this, or a quarter of it, means the others wait for it
+
+static Int framesToMs(Int frames) {
+	return (frames * 1000 + LOGICFRAMES_PER_SECOND - 1) / LOGICFRAMES_PER_SECOND;
+}
+
 #endif
 
 static Bool hasValidTransferFileExtension(const AsciiString& filePath)
@@ -320,6 +333,10 @@ ConnectionManager::ConnectionManager()
 	m_netCommandWrapperList = nullptr;
 	m_localUser = nullptr;
 	m_localUser = newInstance(User);
+#if defined(GENERALS_ONLINE)
+	m_netV2Match = FALSE; // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+	resetRunAheadController();
+#endif
 }
 
 /**
@@ -373,6 +390,9 @@ void ConnectionManager::init()
 		m_latencyAverages[i] = 0.0; // using zero since all floating point standards should be able to specify 0.0 accurately.
 	}
 	m_smallestPacketArrivalCushion = -1;
+#if defined(GENERALS_ONLINE)
+	resetRunAheadController(); // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+#endif
 
 	m_frameMetrics.init();
 
@@ -407,6 +427,9 @@ void ConnectionManager::reset()
 
 	delete m_transport;
 	m_transport = nullptr;
+#if defined(GENERALS_ONLINE)
+	m_netV2Match = FALSE; // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+#endif
 
 	UnsignedInt i = 0;
 	for (; i < (UnsignedInt)MAX_SLOTS; ++i) {
@@ -608,6 +631,11 @@ Bool ConnectionManager::processNetCommand(NetCommandRef *ref) {
 	if (msg->getPlayerID() >= MAX_SLOTS) {
 		return TRUE;
 	}
+#if defined(GENERALS_ONLINE)
+	if (m_netV2Match && msg->getPlayerID() != (UnsignedInt)m_localSlot) {
+		m_lastHeardMs[msg->getPlayerID()] = timeGetTime(); // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the controller's outage detection
+	}
+#endif
 
 	if ((m_connections[msg->getPlayerID()] == nullptr) && (msg->getPlayerID() != m_localSlot)) {
 		// if this is from a player that is no longer in the game, then ignore them.
@@ -672,6 +700,9 @@ Bool ConnectionManager::processNetCommand(NetCommandRef *ref) {
 			return FALSE;
 
 		case NETCOMMANDTYPE_RUNAHEADMETRICS:
+#if defined(GENERALS_ONLINE)
+		case NETCOMMANDTYPE_RUNAHEADMETRICS_V2: // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+#endif
 			processRunAheadMetrics((NetRunAheadMetricsCommandMsg *)msg);
 			return TRUE;
 
@@ -786,6 +817,17 @@ void ConnectionManager::processRunAheadMetrics(NetRunAheadMetricsCommandMsg *msg
 	if (isPlayerConnected(playerID)) {
 		m_latencyAverages[playerID] = msg->getAverageLatency();
 		m_fpsAverages[playerID] = msg->getAverageFps();
+#if defined(GENERALS_ONLINE)
+		if (m_netV2Match && timeGetTime() >= m_ctlIgnoreUntil) { // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+			for (Int sender = 0; sender < MAX_SLOTS; ++sender) {
+				// NO_CUSHION is above any cushion, the lowest report of the window wins
+				m_ctlMin[playerID][sender] = min(m_ctlMin[playerID][sender], msg->getCushionMin(sender));
+				m_ctlReportLate[playerID] += msg->getLate(sender);
+			}
+			m_ctlReportStall[playerID] += msg->getStallMs();
+			m_ctlReportTime[playerID] = timeGetTime();
+		}
+#endif
 		//DEBUG_LOG(("ConnectionManager::processRunAheadMetrics - player %d, fps = %d, latency = %f", player, msg->getAverageFps(), msg->getAverageLatency()));
 		if (m_fpsAverages[playerID] > 100) {
 			// limit the reported frame rate average to 100.  This is done because if a
@@ -1208,7 +1250,24 @@ void ConnectionManager::processFrameInfo(NetFrameCommandMsg *msg) {
 	if (playerID < MAX_SLOTS) {
 		if (m_frameData[playerID] != nullptr) {
 //			DEBUG_LOG(("ConnectionManager::processFrameInfo - player %d, frame %d, command count %d, received on frame %d", playerID, msg->getExecutionFrame(), msg->getCommandCount(), TheGameLogic->getFrame()));
+#if defined(GENERALS_ONLINE)
+			// a redundant copy of a frame that was already seen says nothing about how early frames arrive
+			NetCommandList *frameCommands = m_netV2Match ? m_frameData[playerID]->getFrameCommandList(msg->getExecutionFrame()) : nullptr;
+			const Bool isCopy = (frameCommands != nullptr) && (frameCommands->findMessage(msg) != nullptr);
+#endif
 			m_frameData[playerID]->setFrameCommandCount(msg->getExecutionFrame(), msg->getCommandCount());
+#if defined(GENERALS_ONLINE)
+			// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the arrival cushion of this sender's frame, the controller's input (measurement only, nothing in the game reads it)
+			if (m_netV2Match && !isCopy && (playerID != (UnsignedInt)m_localSlot) && (TheGameLogic != nullptr)) {
+				const Int cushion = (Int)msg->getExecutionFrame() - (Int)TheGameLogic->getFrame();
+				if (msg->getExecutionFrame() >= m_ctlValidFromExec[playerID]) {
+					m_ctlWindowMin[playerID] = min(m_ctlWindowMin[playerID], cushion);
+					if (cushion <= 0) {
+						++m_ctlLateCount[playerID];
+					}
+				}
+			}
+#endif
 		}
 	}
 }
@@ -1565,6 +1624,17 @@ void ConnectionManager::update(Bool isInGame) {
 
 	m_transport->doRecv();
 
+#if defined(GENERALS_ONLINE)
+	if (m_netV2Match) {
+		// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): redundancy and fast resend run only on a link whose peer said HELLO protocol 2, re-checked live (a late HELLO upgrades the link)
+		for (Int i = 0; i < MAX_SLOTS; ++i) {
+			if (m_connections[i] != nullptr && m_connections[i]->isNetV2() != Connection::isPeerV2(i)) {
+				m_connections[i]->setNetV2(Connection::isPeerV2(i), m_networkSettings, m_networkSettings.send.IsDatagram());
+			}
+		}
+	}
+#endif
+
 	if (isInGame) {
 		m_disconnectManager->update(this);
 	}
@@ -1609,7 +1679,29 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 	static time_t lasttimesent = 0;
 	time_t curTime = timeGetTime();
 
-	if ((lasttimesent == 0) || ((curTime - lasttimesent) > TheGlobalData->m_networkRunAheadMetricsTime)) {
+#if defined(GENERALS_ONLINE)
+	// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): on a netv2 match the decision cadence and the router's value come from the cushion controller
+	const Bool netV2 = m_netV2Match;
+	time_t decisionInterval = TheGlobalData->m_networkRunAheadMetricsTime;
+	if (netV2) {
+		m_lastKnownRunAhead = oldRunAhead;
+		if (m_localSlot == m_packetRouterSlot) {
+			updateControllerOutage(curTime);
+		} else {
+			m_fastDropStep = FALSE;
+		}
+		decisionInterval = getEffectiveDecisionIntervalMs(oldRunAhead);
+		if (m_fastDropStep && FAST_DROP_DEAD_MS < decisionInterval) {
+			decisionInterval = FAST_DROP_DEAD_MS;
+		}
+	}
+	time_t &lastDecisionTime = netV2 ? m_lastRunAheadDecisionTime : lasttimesent;
+#else
+	const time_t decisionInterval = TheGlobalData->m_networkRunAheadMetricsTime;
+	time_t &lastDecisionTime = lasttimesent;
+#endif
+
+	if ((lastDecisionTime == 0) || ((curTime - lastDecisionTime) > decisionInterval)) {
 		if (m_localSlot == m_packetRouterSlot) {
 			// We are the packet router, time to compute a new run ahead for this game.
 			m_latencyAverages[m_localSlot] = m_frameMetrics.getAverageLatency();
@@ -1649,6 +1741,36 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 			// We also limit the upper range of the runahead to prevent it getting out of hand
 			newRunAhead = clamp<Int>(MIN_RUNAHEAD, newRunAhead, MAX_FRAMES_AHEAD / 2);
 
+#if defined(GENERALS_ONLINE)
+			if (netV2) {
+				// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the latency formula with the netv2 slack, a budget for the repair copy of a lost packet, then the
+				// cushion controller decides from the formula, the arrival cushions of every pair and the stalls
+				const NetworkSettings::InputDelay &runAheadConfig = m_networkSettings.input_delay;
+				newRunAhead = (Int)ceilf(getMaximumLatency() * (1.0f + (Real)runAheadConfig.slack_percent / 100.0f) * (Real)minFps);
+				Int repairFrames = 0;
+				if (runAheadConfig.formula.repair_budget) {
+					time_t repairInterval = 0;
+					for (Int repairSlot = 0; repairSlot < MAX_SLOTS; ++repairSlot) {
+						if (m_connections[repairSlot] != nullptr && m_connections[repairSlot]->getRedundancyDepth() > 0 && m_connections[repairSlot]->getFrameGrouping() > repairInterval) {
+							repairInterval = m_connections[repairSlot]->getFrameGrouping();
+						}
+					}
+					repairFrames = (Int)((repairInterval * LOGICFRAMES_PER_SECOND + 999) / 1000);
+				}
+				newRunAhead += repairFrames;
+				const Int floorRunAhead = getRunAheadFloor();
+				newRunAhead = clamp<Int>(floorRunAhead, newRunAhead, getRunAheadCap());
+				// a command that was issued but has not taken effect yet is the run ahead to decide from, not the one still running
+				const Int baseRunAhead = (m_pendingExecFrame != 0 && oldRunAhead != m_pendingRunAhead && TheGameLogic->getFrame() <= m_pendingExecFrame + 2) ? m_pendingRunAhead : oldRunAhead;
+				const Int decreaseAfter = runAheadConfig.formula.decrease_after_decisions;
+				if (runAheadConfig.controller) {
+					newRunAhead = decideControllerRunAhead(baseRunAhead, newRunAhead, floorRunAhead, curTime, decreaseAfter);
+				} else {
+					newRunAhead = applyDecreaseHold(baseRunAhead, newRunAhead, decreaseAfter);
+				}
+			}
+#endif
+
 			NetRunAheadCommandMsg *msg = newInstance(NetRunAheadCommandMsg);
 			msg->setPlayerID(m_localSlot);
 			if (DoesCommandRequireACommandID(msg->getNetCommandType())) {
@@ -1673,6 +1795,12 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 
 			msg->setRunAhead(newRunAhead);
 			msg->setFrameRate(minFps);
+#if defined(GENERALS_ONLINE)
+			if (netV2) {
+				m_pendingRunAhead = newRunAhead; // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+				m_pendingExecFrame = msg->getExecutionFrame();
+			}
+#endif
 			//DEBUG_LOG(("ConnectionManager::updateRunAhead - new run ahead = %d, new frame rate = %d, execution frame %d", newRunAhead, minFps, msg->getExecutionFrame()));
 			sendLocalCommand(msg, 0xff ^ (1 << minFpsPlayer)); // Send the packet to everyone but the lowest FPS player.
 
@@ -1727,6 +1855,25 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 				msg->setID(GenerateNextCommandID());
 			}
 			msg->setAverageLatency(m_frameMetrics.getAverageLatency());
+#if defined(GENERALS_ONLINE)
+			if (netV2) {
+				// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): what the router's controller needs, per sender the lowest arrival cushion of the window
+				Int lowest[MAX_SLOTS];
+				Int late[MAX_SLOTS];
+				Int stallMs;
+				collectControllerReport(lowest, late, stallMs);
+				// the extra fields travel only as their own command type and only to a router that said HELLO protocol 2; any other
+				// router gets the retail message and the controller there sees this player as having no cushion data
+				if (Connection::isPeerV2(m_packetRouterSlot)) {
+					msg->useV2Layout();
+					for (Int sender = 0; sender < MAX_SLOTS; ++sender) {
+						msg->setCushionMin(sender, lowest[sender]);
+						msg->setLate(sender, late[sender]);
+					}
+					msg->setStallMs(stallMs);
+				}
+			}
+#endif
 
 			// see above for explanation.
 //			if (didSelfSlug) {
@@ -1742,9 +1889,415 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 			m_connections[m_packetRouterSlot]->sendNetCommandMsg(msg, 1 << m_packetRouterSlot);
 			msg->detach();
 		}
-		lasttimesent = curTime;
+		lastDecisionTime = curTime;
 	}
 }
+
+#if defined(GENERALS_ONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+// The run ahead cushion controller. Everything below only decides the NUMBER the packet router puts into the ordinary
+// run ahead command; the command, its execution frame and its application are the retail mechanism, identical on every
+// peer. Nothing here is read by the game logic.
+
+void ConnectionManager::resetRunAheadController() {
+	m_lastRunAheadDecisionTime = 0;
+	m_fastDropStep = FALSE;
+	m_stallActive = FALSE;
+	m_stallStartTime = 0;
+	m_stallMissingMask = 0;
+	m_stallWaitedOnRemote = FALSE;
+	m_lastKnownRunAhead = 0;
+	m_runAheadLowerCount = 0;
+	m_runAheadLowerPeak = 0;
+	m_ctlStallMs = 0;
+	m_ctlStallMark = 0;
+	m_ctlSeeded = FALSE;
+	m_ctlSeedWait = 0;
+	m_ctlIgnoreUntil = 0;
+	m_ctlChangeTime = 0;
+	m_ctlLastPairTime = 0;
+	m_ctlLastWindowTime = 0;
+	m_ctlOutageSince = 0;
+	m_spikeController.reset();
+	m_ctlSlowSlot = -1;
+	m_runAheadStillInitial = TRUE;
+	m_pendingRunAhead = 0;
+	m_pendingExecFrame = 0;
+	for (Int ctl = 0; ctl < MAX_SLOTS; ++ctl) {
+		m_ctlValidFromExec[ctl] = 0;
+		m_ctlWindowMin[ctl] = NetRunAheadMetricsCommandMsg::NO_CUSHION;
+		m_ctlLateCount[ctl] = 0;
+		m_ctlReportLate[ctl] = 0;
+		m_ctlReportStall[ctl] = 0;
+		m_ctlReportTime[ctl] = 0;
+		m_lastHeardMs[ctl] = 0;
+		for (Int ctlSender = 0; ctlSender < MAX_SLOTS; ++ctlSender) {
+			m_ctlMin[ctl][ctlSender] = NetRunAheadMetricsCommandMsg::NO_CUSHION;
+		}
+	}
+}
+
+Int ConnectionManager::getRunAheadFloor() const {
+	const NetworkSettings::InputDelay &runAhead = m_networkSettings.input_delay;
+	if (runAhead.min_frames > 0) {
+		return runAhead.min_frames;
+	}
+	// send interval + receive + execute + margin frame
+	return m_networkSettings.send.frames_per_packet + 3;
+}
+
+time_t ConnectionManager::getEffectiveDecisionIntervalMs(Int runAhead) const {
+	time_t interval = m_networkSettings.input_delay.decision_interval_ms; // the floor
+	const time_t twiceRunAhead = (time_t)(2 * runAhead * 1000 / LOGICFRAMES_PER_SECOND);
+	if (twiceRunAhead > interval) {
+		interval = twiceRunAhead;
+	}
+	return interval;
+}
+
+// The run ahead goes up at once and falls only after decreaseAfter asks for less in a row, then to the highest of them.
+Int ConnectionManager::applyDecreaseHold(Int oldRunAhead, Int askedRunAhead, Int decreaseAfter) {
+	if (m_runAheadStillInitial) {
+		m_runAheadLowerCount = 0;
+		return askedRunAhead;
+	}
+	if (decreaseAfter > 0 && askedRunAhead < oldRunAhead) {
+		m_runAheadLowerPeak = (m_runAheadLowerCount == 0) ? askedRunAhead : max(m_runAheadLowerPeak, askedRunAhead);
+		++m_runAheadLowerCount;
+		if (m_runAheadLowerCount >= decreaseAfter) {
+			m_runAheadLowerCount = 0;
+			return m_runAheadLowerPeak;
+		}
+		return oldRunAhead;
+	}
+	m_runAheadLowerCount = 0;
+	return askedRunAhead;
+}
+
+void ConnectionManager::resetControllerWindow(Bool sinceChange) {
+	for (Int i = 0; i < MAX_SLOTS; ++i) {
+		m_ctlReportLate[i] = 0;
+		m_ctlReportStall[i] = 0;
+		if (sinceChange) {
+			m_ctlReportTime[i] = 0;
+		}
+		for (Int sender = 0; sender < MAX_SLOTS; ++sender) {
+			m_ctlMin[i][sender] = NetRunAheadMetricsCommandMsg::NO_CUSHION;
+		}
+	}
+}
+
+// The run ahead command took effect on this frame (every peer calls this on the same frame).
+void ConnectionManager::noteRunAheadApplied(Int oldRunAhead, Int newRunAhead) {
+	if (!m_netV2Match || oldRunAhead == newRunAhead) {
+		return;
+	}
+	DEBUG_LOG(("[RUNAHEAD] input delay %d->%d ms", framesToMs(oldRunAhead), framesToMs(newRunAhead)));
+	fprintf(stderr, "[GX-RUNAHEAD] input delay %d->%d ms (%s)\n", framesToMs(oldRunAhead), framesToMs(newRunAhead), (newRunAhead > oldRunAhead) ? "rising" : "lowering");
+	fflush(stderr);
+	m_runAheadStillInitial = FALSE;
+	if (TheGameLogic == nullptr) {
+		return;
+	}
+	// commands issued from this frame on carry an execution frame of at least this + the new run ahead
+	const UnsignedInt validFrom = TheGameLogic->getFrame() + newRunAhead;
+	for (Int sender = 0; sender < MAX_SLOTS; ++sender) {
+		m_ctlValidFromExec[sender] = validFrom;
+		m_ctlWindowMin[sender] = NetRunAheadMetricsCommandMsg::NO_CUSHION;
+		m_ctlLateCount[sender] = 0;
+	}
+	m_ctlStallMs = 0;
+	m_ctlStallMark = timeGetTime();
+}
+
+void ConnectionManager::collectControllerReport(Int *lowest, Int *late, Int &stallMs) {
+	const time_t now = timeGetTime();
+	for (Int sender = 0; sender < MAX_SLOTS; ++sender) {
+		lowest[sender] = m_ctlWindowMin[sender];
+		m_ctlWindowMin[sender] = NetRunAheadMetricsCommandMsg::NO_CUSHION;
+		late[sender] = m_ctlLateCount[sender];
+		m_ctlLateCount[sender] = 0;
+	}
+	if (m_stallActive && m_stallWaitedOnRemote && (now - m_stallStartTime) >= framesToMs(1)) {
+		m_ctlStallMs += (Int)(now - ((m_stallStartTime > m_ctlStallMark) ? m_stallStartTime : m_ctlStallMark));
+	}
+	stallMs = m_ctlStallMs;
+	m_ctlStallMs = 0;
+	m_ctlStallMark = now;
+}
+
+/** Takes the own report of the window and drops it, returns its stall ms. */
+Int ConnectionManager::discardControllerReport() {
+	Int lowest[MAX_SLOTS];
+	Int late[MAX_SLOTS];
+	Int stallMs;
+	collectControllerReport(lowest, late, stallMs);
+	return stallMs;
+}
+
+void ConnectionManager::noteStalling(Bool stalling, UnsignedInt frame) {
+	if (!m_netV2Match) {
+		return;
+	}
+	time_t now = timeGetTime();
+
+	if (stalling && !m_stallActive) {
+		m_stallMissingMask = 0;
+		for (Int i = 0; i < MAX_SLOTS; ++i) {
+			if ((m_frameData[i] != nullptr) && (m_frameData[i]->getIsQuitting() == FALSE)
+				&& (m_frameData[i]->getFrameCommandCount(frame) != m_frameData[i]->getCommandCount(frame))) {
+				m_stallMissingMask |= (1u << i);
+			}
+		}
+		m_stallActive = TRUE;
+		m_stallStartTime = now;
+		m_stallWaitedOnRemote = FALSE;
+	}
+	if (stalling) {
+		// only missing commands of a remote player are a network stall, a missing local slot or the disconnect manager holding the frame is not
+		for (Int i = 0; i < MAX_SLOTS && !m_stallWaitedOnRemote; ++i) {
+			if ((i != m_localSlot) && (m_frameData[i] != nullptr) && (m_frameData[i]->getIsQuitting() == FALSE)
+				&& (m_frameData[i]->getFrameCommandCount(frame) != m_frameData[i]->getCommandCount(frame))) {
+				m_stallWaitedOnRemote = TRUE;
+			}
+		}
+	} else if (m_stallActive) {
+		m_stallActive = FALSE;
+		// a wait shorter than a frame is scheduler jitter, a frame is the least a larger run ahead could buy back
+		if (m_stallWaitedOnRemote && (now - m_stallStartTime) >= framesToMs(1)) {
+			m_ctlStallMs += (Int)(now - ((m_stallStartTime > m_ctlStallMark) ? m_stallStartTime : m_ctlStallMark));
+		}
+	}
+}
+
+/** A player silent for 1 s is an outage: the controller holds, drops its stalls and the open episode. */
+void ConnectionManager::updateControllerOutage(time_t now) {
+	enum { OUTAGE_MS = 1000 };
+	Int silentSlot = -1;
+	time_t silentMs = 0;
+	for (Int slot = 0; slot < MAX_SLOTS; ++slot) {
+		if (slot != m_localSlot && isPlayerConnected(slot) && m_lastHeardMs[slot] != 0 && (now - m_lastHeardMs[slot]) >= OUTAGE_MS) {
+			if ((now - m_lastHeardMs[slot]) > silentMs) {
+				silentMs = now - m_lastHeardMs[slot];
+				silentSlot = slot;
+			}
+		}
+	}
+
+	if (silentSlot >= 0) {
+		if (m_ctlOutageSince == 0) {
+			m_ctlOutageSince = now - silentMs;
+			m_spikeController.dropEpisode();
+			fprintf(stderr, "[GX-CONTROLLER] outage slot=%d silent for %dms, holding R %d\n", silentSlot, (Int)silentMs, m_lastKnownRunAhead);
+			fflush(stderr);
+		}
+		return;
+	}
+
+	if (m_ctlOutageSince != 0) {
+		const time_t outageMs = now - m_ctlOutageSince;
+		m_ctlOutageSince = 0;
+		const Int stallMs = discardControllerReport();
+		resetControllerWindow(TRUE);
+		m_spikeController.dropEpisode();
+		// reports still on their way cover the outage
+		const time_t ignoreUntil = now + getEffectiveDecisionIntervalMs(m_lastKnownRunAhead);
+		if (ignoreUntil > m_ctlIgnoreUntil) {
+			m_ctlIgnoreUntil = ignoreUntil;
+		}
+		m_ctlLastWindowTime = m_ctlIgnoreUntil;
+		fprintf(stderr, "[GX-CONTROLLER] outage over after %dms, dropped its stalls (own %dms), the controller resumes\n", (Int)outageMs, stallMs);
+		fflush(stderr);
+	}
+}
+
+/** Router: run ahead from the lowest cushion sum of the pairs (plus margin) and the stalls, via RunAheadSpikeController. */
+Int ConnectionManager::decideControllerRunAhead(Int oldRunAhead, Int formulaRunAhead, Int floorRunAhead, time_t now, Int decreaseAfter) {
+	const NetworkSettings::InputDelay &config = m_networkSettings.input_delay;
+	const Int cap = getRunAheadCap();
+	m_fastDropStep = FALSE;
+	const Int margin = config.margin_frames;
+	const Int noCushion = NetRunAheadMetricsCommandMsg::NO_CUSHION;
+	const Real frameMs = 1000.0f / (Real)LOGICFRAMES_PER_SECOND;
+	const time_t formulaAfterMs = 2 * NETWORK_STATS_WINDOW_MS;	// no complete pair for this long, the latency formula takes over
+
+	if (!m_ctlSeeded) {
+		if (getMaximumLatency() <= 0.0f && ++m_ctlSeedWait < 3) {
+			return oldRunAhead;
+		}
+		m_ctlSeeded = TRUE;
+		m_ctlLastPairTime = now;
+		m_spikeController.reset();
+		resetControllerWindow(TRUE);
+		// routed through the packet router the seed is the latency formula
+		const Int seedRunAhead = formulaRunAhead;
+		fprintf(stderr, "[GX-CONTROLLER] R %d->%d reason=seed\n", oldRunAhead, seedRunAhead);
+		fflush(stderr);
+		m_ctlChangeTime = now;
+		m_ctlIgnoreUntil = now + getEffectiveDecisionIntervalMs(seedRunAhead);
+		m_ctlLastWindowTime = m_ctlIgnoreUntil;
+		return seedRunAhead;
+	}
+
+	// dead time: reports of the last change are still arriving
+	if (now < m_ctlIgnoreUntil) {
+		return oldRunAhead;
+	}
+
+	// an outage is no reason to raise, the waits it causes are not the trend of the network
+	if (m_ctlOutageSince != 0) {
+		const Int stallMs = discardControllerReport();
+		resetControllerWindow(FALSE);
+		m_spikeController.dropEpisode();
+		m_ctlLastWindowTime = now;
+		fprintf(stderr, "[GX-CONTROLLER] R %d->%d reason=outage silent_for=%dms stallms_dropped=%d\n", oldRunAhead, oldRunAhead, (Int)(now - m_ctlOutageSince), stallMs);
+		fflush(stderr);
+		return oldRunAhead;
+	}
+
+	{
+		Int ownLowest[MAX_SLOTS];
+		Int ownLate[MAX_SLOTS];
+		Int ownStallMs;
+		collectControllerReport(ownLowest, ownLate, ownStallMs);
+		for (Int sender = 0; sender < MAX_SLOTS; ++sender) {
+			m_ctlMin[m_localSlot][sender] = min(m_ctlMin[m_localSlot][sender], ownLowest[sender]);
+			m_ctlReportLate[m_localSlot] += ownLate[sender];
+		}
+		m_ctlReportStall[m_localSlot] += ownStallMs;
+	}
+
+	// wait for the first report of every player since the change, 2 D at most
+	{
+		Bool allReported = TRUE;
+		for (Int a = 0; a < MAX_SLOTS; ++a) {
+			if (a != m_localSlot && isPlayerConnected(a) && m_ctlReportTime[a] == 0) {
+				allReported = FALSE;
+			}
+		}
+		if (!allReported && (now - m_ctlChangeTime) < 2 * getEffectiveDecisionIntervalMs(oldRunAhead)) {
+			return oldRunAhead;
+		}
+	}
+
+	// the need of the window: the pair with the lowest sum of its two directions sets it
+	Int minSum = noCushion;
+	Int pairA = -1;
+	Int pairB = -1;
+	Int pairCount = 0;
+	Int late = 0;
+	Int stallMs = 0;
+	for (Int a = 0; a < MAX_SLOTS; ++a) {
+		if (a != m_localSlot && !isPlayerConnected(a)) {
+			continue;
+		}
+		late += m_ctlReportLate[a];
+		stallMs = max(stallMs, m_ctlReportStall[a]);
+		for (Int b = a + 1; b < MAX_SLOTS; ++b) {
+			if (b != m_localSlot && !isPlayerConnected(b)) {
+				continue;
+			}
+			if (m_ctlMin[a][b] == noCushion || m_ctlMin[b][a] == noCushion) {
+				continue;
+			}
+			++pairCount;
+			const Int sum = m_ctlMin[a][b] + m_ctlMin[b][a];
+			if (sum < minSum) {
+				minSum = sum;
+				pairA = a;
+				pairB = b;
+			}
+		}
+	}
+	// a slow producer feeds every other player late at any run ahead, its own cushion piles up while the others wait for it
+	Int slowSlot = -1;
+	Int slowFps = 0;
+	Int slowCushion = noCushion;
+	{
+		const Int lagFrames = max<Int>(SLOW_PRODUCER_MIN_LAG_FRAMES, oldRunAhead / 4);
+		for (Int p = 0; p < MAX_SLOTS && slowSlot < 0; ++p) {
+			if (p != m_localSlot && !isPlayerConnected(p)) {
+				continue;
+			}
+			Int ownCushion = noCushion;
+			for (Int sender = 0; sender < MAX_SLOTS; ++sender) {
+				if (sender != p) {
+					ownCushion = min(ownCushion, m_ctlMin[p][sender]);
+				}
+			}
+			const Bool lowFps = m_fpsAverages[p] > 0 && m_fpsAverages[p] < SLOW_PRODUCER_FPS;
+			const Bool piledUp = ownCushion != noCushion && ownCushion > oldRunAhead + lagFrames;
+			if (lowFps || piledUp) {
+				slowSlot = p;
+				slowFps = m_fpsAverages[p];
+				slowCushion = ownCushion;
+			}
+		}
+	}
+	const Int windowMs = (Int)(now - m_ctlLastWindowTime);
+	m_ctlLastWindowTime = now;
+	resetControllerWindow(FALSE);
+
+	if (slowSlot != m_ctlSlowSlot) {
+		fprintf(stderr, "[GX-CONTROLLER] slow producer slot=%d (was %d) fps=%d own_cushion=%d R=%d, the stalls waiting for it (%dms) do not raise R\n", slowSlot, m_ctlSlowSlot, slowFps, (slowCushion == noCushion) ? -1 : slowCushion, oldRunAhead, stallMs);
+		fflush(stderr);
+		m_ctlSlowSlot = slowSlot;
+	}
+	// no run ahead can buy back the wait for a player that is slower than the game
+	if (slowSlot >= 0) {
+		stallMs = 0;
+	}
+
+	const Bool havePair = pairCount > 0;
+	const Int stallGateMs = framesToMs(3);	// a wait of less than 3 F is not seen and one more frame of run ahead would not fix it
+	const Bool stalled = stallMs >= stallGateMs;
+	// 2 R minus the sum of frames are missing over the pair, half of it per direction, plus the margin each direction keeps
+	const Int twiceShort = 2 * oldRunAhead - minSum;
+	Int need = havePair ? (((twiceShort >= 0) ? ((twiceShort + 1) / 2) : -((-twiceShort) / 2)) + margin) : 0;
+	if (stalled) {
+		need = max(need, oldRunAhead + (Int)ceil(stallMs / frameMs) + margin);
+	}
+	if (havePair) {
+		m_ctlLastPairTime = now;
+	}
+
+	Int newRunAhead = oldRunAhead;
+	const char *reason = "hold";
+	Bool fastDrop = FALSE;
+	if (!havePair && !stalled) {
+		if ((now - m_ctlLastPairTime) >= formulaAfterMs) {
+			newRunAhead = applyDecreaseHold(oldRunAhead, formulaRunAhead, decreaseAfter);
+			reason = "formula";
+		}
+	} else {
+		// the largest round trip jitter of the links widens what counts as a spike
+		Real jitterMs = 0.0f;
+		for (Int slot = 0; slot < MAX_SLOTS; ++slot) {
+			if (m_connections[slot] != nullptr) {
+				jitterMs = max(jitterMs, m_connections[slot]->getStats().getJitter());
+			}
+		}
+		const RunAheadSpikeController::Decision d = m_spikeController.onWindow(now, windowMs, need, stalled, stalled ? stallMs : 0, jitterMs, oldRunAhead, margin, frameMs, floorRunAhead, cap, config.fast_recovery, slowSlot >= 0);
+		static const char *const s_reasonNames[] = { "hold", "baseline", "cover", "uncover", "congestion" };
+		newRunAhead = d.runAhead;
+		fastDrop = d.fastDrop;
+		reason = s_reasonNames[d.reason];
+	}
+	newRunAhead = clamp<Int>(floorRunAhead, newRunAhead, cap);
+	fprintf(stderr, "[GX-CONTROLLER] R %d->%d reason=%s need=%d minS=%d pair=%d-%d late=%d stallms=%d\n",
+		oldRunAhead, newRunAhead, reason, need, havePair ? minSum : -999, pairA, pairB, late, stallMs);
+	fflush(stderr);
+
+	if (newRunAhead != oldRunAhead) {
+		resetControllerWindow(TRUE);
+		m_ctlChangeTime = now;
+		m_fastDropStep = fastDrop && newRunAhead < oldRunAhead;
+		m_ctlIgnoreUntil = now + (m_fastDropStep ? FAST_DROP_DEAD_MS : getEffectiveDecisionIntervalMs(newRunAhead));
+		m_ctlLastWindowTime = m_ctlIgnoreUntil;
+	}
+	return newRunAhead;
+}
+#endif
 
 Real ConnectionManager::getMaximumLatency() {
 
@@ -1840,10 +2393,17 @@ void ConnectionManager::initTransport() {
 	if (TheLAN == nullptr)
 	{
 		m_transport = new NextGenTransport;
+#if defined(GENERALS_ONLINE)
+		m_netV2Match = GXNetV2::enabled(); // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+		resetRunAheadController();
+#endif
 	}
 	else
 	{
 		m_transport = new Transport;
+#if defined(GENERALS_ONLINE)
+		m_netV2Match = FALSE;
+#endif
 	}
 #else
 	m_transport = new Transport;
@@ -2045,6 +2605,15 @@ void ConnectionManager::setFrameGrouping(time_t frameGrouping) {
 	if (m_localSlot == m_packetRouterSlot) {
 		frameGrouping = frameGrouping / 2;
 	}
+#if defined(GENERALS_ONLINE)
+	if (m_netV2Match) {
+		// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the send interval is at most frames_per_packet frames, not the half run ahead of retail
+		const time_t cap = (time_t)(m_networkSettings.send.frames_per_packet * 1000 / LOGICFRAMES_PER_SECOND);
+		if (frameGrouping > cap) {
+			frameGrouping = cap;
+		}
+	}
+#endif
 	for (Int i = 0; i < MAX_SLOTS; ++i) {
 		if (m_connections[i] != nullptr) {
 			m_connections[i]->setFrameGrouping(frameGrouping);
@@ -2301,6 +2870,11 @@ void ConnectionManager::parseUserList(const GameInfo *game)
 				m_connections[i] = newInstance(Connection)();
 				m_connections[i]->init();
 				m_connections[i]->attachTransport(m_transport);
+#if defined(GENERALS_ONLINE)
+				// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the connection learns its slot (the link lookup of the packet feedback) and whether redundancy is on
+				m_connections[i]->setSlot(i);
+				m_connections[i]->setNetV2(m_netV2Match && Connection::isPeerV2(i), m_networkSettings, m_networkSettings.send.IsDatagram());
+#endif
 //				UnsignedShort port = (TheNAT)?TheNAT->getSlotPort(i):8088;
 				UnsignedShort port = slot->getPort();
 				m_connections[i]->setUser(newInstance(User)(slot->getName(), slot->getIP(), port));

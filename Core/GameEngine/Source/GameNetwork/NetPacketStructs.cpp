@@ -191,12 +191,34 @@ size_t NetPacketPlayerLeaveCommandBase::copyBytes(UnsignedByte *buffer, const Ne
 // NetPacketRunAheadMetricsCommand
 ////////////////////////////////////////////////////////////////////////////////
 
+#if defined(GENERALS_ONLINE)
+size_t NetPacketRunAheadMetricsCommandData::getSize(const NetCommandMsg &msg)
+{
+	return (msg.getNetCommandType() == NETCOMMANDTYPE_RUNAHEADMETRICS_V2) ? sizeof(FixedDataV2) : sizeof(FixedData);
+}
+#endif
+
 size_t NetPacketRunAheadMetricsCommandData::copyBytes(UnsignedByte *buffer, const NetCommandRef &ref)
 {
 	const CommandMsg *cmdMsg = static_cast<const CommandMsg *>(ref.getCommand());
 	FixedData data;
 	data.averageLatency = cmdMsg->getAverageLatency();
 	data.averageFps = cmdMsg->getAverageFps();
+
+#if defined(GENERALS_ONLINE)
+	if (cmdMsg->getNetCommandType() == NETCOMMANDTYPE_RUNAHEADMETRICS_V2) { // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+		FixedDataV2 dataV2;
+		dataV2.averageLatency = data.averageLatency;
+		dataV2.averageFps = data.averageFps;
+		for (Int slot = 0; slot < MAX_SLOTS; ++slot) {
+			const Int lowest = cmdMsg->getCushionMin(slot);
+			dataV2.cushionMin[slot] = (lowest == CommandMsg::NO_CUSHION) ? (Byte)-128 : (Byte)clamp<Int>(-127, lowest, 127);
+			dataV2.late[slot] = (UnsignedByte)clamp<Int>(0, cmdMsg->getLate(slot), 255);
+		}
+		dataV2.stallMs = (UnsignedShort)clamp<Int>(0, cmdMsg->getStallMs(), 0x7FFF) | (cmdMsg->getScreenshot() ? 0x8000 : 0);
+		return network::writeObject(buffer, dataV2);
+	}
+#endif
 
 	return network::writeObject(buffer, data);
 }

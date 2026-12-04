@@ -14,17 +14,23 @@
 
 class GameWindow;
 
-/** Creates the badge as a child of parent (the screen's parent window), right/bottom edge in 800x600 layout units
- *  (default: GO's spot at the bottom right of the content frame). A panel opens upwards from a badge in the lower half of
- *  the screen and downwards from one in the upper half. Call again on every screen entry; windows of an earlier screen are
- *  forgotten, not destroyed (they went with their layout). The badge stays hidden while no one is logged in. */
-void GXUserSectionShow(GameWindow *parent, int rightUnits = 759, int bottomUnits = 592);
+// GeneralsX @tweak Flux Build 05/12/2026 v1.5 header moved to the top right with the communicator button left of the badge (like GO 2026.11 rc.5)
+/** Creates the header (communicator button + profile badge) as children of parent (the screen's parent window), right/top
+ *  edge in 800x600 layout units (default: the top right corner). The panels open downwards. Call again on every screen
+ *  entry; windows of an earlier screen are forgotten, not destroyed (they went with their layout). The header stays
+ *  hidden while no one is logged in. layoutFile is the layout the header sits on (its centre-uniform transform, GXUiScale), nullptr = a full 800x600 shell layout. */
+void GXUserSectionShow(GameWindow *parent, int rightUnits = 792, int topUnits = 6, const char *layoutFile = nullptr);
+
+/** Presence the player can choose. TODO(realtime workstream): Flux's protocol has no presence status to send; this hook is
+ *  where Away / Do not disturb / Invisible plug in. Today it does nothing and returns false (the panel shows Online only). */
+enum GXPresenceChoice { GXPRESENCE_ONLINE, GXPRESENCE_AWAY, GXPRESENCE_DND, GXPRESENCE_INVISIBLE };
+bool GXPresenceSetStatus(GXPresenceChoice choice);
 
 /** Closes the panel, destroys the badge and frees its strings. Call in the screen's shutdown, before its layout is destroyed. */
 void GXUserSectionHide();
 
-/** True while the drop-down panel is up (a screen can use it to ignore Escape/Back for that tap). */
+/** True while the drop-down panel or the communicator is up (a screen can use it to ignore Escape/Back for that tap). */
 bool GXUserSectionPanelOpen();
 
-/** Closes the panel only. */
+/** Closes the drop-down panel only. */
 void GXUserSectionClosePanel();

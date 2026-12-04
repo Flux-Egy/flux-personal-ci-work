@@ -40,6 +40,10 @@
 #include "GameNetwork/Transport.h"
 #include "GameNetwork/NetPacket.h"
 #include "GameNetwork/ConnectionStats.h" // GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 2 (measurement only)
+#if defined(GENERALS_ONLINE)
+#include "GameNetwork/NetworkSettings.h" // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+#include "GameNetwork/PacketFeedback.h"
+#endif
 
 #define CONNECTION_LATENCY_HISTORY_LENGTH 200
 
@@ -63,6 +67,21 @@ public:
 	void setUser(User *user);
 	User *getUser();
 	void setFrameGrouping(time_t frameGrouping);
+#if defined(GENERALS_ONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): adaptive command redundancy. Only active on a netv2 internet match (setNetV2), otherwise the
+	// connection behaves exactly as retail.
+	typedef Bool (*LossProvider)(Int slot, Bool outgoing, Int windowMs, PacketFeedback::Summary &summary);	///< the packet feedback of the link to a slot, set by the online mesh
+	static void setLossProvider(LossProvider provider);
+	typedef Bool (*PeerV2Provider)(Int slot);	///< true when the mesh got a HELLO with protocol >= 2 from the peer of this slot
+	static void setPeerV2Provider(PeerV2Provider provider);
+	static Bool isPeerV2(Int slot);
+	void setNetV2(Bool on, const NetworkSettings &settings, Bool unreliableTransport);
+	Bool isNetV2() const { return m_netV2; }
+	void setSlot(Int slot) { m_slot = slot; }
+	Int getRedundancyDepth() const { return m_redundancyDepth; }
+	time_t getFrameGrouping() const { return m_frameGrouping; }	///< the send interval in use, shorter than the configured one while redundancy is on
+	const ConnectionStats& getStats() const { return m_stats; }
+#endif
 
 	void sendNetCommandMsg(NetCommandMsg *msg, UnsignedByte relay);
 
@@ -83,6 +102,28 @@ public:
 
 protected:
 	void doRetryMetrics();
+#if defined(GENERALS_ONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+	NetworkSettings m_networkSettings;
+	Bool m_netV2;
+	Bool m_unreliableTransport;
+	Int m_slot;
+	Int m_redundancyDepth;				///< how many later packets each un-acked command is repeated in, 0 on a clean connection
+	Int m_redundancyCap;					///< the deepest depth, from the longest burst to repair and the send interval
+	time_t m_lastLossEventTime;		///< what the decay counts from
+	time_t m_lastDepthChangeTime;	///< a burst needs a round trip to show whether the new depth helped
+	Bool m_queueSuspected;				///< a full queue on the path, redundancy steps down instead of up
+	time_t m_configuredFrameGrouping;
+	void resetRedundancy();
+	void updateRedundancy(time_t curtime, Bool &active, time_t &window, Int &depth);
+	Bool hasLossEvidence();
+	Bool getOutgoingLoss(float &lossPercent, Int &longestRun);
+	void noteLossEvent(time_t now, Bool burst);
+	void setRedundancyDepth(Int depth, Int cap, time_t now);
+	Bool isQueueBuilding(time_t now);
+	void applyFrameGrouping();
+	void addRedundantCommands(NetPacket *packet, time_t curtime, time_t window, Int depth);
+#endif
 
 	Bool m_isQuitting;
 	UnsignedInt m_quitTime;

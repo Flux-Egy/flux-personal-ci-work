@@ -86,7 +86,7 @@ protected:
 	static NetCommandMsg * readAckStage2Message(UnsignedByte *data, Int &i);
 	static NetCommandMsg * readFrameMessage(UnsignedByte *data, Int &i);
 	static NetCommandMsg * readPlayerLeaveMessage(UnsignedByte *data, Int &i);
-	static NetCommandMsg * readRunAheadMetricsMessage(UnsignedByte *data, Int &i);
+	static NetCommandMsg * readRunAheadMetricsMessage(UnsignedByte *data, Int &i, Bool v2Layout = FALSE);
 	static NetCommandMsg * readRunAheadMessage(UnsignedByte *data, Int &i);
 	static NetCommandMsg * readDestroyPlayerMessage(UnsignedByte *data, Int &i);
 	static NetCommandMsg * readKeepAliveMessage(UnsignedByte *data, Int &i);

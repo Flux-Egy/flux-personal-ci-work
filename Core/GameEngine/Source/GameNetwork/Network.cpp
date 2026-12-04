@@ -658,7 +658,13 @@ void Network::processFrameSynchronizedNetCommand(NetCommandRef *msg) {
 }
 
 void Network::processRunAheadCommand(NetRunAheadCommandMsg *msg) {
+#if defined(GENERALS_ONLINE)
+	const Int previousRunAhead = m_runAhead; // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+#endif
 	m_runAhead = msg->getRunAhead();
+#if defined(GENERALS_ONLINE)
+	m_conMgr->noteRunAheadApplied(previousRunAhead, m_runAhead); // measurement state of the controller only, same frame on every peer
+#endif
 	m_frameRate = msg->getFrameRate();
 	time_t frameGrouping = (1000 * m_runAhead) / m_frameRate; // number of miliseconds between packet sends
 	frameGrouping = frameGrouping / 2; // since we only want the latency for one way to be a factor.
@@ -761,6 +767,11 @@ void Network::update()
 		#endif
 		m_isStalling = curTime >= m_nextFrameTime;
 	}
+#if defined(GENERALS_ONLINE)
+	if (m_conMgr != nullptr && m_localStatus == NETLOCALSTATUS_INGAME) {
+		m_conMgr->noteStalling(m_isStalling, TheGameLogic->getFrame()); // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): what the run ahead controller counts as stalls
+	}
+#endif
 }
 
 void Network::liteupdate() {

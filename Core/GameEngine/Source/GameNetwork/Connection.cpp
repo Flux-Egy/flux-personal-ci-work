@@ -30,6 +30,13 @@
 #include "GameLogic/GameLogic.h"
 
 enum { MaxQuitFlushTime = 30000 }; // wait this many milliseconds at most to retry things before quitting
+#if defined(GENERALS_ONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+enum { MinScaledRetryTime = 50, MinAutoRedundancyWindow = 100, MaxRedundantCandidates = 128, MinLateAckMargin = 50, MaxScaledRetryTime = 1000, MaxFastRetryTime = 400, StartDepth = 2 };
+enum { DataLossWindowMs = 3000, DataLossBurstRun = 2 }; // the peer's reports of the last 3 s, a lost run of 2 packets is a burst
+static Connection::LossProvider s_lossProvider = nullptr;
+static Connection::PeerV2Provider s_peerV2Provider = nullptr;
+#endif
 
 /**
  * The constructor.
@@ -49,6 +56,13 @@ Connection::Connection() {
 	{
 		m_latencies[i] = 0.0f;
 	}
+#if defined(GENERALS_ONLINE)
+	m_netV2 = FALSE; // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+	m_unreliableTransport = FALSE;
+	m_slot = -1;
+	m_configuredFrameGrouping = 1;
+	resetRedundancy();
+#endif
 }
 
 /**
@@ -79,6 +93,10 @@ void Connection::init() {
 
 	m_lastTimeSent = 0;
 	m_frameGrouping = 1;
+#if defined(GENERALS_ONLINE)
+	m_configuredFrameGrouping = 1; // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+	resetRedundancy();
+#endif
 	m_numRetries = 0;
 	m_retryMetricsTime = 0;
 	m_stats.reset(); // GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 2 (measurement only)
@@ -270,6 +288,18 @@ UnsignedInt Connection::doSend() {
 		return 0;
 	}
 
+#if defined(GENERALS_ONLINE)
+	// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+	Bool redundancy = FALSE;
+	time_t redundancyWindow = 0;
+	Int redundancyDepth = 0;
+	Bool fastResend = FALSE;
+	if (m_netV2) {
+		updateRedundancy(curtime, redundancy, redundancyWindow, redundancyDepth);
+		fastResend = m_networkSettings.send.fast_resend;
+	}
+#endif
+
 	// iterate through all the messages and put them into a packet(s).
 	NetCommandRef *msg = m_netCommandList->getFirstMessage();
 
@@ -286,7 +316,19 @@ UnsignedInt Connection::doSend() {
 
 			time_t timeLastSent = msg->getTimeLastSent();
 
-			if (((curtime - timeLastSent) > m_retryTime) || (timeLastSent == -1)) {
+			Bool due = ((curtime - timeLastSent) > m_retryTime) || (timeLastSent == -1);
+#if defined(GENERALS_ONLINE)
+			if (m_netV2) {
+				// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): a command inside the redundancy window is not retried, it goes out again as a redundant copy.
+				// Fast resend: the first resend counts from the first send, not from the last redundant copy, and the window does not hold it back.
+				const time_t sentAt = (fastResend && !msg->isRetried() && (timeLastSent != -1)) ? msg->getTimeFirstSent() : timeLastSent;
+				due = (timeLastSent == -1) || ((curtime - sentAt) > m_retryTime);
+				if (due && redundancy && !fastResend && (timeLastSent != -1) && ((curtime - msg->getTimeFirstSent()) <= redundancyWindow)) {
+					due = FALSE;
+				}
+			}
+#endif
+			if (due) {
 				notDone = packet->addCommand(msg);
 				if (notDone) {
 					// the msg command was added to the packet.
@@ -294,6 +336,11 @@ UnsignedInt Connection::doSend() {
 						if (timeLastSent != -1) {
 							++m_numRetries;
 							m_stats.noteRetry(curtime); // GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 2 (measurement only)
+#if defined(GENERALS_ONLINE)
+							if (m_netV2 && !msg->isRetried() && !fastResend) {
+								noteLossEvent(curtime, TRUE); // the command and all its copies were lost, or their acks were
+							}
+#endif
 						}
 						doRetryMetrics();
 						msg->setTimeLastSent(curtime);
@@ -302,9 +349,20 @@ UnsignedInt Connection::doSend() {
 						deleteInstance(msg);
 					}
 				}
+#if defined(GENERALS_ONLINE)
+				else if (m_netV2 && (packet->getNumCommands() > 0)) {
+					next = msg; // the packet is full, this one starts the next packet (retail skipped it until the next send)
+				}
+#endif
 			}
 			msg = next;
 		}
+
+#if defined(GENERALS_ONLINE)
+		if (m_netV2 && redundancy && notDone && (packet->getNumCommands() > 0)) {
+			addRedundantCommands(packet, curtime, redundancyWindow, redundancyDepth); // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+		}
+#endif
 
 		if (msg != nullptr) {
 			DEBUG_LOG(("didn't finish sending all commands in connection"));
@@ -360,6 +418,12 @@ NetCommandRef * Connection::processAck(UnsignedShort commandID, UnsignedByte ori
 		// Need to check for both the command ID and the player ID.
 		temp = temp->getNext();
 	}
+#if defined(GENERALS_ONLINE)
+	// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): an ack for a command not sent yet belongs to another command with the same id
+	if (m_netV2 && temp != nullptr && temp->getTimeLastSent() == -1) {
+		return nullptr;
+	}
+#endif
 	if (temp == nullptr) {
 		return nullptr;
 	}
@@ -376,6 +440,38 @@ NetCommandRef * Connection::processAck(UnsignedShort commandID, UnsignedByte ori
 	// late ack, not a loss (the rule GeneralsOnline's Connection uses).
 	{
 		const time_t now = timeGetTime();
+#if defined(GENERALS_ONLINE)
+		if (m_netV2) {
+			// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): a retried command was last sent after its first send, so its round trip would be too short.
+			// Redundant copies are not retries. Any ack of a copy counts as an ack of the first send.
+			const Bool fastResend = m_networkSettings.send.fast_resend;
+			if (temp->isRetried()) {
+				// an ack faster than any round trip so far answers the earlier send: the retry was for a late ack
+				if ((m_stats.getSampleCount() > 0) && ((now - temp->getTimeLastSent()) < (time_t)(0.9f * m_stats.getMinLatency()))) {
+					m_stats.noteLateAck(now);
+					if (fastResend) {
+						// unambiguous: it answers the first send, the slow acks that cause fast resends must not be missing from srtt
+						m_stats.noteAcked((Real)(now - temp->getTimeFirstSent()), now);
+					}
+				} else if (fastResend) {
+					// Karn: no sample from an ambiguous ack, so the burst event moves here from the resend because a slow ack is no loss
+					noteLossEvent(now, TRUE);
+				}
+			} else {
+				const Real rtt = (Real)(now - temp->getTimeFirstSent());
+				const Real srtt = m_stats.getLatency();
+				const Real lateMargin = (srtt > MinLateAckMargin) ? srtt : (Real)MinLateAckMargin;
+				if ((m_stats.getSampleCount() > 0) && ((rtt - srtt) > lateMargin)) {
+					noteLossEvent(now, FALSE); // an ack later than the smoothed round trip plus its own length, at least 50 ms
+				} else if ((temp->getTimeFirstRedundant() != -1) && (m_stats.getSampleCount() > 0)
+					&& ((now - temp->getTimeFirstRedundant()) >= (time_t)m_stats.getMinLatency() - m_frameGrouping / 2)) {
+					// the ack came too late to answer the first copy, a repeat repaired a loss
+					noteLossEvent(now, FALSE);
+				}
+				m_stats.noteAcked((Real)(now - temp->getTimeFirstSent()), now);
+			}
+		} else
+#endif
 		if (temp->isRetried()) {
 			if (m_stats.getSampleCount() > 0 && (Real)(now - temp->getTimeLastSent()) < 0.9f * m_stats.getMinLatency())
 				m_stats.noteLateAck(now);
@@ -424,6 +520,12 @@ void Connection::logStats(time_t now) {
 
 void Connection::setFrameGrouping(time_t frameGrouping) {
 	m_frameGrouping = frameGrouping;
+#if defined(GENERALS_ONLINE)
+	m_configuredFrameGrouping = frameGrouping; // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+	if (m_netV2) {
+		applyFrameGrouping();
+	}
+#endif
 //	m_retryTime = frameGrouping * 4;
 }
 
@@ -439,6 +541,266 @@ void Connection::doRetryMetrics() {
 //		m_retryTime = m_averageLatency * 1.5;
 	}
 }
+
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+// Adaptive command redundancy, GeneralsOnline's Connection. Only active when ConnectionManager called setNetV2(TRUE)
+// for an internet match whose peers all said HELLO with the netv2 protocol. The redundant copies are ordinary
+// commands in ordinary packets: a receiver that does not know about them just sees a duplicate, as after a retry.
+#if defined(GENERALS_ONLINE)
+void Connection::setLossProvider(LossProvider provider) {
+	s_lossProvider = provider;
+}
+
+void Connection::setPeerV2Provider(PeerV2Provider provider) {
+	s_peerV2Provider = provider;
+}
+
+Bool Connection::isPeerV2(Int slot) {
+	return (s_peerV2Provider != nullptr) && s_peerV2Provider(slot);
+}
+
+void Connection::setNetV2(Bool on, const NetworkSettings &settings, Bool unreliableTransport) {
+	m_netV2 = on;
+	m_networkSettings = settings;
+	m_unreliableTransport = on && unreliableTransport;
+	resetRedundancy();
+	if (on) {
+		applyFrameGrouping();
+	} else {
+		m_frameGrouping = m_configuredFrameGrouping;
+		m_retryTime = 2000;
+	}
+}
+
+void Connection::resetRedundancy() {
+	m_redundancyDepth = 0;
+	m_redundancyCap = 0;
+	m_lastLossEventTime = 0;
+	m_lastDepthChangeTime = 0;
+	m_queueSuspected = FALSE;
+}
+
+// While the redundancy depth is above 0 the connection sends at the lossy frame grouping, otherwise at the configured one.
+void Connection::applyFrameGrouping() {
+	time_t grouping = m_configuredFrameGrouping;
+	if (m_redundancyDepth > 0) {
+		const Int lossyFrames = m_networkSettings.send.frames_per_packet_lossy;
+		if (lossyFrames > 0) {
+			const time_t lossy = (time_t)(lossyFrames * 1000 / LOGICFRAMES_PER_SECOND);
+			if (lossy < grouping) {
+				grouping = lossy;
+			}
+		}
+	}
+	m_frameGrouping = grouping;
+}
+
+void Connection::setRedundancyDepth(Int depth, Int cap, time_t now) {
+	if (depth != m_redundancyDepth) {
+		m_lastDepthChangeTime = now;
+	}
+	m_redundancyDepth = depth;
+	m_stats.setRedundancyDepth(depth, cap);
+	applyFrameGrouping();
+}
+
+// How the packets to the peer fared according to the reports of the peer. FALSE when there are none, so nothing is gated on them.
+Bool Connection::getOutgoingLoss(float &lossPercent, Int &longestRun) {
+	PacketFeedback::Summary summary;
+	if (s_lossProvider == nullptr || !s_lossProvider(m_slot, TRUE, DataLossWindowMs, summary)) {
+		return FALSE;
+	}
+	lossPercent = summary.lossPercent;
+	longestRun = summary.longestRun;
+	return TRUE;
+}
+
+// A resend or a late ack on a link that loses nothing is delay, and repeating commands cannot help it.
+// TRUE when there is no packet feedback to say otherwise.
+Bool Connection::hasLossEvidence() {
+	PacketFeedback::Summary outLoss;
+	PacketFeedback::Summary inLoss;
+	if (s_lossProvider == nullptr) {
+		return TRUE;
+	}
+	const Bool hasOut = s_lossProvider(m_slot, TRUE, NETWORK_STATS_WINDOW_MS, outLoss);
+	const Bool hasIn = s_lossProvider(m_slot, FALSE, NETWORK_STATS_WINDOW_MS, inLoss);
+	if (!hasOut && !hasIn) {
+		return TRUE;
+	}
+	return (hasOut && (outLoss.lossPercent > 0.0f || outLoss.longestRun > 0)) || (hasIn && (inLoss.lossPercent > 0.0f || inLoss.longestRun > 0));
+}
+
+// A loss takes the depth to 2, a burst (all copies of a command lost) one deeper.
+void Connection::noteLossEvent(time_t now, Bool burst) {
+	if (!m_netV2 || !m_networkSettings.send.redundancy) {
+		return;
+	}
+
+	if (!hasLossEvidence()) {
+		return;
+	}
+
+	// a full queue loses packets because it is full, more copies would only fill it further
+	if (m_queueSuspected) {
+		return;
+	}
+
+	m_lastLossEventTime = now;
+
+	Int target = m_redundancyDepth;
+	if (m_redundancyDepth < StartDepth) {
+		target = StartDepth;
+	} else if (burst) {
+		// retries of commands sent before the last change say nothing about the new depth, one round trip has to pass
+		time_t settle = (time_t)(2.0f * m_stats.getLatency());
+		if (settle < MinAutoRedundancyWindow) {
+			settle = MinAutoRedundancyWindow;
+		}
+		if ((now - m_lastDepthChangeTime) >= settle) {
+			// a lost ack also leaves copies unacked: only a lost run of 2+ packets (peer report) counts as a burst
+			float outLoss = 0.0f;
+			Int outRun = 0;
+			if (!getOutgoingLoss(outLoss, outRun) || outRun >= DataLossBurstRun) {
+				target = m_redundancyDepth + 1;
+			}
+		}
+	}
+
+	if (target > m_redundancyCap) {
+		target = m_redundancyCap;
+	}
+	if (target != m_redundancyDepth) {
+		setRedundancyDepth(target, m_redundancyCap, now);
+	}
+}
+
+Bool Connection::isQueueBuilding(time_t now) {
+	enum { RECENT_MS = 3000, MIN_SAMPLES = 20, MIN_RISE_MS = 50 };
+	const time_t since = now - RECENT_MS;
+	if (m_stats.getSampleCountSince(since) < MIN_SAMPLES) {
+		return FALSE;
+	}
+	const Real low = m_stats.getMinLatency();
+	const Real recent = m_stats.getLatencyPercentile(50, since);
+	if (low <= 0.0f || recent < 2.0f * low || (recent - low) < (Real)MIN_RISE_MS) {
+		return FALSE;
+	}
+	float outLoss = 0.0f;
+	Int outRun = 0;
+	const Bool outLossing = getOutgoingLoss(outLoss, outRun) && outLoss >= 1.0f;
+	return outLossing || m_stats.getRetryPercent() >= 2.0f;
+}
+
+void Connection::updateRedundancy(time_t curtime, Bool &active, time_t &window, Int &depth) {
+	active = FALSE;
+	window = 0;
+	depth = 0;
+	m_retryTime = 2000;
+
+	const NetworkSettings::Send &sendSettings = m_networkSettings.send;
+	const Real srtt = m_stats.getLatency();
+	const time_t interval = (m_frameGrouping > 1) ? m_frameGrouping : 1;
+
+	if ((sendSettings.redundancy || m_unreliableTransport) && (srtt > 0.0f)) {
+		const Bool fastResend = sendSettings.fast_resend;
+		// the peer sends its acks with its next packet, up to one send interval after it got the command
+		time_t retry = (time_t)(srtt + (fastResend ? 2.0f : 4.0f) * m_stats.getJitter()) + interval;
+		if (retry < MinScaledRetryTime) {
+			retry = MinScaledRetryTime;
+		}
+		if (retry > (fastResend ? MaxFastRetryTime : MaxScaledRetryTime)) {
+			retry = fastResend ? MaxFastRetryTime : MaxScaledRetryTime;
+		}
+		m_retryTime = retry;
+	}
+
+	if (!sendSettings.redundancy) {
+		if (m_redundancyDepth != 0) {
+			setRedundancyDepth(0, 0, curtime);
+		}
+		return;
+	}
+
+	// the deepest depth covers the longest burst for the current send interval
+	Int cap = (Int)((sendSettings.redundancy_burst_ms + interval - 1) / interval);
+	if (cap > ConnectionStats::MAX_REDUNDANCY_DEPTH) {
+		cap = ConnectionStats::MAX_REDUNDANCY_DEPTH;
+	}
+	if (cap < 1) {
+		cap = 1;
+	}
+
+	if (cap != m_redundancyCap) {
+		m_redundancyCap = cap;
+		if (m_redundancyDepth > cap) {
+			setRedundancyDepth(cap, cap, curtime);
+		}
+	}
+
+	const Bool queue = isQueueBuilding(curtime);
+	m_queueSuspected = queue;
+	if (queue && m_redundancyDepth > 0) {
+		// one step per settle time, the next round trips show whether the queue drains
+		time_t settle = (time_t)(2.0f * srtt);
+		if (settle < MinAutoRedundancyWindow) {
+			settle = MinAutoRedundancyWindow;
+		}
+		if ((curtime - m_lastDepthChangeTime) >= settle) {
+			setRedundancyDepth(m_redundancyDepth - 1, cap, curtime);
+		}
+	}
+
+	if ((m_redundancyDepth > 0) && ((curtime - m_lastLossEventTime) >= NETWORK_STATS_WINDOW_MS)) {
+		setRedundancyDepth(m_redundancyDepth - 1, cap, curtime);
+		m_lastLossEventTime = curtime;
+	}
+	m_stats.setRedundancyDepth(m_redundancyDepth, cap);
+
+	depth = m_redundancyDepth;
+	active = (depth > 0);
+
+	window = sendSettings.redundancy_window_ms;
+	if (window <= 0) {
+		window = (time_t)(2.0f * srtt);
+		if (window < MinAutoRedundancyWindow) {
+			window = MinAutoRedundancyWindow;
+		}
+	}
+}
+
+// Fills the rest of the packet with young un-acked commands, so the next packet repairs a loss without a retry.
+void Connection::addRedundantCommands(NetPacket *packet, time_t curtime, time_t window, Int depth) {
+	NetCommandRef *candidates[MaxRedundantCandidates];
+	Int count = 0;
+	const time_t interval = (m_frameGrouping > 1) ? m_frameGrouping : 1; // a command sent in this packet is younger than this
+
+	NetCommandRef *ref = m_netCommandList->getFirstMessage();
+	while ((ref != nullptr) && (count < MaxRedundantCandidates)) {
+		const time_t timeLastSent = ref->getTimeLastSent();
+		if ((timeLastSent != -1) && CommandRequiresAck(ref->getCommand())
+			&& ((curtime - timeLastSent) >= interval) && ((curtime - ref->getTimeFirstSent()) <= window)
+			&& (ref->getRedundantCopies() < depth)) {
+			Int slot = count;
+			while ((slot > 0) && (candidates[slot - 1]->getTimeFirstSent() > ref->getTimeFirstSent())) {
+				candidates[slot] = candidates[slot - 1];
+				--slot;
+			}
+			candidates[slot] = ref;
+			++count;
+		}
+		ref = ref->getNext();
+	}
+
+	for (Int i = 0; i < count; ++i) {
+		if (!packet->addCommand(candidates[i])) {
+			break;
+		}
+		candidates[i]->noteRedundantCopy(curtime);
+		candidates[i]->setTimeLastSentNoRetry(curtime); // not a retry, so the round trip is still taken from the first send
+	}
+}
+#endif
 
 #if defined(RTS_DEBUG)
 void Connection::debugPrintCommands() {

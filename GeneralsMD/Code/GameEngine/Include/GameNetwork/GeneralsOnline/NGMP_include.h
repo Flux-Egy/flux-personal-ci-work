@@ -18,7 +18,14 @@ enum class ELogVerbosity
 enum class ENetworkChannel : BYTE
 {
 	NETWORK_CHANNEL_GAME = 0,
-	NETWORK_CHANNEL_AC = 1
+	NETWORK_CHANNEL_AC = 1,
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2: the other ids of GeneralsOnline's table, then Flux's own (table in GXNetV2.h)
+	NETWORK_CHANNEL_PING = 2,	// GeneralsOnline only, not used by Flux
+	NETWORK_CHANNEL_KEYS = 3,	// match signing keys (GeneralsOnline layout)
+	NETWORK_CHANNEL_START = 4,	// GeneralsOnline only, not used by Flux
+	NETWORK_CHANNEL_SELECT = 5,	// GeneralsOnline only, not used by Flux
+	NETWORK_CHANNEL_HELLO = 6,	// Flux protocol handshake, reliable
+	NETWORK_CHANNEL_GAME_V2 = 7	// Flux game packet with the packet envelope
 };
 
 #define CHECK_MAIN_THREAD assert(std::this_thread::get_id() == NGMP_OnlineServicesManager::g_MainThreadID);

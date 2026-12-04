@@ -12,6 +12,7 @@
 #include "Common/GameAudio.h"
 #include "GameClient/Display.h"
 #include "GameClient/GameFont.h"
+#include "GameClient/GXUiScale.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GlobalLanguage.h"
 #include "GameClient/Image.h"
@@ -44,16 +45,70 @@ namespace
 	}
 }
 
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 Units follow the layout the overlay sits on (centre-uniform shell mode of
+// GXUiScale), so the badge and its panel line up with the screen's windows; stretched over the display without one.
+static const char *s_gxUiLayout = nullptr;
+
+// GeneralsX @tweak Flux Build 05/12/2026 v1.5 the resolved transform is cached per layout name pointer and window generation
+// (forLayout builds a string and searches a map). The map nodes are stable, only an unloaded layout is not cached.
+static const GXUiScale::Transform *s_gxUiCached = nullptr;
+static Int s_gxUiCachedGen = -1;
+
+void GXUISetLayout(const char *layoutFile)
+{
+	if (layoutFile != s_gxUiLayout)
+		s_gxUiCached = nullptr;
+	s_gxUiLayout = layoutFile;
+}
+
+static const GXUiScale::Transform &gxUiTransform()
+{
+	if (TheDisplay != nullptr)
+	{
+		if (s_gxUiLayout != nullptr)
+		{
+			const Int gen = GXUiScale::generation();
+			if (s_gxUiCached != nullptr && s_gxUiCachedGen == gen)
+				return *s_gxUiCached;
+			const GXUiScale::Transform &t = GXUiScale::forLayout(s_gxUiLayout);
+			if (t.unitX > 0.0f)
+			{
+				s_gxUiCached = &t;
+				s_gxUiCachedGen = gen;
+				return t;
+			}
+		}
+		return GXUiScale::shellDefault();
+	}
+	return GXUiScale::forLayout("");
+}
+
 Int GXUIScaleX(Int units)
 {
-	const Int display = (TheDisplay != nullptr) ? (Int)TheDisplay->getWidth() : 800;
-	return (units * display + 400) / 800;
+	if (TheDisplay == nullptr)
+		return units;
+	return (Int)(gxUiTransform().unitSizeX((Real)units) + 0.5f);
 }
 
 Int GXUIScaleY(Int units)
 {
-	const Int display = (TheDisplay != nullptr) ? (Int)TheDisplay->getHeight() : 600;
-	return (units * display + 300) / 600;
+	if (TheDisplay == nullptr)
+		return units;
+	return (Int)(gxUiTransform().unitSizeY((Real)units) + 0.5f);
+}
+
+Int GXUIPosX(Int units)
+{
+	if (TheDisplay == nullptr)
+		return units;
+	return (Int)(gxUiTransform().unitPosX((Real)units) + 0.5f);
+}
+
+Int GXUIPosY(Int units)
+{
+	if (TheDisplay == nullptr)
+		return units;
+	return (Int)(gxUiTransform().unitPosY((Real)units) + 0.5f);
 }
 
 GameFont *GXUIFont(Int pointSize, Bool bold)

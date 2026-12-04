@@ -7,6 +7,7 @@
 #include "GameNetwork/GeneralsOnline/NGMP_include.h"
 #include "GameNetwork/GeneralsOnline/NGMP_interfaces.h"
 #include "GameNetwork/GeneralsOnline/NetworkMesh.h"
+#include "Common/GXNetV2.h" // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2
 
 #ifdef _INTERNAL
 // for occasional debugging...
@@ -88,25 +89,9 @@ Bool NextGenTransport::doRecv(void)
     std::map<int64_t, PlayerConnection>& connections = pMesh->GetAllConnections();
     for (auto& kvPair : connections)
     {
-        SteamNetworkingMessage_t* pMsg[255] = { nullptr };
-        int numPackets = kvPair.second.Recv(pMsg);
-
-        if (numPackets <= 0)
-            continue;
-
-        if (numPackets > static_cast<int>(std::size(pMsg)))
+        // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2: one frame handler for both ways of receiving
+        auto processFrame = [&](const void* framePtr, uint32_t frameSize)
         {
-            NetworkLog(ELogVerbosity::LOG_RELEASE,
-                "Game Packet Recv: numPackets (%d) > pMsg capacity (%zu), clamping",
-                numPackets, std::size(pMsg));
-            numPackets = static_cast<int>(std::size(pMsg));
-        }
-
-        for (int iPacket = 0; iPacket < numPackets; ++iPacket)
-        {
-            SteamNetworkingMessage_t* msg = pMsg[iPacket];
-            if (!msg)
-                continue;
 
             // GeneralsX @bugfix Android port 13/09/2026 The first byte says which
             // channel the packet belongs to -- one connection carries the game and
@@ -115,29 +100,52 @@ Bool NextGenTransport::doRecv(void)
             // why a PC-hosted match logged "BAD MAGIC - expected 0xF00D, got
             // 0x0D00" for every packet and never started. See PlayerConnection::
             // SendGamePacket for the matching prefix on the way out.
-            if (msg->m_cbSize < sizeof(ENetworkChannel))
+            if (frameSize < sizeof(ENetworkChannel))
             {
                 NetworkLog(ELogVerbosity::LOG_RELEASE,
                     "Game Packet Recv: Dropping packet with no channel byte (%u bytes)",
-                    msg->m_cbSize);
-                msg->Release();
-                continue;
+                    frameSize);
+                    return;
             }
 
             const ENetworkChannel channel =
-                static_cast<ENetworkChannel>(*static_cast<const BYTE*>(msg->m_pData));
+                static_cast<ENetworkChannel>(*static_cast<const BYTE*>(framePtr));
 
-            if (channel != ENetworkChannel::NETWORK_CHANNEL_GAME)
+            // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2: the protocol handshake rides on its own channel
+            if (channel == ENetworkChannel::NETWORK_CHANNEL_HELLO)
+            {
+                pMesh->OnHello(kvPair.second.m_userID, static_cast<const uint8_t*>(framePtr), frameSize);
+                return;
+            }
+
+            if (channel == ENetworkChannel::NETWORK_CHANNEL_KEYS)
+            {
+                pMesh->OnKeyAnnouncement(kvPair.second.m_userID, static_cast<const uint8_t*>(framePtr) + 1, frameSize - 1);
+                return;
+            }
+
+            if (channel != ENetworkChannel::NETWORK_CHANNEL_GAME && !(channel == ENetworkChannel::NETWORK_CHANNEL_GAME_V2 && GXNetV2::enabled()))
             {
                 // Anticheat traffic shares the connection and is not ours to read.
-                msg->Release();
-                continue;
+                    return;
+            }
+
+            // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): a GAME_V2 packet carries the packet envelope (sequence number, loss feedback) before the game packet
+            size_t envelopeSize = 0;
+            if (channel == ENetworkChannel::NETWORK_CHANNEL_GAME_V2)
+            {
+                envelopeSize = kvPair.second.ConsumeEnvelope(static_cast<const uint8_t*>(framePtr) + sizeof(ENetworkChannel), frameSize - sizeof(ENetworkChannel));
+                if (envelopeSize == 0)
+                {
+                    NetworkLog(ELogVerbosity::LOG_RELEASE, "Game Packet Recv: Dropping packet with a bad envelope from user %lld", static_cast<long long>(kvPair.second.m_userID));
+                    return;
+                }
             }
 
             const unsigned char* const wire =
-                static_cast<const unsigned char*>(msg->m_pData) + sizeof(ENetworkChannel);
+                static_cast<const unsigned char*>(framePtr) + sizeof(ENetworkChannel) + envelopeSize;
             const uint32_t numBytes =
-                msg->m_cbSize - static_cast<uint32_t>(sizeof(ENetworkChannel));
+                frameSize - static_cast<uint32_t>(sizeof(ENetworkChannel) + envelopeSize);
 
             NetworkLog(ELogVerbosity::LOG_DEBUG,
                 "[GAME PACKET] Received message of size %u from user %lld",
@@ -149,8 +157,7 @@ Bool NextGenTransport::doRecv(void)
                 NetworkLog(ELogVerbosity::LOG_RELEASE,
                     "Game Packet Recv: Dropping packet smaller than header (%u < %zu)",
                     numBytes, sizeof(TransportMessageHeader));
-                msg->Release();
-                continue;
+                    return;
             }
 
             // Max bytes we ever expect from the wire:
@@ -163,8 +170,7 @@ Bool NextGenTransport::doRecv(void)
                 NetworkLog(ELogVerbosity::LOG_RELEASE,
                     "Game Packet Recv: Dropping packet too large (%u > %u)",
                     numBytes, maxWireSize);
-                msg->Release();
-                continue;
+                    return;
             }
 
             // Clear incomingMessage, then copy header + payload region only
@@ -185,8 +191,7 @@ Bool NextGenTransport::doRecv(void)
                 NetworkLog(ELogVerbosity::LOG_RELEASE,
                     "Game Packet Recv: Dropping packet, payloadLen (%u) > incoming buffer (%zu)",
                     payloadLen, sizeof(incomingMessage.data));
-                msg->Release();
-                continue;
+                    return;
             }
 
             // Copy payload into data[]
@@ -200,7 +205,6 @@ Bool NextGenTransport::doRecv(void)
             // Length is bounded by sizeof(data), so cast is safe
             incomingMessage.length = static_cast<Int>(payloadLen);
 
-            msg->Release();
 
 #if defined(RTS_DEBUG) || defined(RTS_INTERNAL)
             if (m_usePacketLoss)
@@ -208,7 +212,7 @@ Bool NextGenTransport::doRecv(void)
                 if (TheGlobalData->m_packetLoss >= GameClientRandomValue(0, 100))
                 {
                     // Simulated packet loss
-                    continue;
+                    return;
                 }
             }
 #endif
@@ -241,7 +245,7 @@ Bool NextGenTransport::doRecv(void)
                 }
                 m_unknownPackets[m_statisticsSlot]++;
                 m_unknownBytes[m_statisticsSlot] += numBytes;
-                continue;
+                return;
             }
 
             m_incomingPackets[m_statisticsSlot]++;
@@ -298,6 +302,32 @@ Bool NextGenTransport::doRecv(void)
                 ++numRead;
                 bRet = TRUE;
             }
+        };
+
+        if (GXNetV2::enabled())
+        {
+            // netv2: through the ported GnsPeerTransport
+            kvPair.second.ReceiveFrames(255, [&](const uint8_t* data, uint32_t len, int64_t) { processFrame(data, len); });
+            continue;
+        }
+
+        // gx_netv1.txt: the old direct receive
+        SteamNetworkingMessage_t* pMsg[255] = { nullptr };
+        int numPackets = kvPair.second.Recv(pMsg);
+
+        if (numPackets <= 0)
+            continue;
+
+        if (numPackets > static_cast<int>(std::size(pMsg)))
+            numPackets = static_cast<int>(std::size(pMsg));
+
+        for (int iPacket = 0; iPacket < numPackets; ++iPacket)
+        {
+            SteamNetworkingMessage_t* msg = pMsg[iPacket];
+            if (!msg)
+                continue;
+            processFrame(msg->m_pData, static_cast<uint32_t>(msg->m_cbSize));
+            msg->Release();
         }
     }
 

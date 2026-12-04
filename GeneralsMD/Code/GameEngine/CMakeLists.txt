@@ -140,6 +140,9 @@ set(GAMEENGINE_SRC
 #    Include/GameClient/Anim2D.h
     Include/GameClient/AnimateWindowManager.h
     Include/GameClient/GXUIKit.h
+    Include/GameClient/GXUIDraw.h
+    Include/GameClient/GXCommunicator.h
+    Include/GameClient/GXWelcomePanel.h
     Include/GameClient/GXOptionsTabs.h
     Include/GameClient/GXUserSection.h
     Include/GameClient/CampaignManager.h
@@ -758,6 +761,9 @@ set(GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/ExtrasMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GameInfoWindow.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GXUIKit.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GXUIDraw.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GXCommunicator.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GXWelcomePanel.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GXOptionsTabs.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GXUserSection.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/KeyboardOptionsMenu.cpp
@@ -1284,6 +1290,9 @@ target_link_libraries(z_gameengine PUBLIC CURL::libcurl)
 if(ANDROID)
     find_package(OpenSSL REQUIRED)
     target_link_libraries(z_gameengine PUBLIC OpenSSL::Crypto)
+    # GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2: MatchKeys (Ed25519 peer keys of GeneralsOnline) needs it
+    target_sources(z_gameengine PRIVATE Source/GameNetwork/MatchKeys.cpp Include/GameNetwork/MatchKeys.h)
+    target_compile_definitions(z_gameengine PUBLIC GX_MATCHKEYS=1)
 endif()
 
 # GeneralsX @feature Android port 12/07/2026 Valve GameNetworkingSockets for

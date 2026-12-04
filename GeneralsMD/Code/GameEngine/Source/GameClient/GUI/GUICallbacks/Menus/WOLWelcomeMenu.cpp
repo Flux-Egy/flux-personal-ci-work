@@ -47,6 +47,7 @@
 #include "Common/PlayerTemplate.h"
 
 #include "GameClient/GXUserSection.h"
+#include "GameClient/GXWelcomePanel.h" // GeneralsX @feature Flux Build 05/12/2026 v1.5 PC-style welcome dashboard (from GeneralsOnline genonline-client v2026.11, GPL)
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/Display.h"
 #include "GameClient/WindowLayout.h"
@@ -357,6 +358,7 @@ static void gxPollAndroidPlayers()
 static void updateNumPlayersOnline()
 {
 	s_gxShownAndroid = gxAndroidPlayersText(); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 what this draw shows
+	GXWelcomePanelSetPlayers(lastNumPlayersOnline, s_gxShownAndroid); // GeneralsX @feature Flux Build 05/12/2026 v1.5 the dashboard's ONLINE cell and MOTD line
 	GameWindow *playersOnlineWindow = TheWindowManager->winGetWindowFromId(
 		nullptr, NAMEKEY("WOLWelcomeMenu.wnd:StaticTextNumPlayersOnline") );
 
@@ -627,6 +629,22 @@ void UpdateLocalPlayerStats()
 	}
 }
 
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 hides the retail windows the dashboard replaces (all lookups elsewhere keep working: hidden windows still take text)
+static void gxHideLegacyWelcomeWindows()
+{
+	static const char *const names[] = {
+		"WOLWelcomeMenu.wnd:InfoListbox", "WOLWelcomeMenu.wnd:PlayerInfoParent", "WOLWelcomeMenu.wnd:ButtonBuddies"
+	};
+	for (const char *name : names)
+	{
+		GameWindow *window = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY(name));
+		if (window != nullptr && !window->winIsHidden())
+		{
+			window->winHide(TRUE);
+		}
+	}
+}
+
 static Bool raiseMessageBoxes = FALSE;
 //-------------------------------------------------------------------------------------------------
 /** Initialize the WOL Welcome Menu */
@@ -778,7 +796,10 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 	// Show Menu
 	layout->hide( FALSE );
 	// GeneralsX @feature Flux Build 04/12/2026 v1.5 the player's badge and profile panel (GXUserSection, from GeneralsOnline genonline-client v2026.11, GPL)
-	GXUserSectionShow(parentWOLWelcome);
+	GXUserSectionShow(parentWOLWelcome, 792, 6, "Menus/WOLWelcomeMenu.wnd"); // GeneralsX @tweak Flux Build 05/12/2026 v1.5 follows the layout's shell transform
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 the dashboard replaces the retail MOTD box, player info and Buddies button (they stay in the layout, hidden)
+	GXWelcomePanelShow();
+	gxHideLegacyWelcomeWindows();
 
 	// Set Keyboard to Main Parent
 	TheWindowManager->winSetFocus( parentWOLWelcome );
@@ -848,6 +869,7 @@ void WOLWelcomeMenuInit( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 void WOLWelcomeMenuShutdown( WindowLayout *layout, void *userData )
 {
+	GXWelcomePanelHide(); // GeneralsX @feature Flux Build 05/12/2026 v1.5 always, even when Init stopped half way
 	// GeneralsX @feature Flux Build 04/12/2026 v1.5 the player's badge and profile panel (GXUserSection, from GeneralsOnline genonline-client v2026.11, GPL)
 	GXUserSectionHide();
 
@@ -886,7 +908,10 @@ void WOLWelcomeMenuUpdate( WindowLayout * layout, void *userData)
 		shutdownComplete(layout);
 
 	if (!isShuttingDown)
+	{
 		gxPollAndroidPlayers(); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
+		gxHideLegacyWelcomeWindows();
+	}
 
 	if (raiseMessageBoxes)
 	{

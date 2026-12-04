@@ -46,6 +46,7 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/Display.h"
+#include "GameClient/GXUiScale.h"
 #include "WW3D2/dx8wrapper.h"
 #include "GameClient/View.h"
 #include "GameClient/Shell.h"
@@ -3055,6 +3056,10 @@ void SDL3GameEngine::init(void)
 		if (start == nullptr || sscanf(start, "%dx%d", &s_gxWindowW, &s_gxWindowH) != 2 || s_gxWindowW <= 0 || s_gxWindowH <= 0)
 			SDL_GetWindowSizeInPixels(m_SDLWindow, &s_gxWindowW, &s_gxWindowH);
 	}
+#if defined(__ANDROID__)
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 The shell layouts keep square proportions on the glass (GXUiScale.h).
+	GXUiScale::setWindowSize(s_gxWindowW, s_gxWindowH);
+#endif
 	m_IsInitialized = true;
 	m_IsActive = true;
 
@@ -3930,6 +3935,10 @@ void SDL3GameEngine::applyWindowResolution(int width, int height)
 	const int oldWinW = s_gxWindowW, oldWinH = s_gxWindowH;
 	s_gxWindowW = width;
 	s_gxWindowH = height;
+#if defined(__ANDROID__)
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 Before the layouts are rebuilt below (GXUiScale.h).
+	GXUiScale::setWindowSize(width, height);
+#endif
 	// The player's resolution: what the display is at, unless this handler put it there (a size it
 	// had to shrink for a smaller window comes back when the window grows again).
 	if (s_gxWantedW <= 0 || (int)TheDisplay->getWidth() != s_gxAppliedW || (int)TheDisplay->getHeight() != s_gxAppliedH) {
@@ -3957,6 +3966,12 @@ void SDL3GameEngine::applyWindowResolution(int width, int height)
 	    (UnsignedInt)gameH == TheDisplay->getHeight()) {
 		s_gxAppliedW = gameW;
 		s_gxAppliedH = gameH;
+#if defined(__ANDROID__)
+		// GeneralsX @bugfix Flux Build 05/12/2026 v1.5 Same game resolution but another window shape: the shell layouts'
+		// transforms depend on the pixel aspect, so the menus are rebuilt too (same sequence as below).
+		if ((oldWinW != width || oldWinH != height) && TheShell != nullptr && TheShell->isShellActive())
+			TheShell->recreateWindowLayouts();
+#endif
 		return;
 	}
 

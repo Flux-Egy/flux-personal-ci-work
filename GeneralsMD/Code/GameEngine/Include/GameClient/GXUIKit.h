@@ -15,6 +15,10 @@ class GameFont;
 /** 800x600 layout units to screen pixels (GO's winScaleRounded against the display size). */
 Int GXUIScaleX(Int units);
 Int GXUIScaleY(Int units);
+/** GeneralsX @feature Flux Build 05/12/2026 v1.5 Where a layout unit lands on screen (the size functions above give lengths). The layout the overlay sits on, e.g. "Menus/WOLWelcomeMenu.wnd" (nullptr: a full 800x600 shell layout). */
+Int GXUIPosX(Int units);
+Int GXUIPosY(Int units);
+void GXUISetLayout(const char *layoutFile);
 
 /** A font of the layout size (points are scaled for the resolution like every other font). */
 GameFont *GXUIFont(Int pointSize, Bool bold);

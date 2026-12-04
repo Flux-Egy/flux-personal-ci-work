@@ -22,13 +22,16 @@ Owner decisions that span several releases. Each item says what is decided, why,
 - Merge rule: into `v1.4.5-community` only after crash-free play and no desync against 12214 (no CRC change is expected).
 
 ### `v2-network-overhaul` (GeneralsOnline netcode)
-1. GNS peer transport (`PeerTransport`, `GnsNetworkConfig`, `GnsPeerNetwork`) behind `gx_netv2.txt`; GO's STUN/TURN, no
-   server of our own.
-2. Measurement only: `ConnectionStats` (round trip, loss, cushion, stalls, `RunAheadSpikeController`), shown in the overlay.
-3. Adaptive command redundancy (`Connection.cpp`, packet feedback).
-4. The run-ahead controller and its metrics message: **breaks compatibility**, released only when everyone updates together.
-   Safe defaults for `input_delay.*` / `send.*` when the service does not send them; official values to ask GeneralsOnline.
-5. Peer traffic authentication (`MatchKeys`): breaks compatibility.
+Status 05/12/2026, branch `v1.5-netcode` (part of 12223), one commit per step:
+1. DONE: GNS peer transport on by default; kill switch `gx_netv1.txt` (or env `GX_NETV1`) gives the old behaviour.
+2. DONE: adaptive command redundancy and the packet feedback envelope (channel 7, only after both peers said HELLO v2).
+3. DONE: the run-ahead cushion controller and its metrics message (new layout on internet netv2 matches only).
+   The controller only picks the number the packet router sends in the ordinary run ahead command.
+4. DONE (exchange only): MatchKeys Ed25519 keys swapped on channel 3. Failed checks are logged and counted, nobody is
+   refused or kicked. Signing of game packets, the start blocker on keys and relayed-frame signatures are NOT ported.
+5. DONE: protocol/version gate: HELLO on channel 6; the host blocks the start with an old peer and says so once in lobby chat.
+Not ported: GO anticheat (channel 1), PING/START/SELECT channels (2, 4, 5 reserved), direct-send, start run-ahead handshake.
+Cross-play with GeneralsOnline stays OFF. Needs a test on two devices before release.
 
 ## Planned (not started)
 

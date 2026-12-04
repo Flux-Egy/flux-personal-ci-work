@@ -30,7 +30,9 @@ import java.nio.charset.StandardCharsets;
 final class NewsFeed {
     private static final String URL_NEWS = "https://flux-presence.flux-generals.workers.dev/v1/news";
     private static final String PREFS = "flux_news";
-    private static final long REFRESH_MS = 60L * 60L * 1000L;
+    // GeneralsX @tweak Flux Build 05/12/2026 v1.5 (owner) new news shows at the next opening of the launcher: asked at
+    // every Home page build, at most once a minute (was hourly). The Worker answers with no-store, a few hundred bytes.
+    private static final long REFRESH_MS = 60L * 1000L;
 
     private NewsFeed() {}
 

@@ -8,6 +8,9 @@
 
 #include "GameClient/GXUserSection.h"
 #include "GameClient/GXUIKit.h"
+#include "GameClient/GXCommunicator.h"
+#include "GameClient/GXUIDraw.h"
+#include "GameNetwork/RankPointValue.h"
 
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
@@ -35,9 +38,10 @@ constexpr Int BADGE_HEIGHT = 32;
 constexpr Int BADGE_MAX_WIDTH = 200;
 constexpr Int BADGE_PADDING = 6;
 constexpr Int BADGE_GAP = 6;
+constexpr Int COMM_GAP = 6;
 constexpr Int PANEL_WIDTH = 220;
 constexpr Int PANEL_PADDING = 8;
-constexpr Int PANEL_AVATAR = 40;
+constexpr Int PANEL_AVATAR = 48;
 constexpr Int PANEL_STATS = 30;
 constexpr Int PANEL_BUTTON_HEIGHT = 26;
 constexpr Int PANEL_GAP = 5;
@@ -57,6 +61,11 @@ struct PanelHit
 };
 
 GameWindow *s_badge = nullptr;
+GameWindow *s_parent = nullptr; // the screen's parent: badge and communicator button are its children (positions are parent-relative)
+GameWindow *s_comm = nullptr;
+Int s_commLeft = 0;
+Int s_commRight = 0;
+Bool s_commHovered = FALSE;
 GameWindow *s_catcher = nullptr;
 GameWindow *s_panel = nullptr;
 DisplayString *s_textName = nullptr;
@@ -64,8 +73,8 @@ DisplayString *s_textRegular = nullptr;
 DisplayString *s_textSmall = nullptr;
 DisplayString *s_textTiny = nullptr;
 Bool s_hovered = FALSE;
-Int s_rightUnits = 759;
-Int s_bottomUnits = 592;
+Int s_rightUnits = 792;
+Int s_topUnits = 6;
 Int s_badgeLeft = 0;
 Int s_badgeTop = 0;
 Int s_badgeRight = 0;
@@ -129,47 +138,10 @@ void drawText(DisplayString *string, const UnicodeString &text, Int x, Int y, In
 	string->draw(x, y, color, GameMakeColor(0, 0, 0, 255));
 }
 
-// A filled disc of horizontal spans, so it needs no art.
-void drawDisc(Int left, Int top, Int size, Color color)
+// GeneralsX @tweak Flux Build 05/12/2026 v1.5 the shapes live in GXUIDraw now and take a width and a height (square on the glass)
+void drawAvatar(const UnicodeString &name, Int left, Int top, Int width, Int height)
 {
-	const Real radius = size / 2.0f;
-	for (Int row = 0; row < size; ++row)
-	{
-		const Real dy = row + 0.5f - radius;
-		const Real half = sqrtf((std::max)(0.0f, radius * radius - dy * dy));
-		const Int x0 = left + (Int)(radius - half + 0.5f);
-		const Int x1 = left + (Int)(radius + half + 0.5f);
-		if (x1 > x0)
-		{
-			TheDisplay->drawFillRect(x0, top + row, x1 - x0, 1, color);
-		}
-	}
-}
-
-// The down arrow of the badge as a filled triangle.
-void drawArrow(Int left, Int top, Int width, Color color)
-{
-	const Int height = (std::max)(2, width / 2);
-	for (Int row = 0; row < height; ++row)
-	{
-		const Int inset = (row * width) / (2 * height);
-		TheDisplay->drawFillRect(left + inset, top + row, (std::max)(1, width - 2 * inset), 1, color);
-	}
-}
-
-// The plain placeholder square: no avatar art is cached by this client.
-void drawAvatar(const UnicodeString &name, Int left, Int top, Int size)
-{
-	TheDisplay->drawFillRect(left, top, size, size, GameMakeColor(14, 18, 52, 255));
-	GXUIDrawFrame(GXUIColorLine(), left, top, size, size);
-	if (name.getLength() > 0 && s_textRegular != nullptr)
-	{
-		UnicodeString initial;
-		initial.concat((WideChar)towupper(name.getCharAt(0)));
-		const Int width = textWidth(s_textRegular, initial);
-		const Int height = textHeight(s_textRegular);
-		drawText(s_textRegular, initial, left + (size - width) / 2, top + (size - height) / 2, left + size, GXUIColorMuted());
-	}
+	GXUIDrawAvatar(s_textRegular, name, left, top, width, height);
 }
 
 // The local stats come from the cache the welcome screen and the stats requests fill.
@@ -300,6 +272,7 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	const Int padding = GXUIScaleX(PANEL_PADDING);
 	const Int gap = GXUIScaleY(PANEL_GAP);
 	const Int avatar = GXUIScaleY(PANEL_AVATAR);
+	const Int avatarW = GXUIScaleX(PANEL_AVATAR);
 	const Int buttonHeight = GXUIScaleY(PANEL_BUTTON_HEIGHT);
 	const Int statsHeight = GXUIScaleY(PANEL_STATS);
 	const Int width = GXUIScaleX(PANEL_WIDTH);
@@ -309,8 +282,8 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	const Int displayHeight = (Int)TheDisplay->getHeight();
 	Int left = (std::min)(s_badgeRight, displayWidth) - width;
 	left = (std::max)(0, left);
-	// Opens upwards from a badge in the lower half of the screen, downwards from one in the upper half.
-	Int top = (s_badgeTop + s_badgeBottom) / 2 > displayHeight / 2 ? s_badgeTop - GXUIScaleY(2) - height : s_badgeBottom + GXUIScaleY(2);
+	// GeneralsX @tweak Flux Build 05/12/2026 v1.5 the header is at the top, the panel always opens downwards
+	Int top = s_badgeBottom + GXUIScaleY(2);
 	top = (std::max)(0, (std::min)(top, displayHeight - height));
 	window->winSetPosition(left, top);
 	window->winSetSize(width, height);
@@ -323,9 +296,8 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	Int y = top + padding;
 
 	const UnicodeString name(s_displayName.c_str());
-	drawAvatar(name, textLeft, y, avatar);
-	const Int nameLeft = textLeft + avatar + GXUIScaleX(8);
-	const Int half = avatar / 2;
+	drawAvatar(name, textLeft, y, avatarW, avatar);
+	const Int nameLeft = textLeft + avatarW + GXUIScaleX(8);
 
 	// "Name#1234": the discriminator, when the display name carries one, in the muted colour.
 	UnicodeString namePart(name);
@@ -344,7 +316,14 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 			tagPart.concat(name.getCharAt(i));
 		}
 	}
-	const Int nameY = y + (half - textHeight(s_textRegular)) / 2;
+	// GeneralsX @tweak Flux Build 05/12/2026 v1.5 three rows next to the avatar: name#tag, rank line, status (GO 2026.11 rc.5)
+	PSPlayerStats stats;
+	const Bool hasStats = localStats(stats);
+	const Int nameH = textHeight(s_textRegular);
+	const Int smallH = textHeight(s_textSmall);
+	const Int rowGap = GXUIScaleY(2);
+	const Int blockH = nameH + 2 * smallH + 2 * rowGap;
+	const Int nameY = y + (avatar - blockH) / 2;
 	const Int nameWidth = textWidth(s_textRegular, namePart);
 	drawText(s_textRegular, namePart, nameLeft, nameY, textRight, white);
 	if (!tagPart.isEmpty())
@@ -352,15 +331,28 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 		drawText(s_textRegular, tagPart, nameLeft + nameWidth, nameY, textRight, muted);
 	}
 
-	// Status row: display only, this client's protocol has no presence status to change.
+	// Rank line: the rank name from the stats cache ("Private" while no stats arrived).
+	Int rankIndex = 0;
+	if (hasStats && TheRankPointValues != nullptr)
+	{
+		const Int rankPoints = CalculateRank(stats);
+		while (rankIndex + 1 < MAX_RANKS && rankPoints >= TheRankPointValues->m_ranks[rankIndex + 1])
+		{
+			++rankIndex;
+		}
+	}
+	AsciiString rankKey;
+	rankKey.format("GUI:GSRank%d", rankIndex);
+	drawText(s_textSmall, TheGameText->FETCH_OR_SUBSTITUTE(rankKey.str(), L"Private"), nameLeft, nameY + nameH + rowGap, textRight, muted);
+
+	// Status row: display only, this client's protocol has no presence status to change (see GXPresenceSetStatus).
 	const Int dot = (std::max)(4, GXUIScaleY(8));
-	const Int statusY = y + half + (half - textHeight(s_textSmall)) / 2;
-	drawDisc(nameLeft, y + half + (half - dot) / 2, dot, GameMakeColor(56, 224, 122, 255));
-	drawText(s_textSmall, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOPresenceOnline", L"Online"), nameLeft + dot + GXUIScaleX(5), statusY, textRight, muted);
+	const Int dotW = (std::max)(4, GXUIScaleX(8));
+	const Int statusY = nameY + nameH + smallH + 2 * rowGap;
+	GXUIDrawDisc(nameLeft, statusY + (smallH - dot) / 2, dotW, dot, GameMakeColor(56, 224, 122, 255));
+	drawText(s_textSmall, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOPresenceOnline", L"Online"), nameLeft + dotW + GXUIScaleX(5), statusY, textRight, muted);
 	y += avatar + gap;
 
-	PSPlayerStats stats;
-	const Bool hasStats = localStats(stats);
 	TheDisplay->drawLine(left, y - gap / 2, left + width, y - gap / 2, 1.0f, GXUIColorLine());
 	drawStats(hasStats ? &stats : nullptr, left, y, left + width);
 	y += statsHeight + gap;
@@ -470,6 +462,30 @@ void openPanel()
 	}
 }
 
+// GeneralsX @bugfix Flux Build 05/12/2026 v1.5 winSetPosition is parent-relative: screen pixels minus the parent's screen position
+void placeInParent(GameWindow *window, Int screenX, Int screenY)
+{
+	Int px = 0, py = 0;
+	if (s_parent != nullptr)
+	{
+		s_parent->winGetScreenPosition(&px, &py);
+	}
+	window->winSetPosition(screenX - px, screenY - py);
+}
+
+// While no one is logged in the windows take no input at all (they would eat taps in their corner).
+void setInputEnabled(GameWindow *window, Bool enabled)
+{
+	if (enabled)
+	{
+		window->winClearStatus(WIN_STATUS_NO_INPUT);
+	}
+	else
+	{
+		window->winSetStatus(WIN_STATUS_NO_INPUT);
+	}
+}
+
 void drawBadge(GameWindow *window, WinInstanceData *)
 {
 	if (s_textName == nullptr)
@@ -477,6 +493,7 @@ void drawBadge(GameWindow *window, WinInstanceData *)
 		return;
 	}
 	refreshName();
+	setInputEnabled(window, !s_displayName.empty());
 	if (s_displayName.empty())
 	{
 		return;
@@ -485,28 +502,30 @@ void drawBadge(GameWindow *window, WinInstanceData *)
 	const Int gap = GXUIScaleX(BADGE_GAP);
 	const Int height = GXUIScaleY(BADGE_HEIGHT);
 	const Int icon = height - GXUIScaleY(8);
-	const Int arrow = (std::max)(6, height / 3);
+	const Int iconW = GXUIScaleX(BADGE_HEIGHT - 8);
+	const Int arrow = (std::max)(6, GXUIScaleX(BADGE_HEIGHT / 3));
+	const Int arrowH = (std::max)(2, GXUIScaleY(BADGE_HEIGHT / 6));
 	const UnicodeString name(s_displayName.c_str());
 	const Int nameWidth = textWidth(s_textName, name);
 	const Int nameHeight = textHeight(s_textName);
-	const Int fixed = padding + icon + 2 * gap + arrow + padding;
+	const Int fixed = padding + iconW + 2 * gap + arrow + padding;
 	const Int width = (std::min)(GXUIScaleX(BADGE_MAX_WIDTH), fixed + nameWidth);
 
-	s_badgeRight = GXUIScaleX(s_rightUnits);
-	s_badgeBottom = GXUIScaleY(s_bottomUnits);
+	s_badgeRight = GXUIPosX(s_rightUnits);
+	s_badgeTop = GXUIPosY(s_topUnits);
+	s_badgeBottom = s_badgeTop + height;
 	s_badgeLeft = s_badgeRight - width;
-	s_badgeTop = s_badgeBottom - height;
 	window->winSetSize(width, height);
-	window->winSetPosition(s_badgeLeft, s_badgeTop);
+	placeInParent(window, s_badgeLeft, s_badgeTop);
 
 	const Bool lit = s_hovered || s_panel != nullptr;
 	GXUIDrawKitButton(s_badgeLeft, s_badgeTop, width, height, lit);
 
 	Int x = s_badgeLeft + padding;
-	drawAvatar(name, x, s_badgeTop + (height - icon) / 2, icon);
-	x += icon + gap;
+	drawAvatar(name, x, s_badgeTop + (height - icon) / 2, iconW, icon);
+	x += iconW + gap;
 	const Int arrowLeft = s_badgeLeft + width - padding - arrow;
-	drawArrow(arrowLeft, s_badgeTop + (height - (std::max)(2, arrow / 2)) / 2, arrow, GXUIKitTextColor(lit));
+	GXUIDrawArrow(arrowLeft, s_badgeTop + (height - arrowH) / 2, arrow, arrowH, GXUIKitTextColor(lit));
 	IRegion2D clip;
 	clip.lo.x = x;
 	clip.lo.y = s_badgeTop;
@@ -527,16 +546,82 @@ WindowMsgHandledType inputBadge(GameWindow *window, UnsignedInt msg, WindowMsgDa
 		s_hovered = FALSE;
 		return MSG_HANDLED;
 	case GWM_LEFT_DOWN:
-		if (!s_displayName.empty())
+		if (s_displayName.empty())
 		{
-			GXUIPlayKitClick();
+			return MSG_IGNORED;
 		}
+		GXUIPlayKitClick();
 		return MSG_HANDLED;
 	case GWM_LEFT_UP:
-		if (!s_displayName.empty())
+		if (s_displayName.empty())
 		{
-			openPanel();
+			return MSG_IGNORED;
 		}
+		openPanel();
+		return MSG_HANDLED;
+	}
+	return MSG_IGNORED;
+}
+
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 the communicator button (chat bubble + notification count) immediately left of the badge
+void drawComm(GameWindow *window, WinInstanceData *)
+{
+	setInputEnabled(window, !s_displayName.empty() && s_badgeLeft > 0);
+	if (s_displayName.empty() || s_badgeLeft <= 0)
+	{
+		return;
+	}
+	const Int height = GXUIScaleY(BADGE_HEIGHT);
+	const Int width = GXUIScaleX(BADGE_HEIGHT + 6);
+	s_commRight = s_badgeLeft - GXUIScaleX(COMM_GAP);
+	s_commLeft = s_commRight - width;
+	window->winSetSize(width, height);
+	placeInParent(window, s_commLeft, s_badgeTop);
+	const Bool lit = s_commHovered || GXCommunicatorIsOpen();
+	GXUIDrawKitButton(s_commLeft, s_badgeTop, width, height, lit);
+	const Int iconH = GXUIScaleY(BADGE_HEIGHT - 12);
+	const Int iconW = GXUIScaleX(BADGE_HEIGHT - 12);
+	GXUIDrawChatBubble(s_commLeft + (width - iconW) / 2, s_badgeTop + (height - iconH) / 2, iconW, iconH, GXUIKitTextColor(lit));
+
+	NGMP_OnlineServices_SocialInterface *social = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_SocialInterface>();
+	const Int count = social != nullptr ? social->GetNumTotalNotifications() : 0;
+	if (count > 0 && s_textTiny != nullptr)
+	{
+		UnicodeString number;
+		number.format(L"%d", count > 99 ? 99 : count);
+		const Int dotH = (std::max)(GXUIScaleY(14), textHeight(s_textTiny) + GXUIScaleY(2));
+		const Int dotW = (std::max)(GXUIScaleX(14), textWidth(s_textTiny, number) + GXUIScaleX(4));
+		const Int dotLeft = s_commLeft + width - dotW + GXUIScaleX(3);
+		const Int dotTop = s_badgeTop - GXUIScaleY(3);
+		GXUIDrawDisc(dotLeft, dotTop, dotW, dotH, GameMakeColor(214, 40, 57, 255));
+		drawText(s_textTiny, number, dotLeft + (dotW - textWidth(s_textTiny, number)) / 2, dotTop + (dotH - textHeight(s_textTiny)) / 2, dotLeft + dotW + 8, GameMakeColor(255, 255, 255, 255));
+	}
+}
+
+WindowMsgHandledType inputComm(GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
+{
+	switch (msg)
+	{
+	case GWM_MOUSE_ENTERING:
+		s_commHovered = TRUE;
+		return MSG_HANDLED;
+	case GWM_MOUSE_LEAVING:
+		s_commHovered = FALSE;
+		return MSG_HANDLED;
+	case GWM_LEFT_DOWN:
+		if (s_displayName.empty())
+		{
+			return MSG_IGNORED;
+		}
+		GXUIPlayKitClick();
+		return MSG_HANDLED;
+	case GWM_LEFT_UP:
+		if (s_displayName.empty())
+		{
+			return MSG_IGNORED;
+		}
+		closePanel();
+		GXCommunicatorToggle(s_rightUnits, s_topUnits + BADGE_HEIGHT + 2);
 		return MSG_HANDLED;
 	}
 	return MSG_IGNORED;
@@ -544,15 +629,20 @@ WindowMsgHandledType inputBadge(GameWindow *window, UnsignedInt msg, WindowMsgDa
 
 } // namespace
 
-void GXUserSectionShow(GameWindow *parent, int rightUnits, int bottomUnits)
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 layoutFile: the layout the badge sits on, for its centre-uniform transform (GXUiScale).
+void GXUserSectionShow(GameWindow *parent, int rightUnits, int topUnits, const char *layoutFile)
 {
+	GXUISetLayout(layoutFile);
 	if (parent == nullptr)
 	{
 		return;
 	}
 
 	// Windows left from an earlier screen went down with its layout, so only the strings are reused.
+	GXCommunicatorShutdown();
 	s_badge = nullptr;
+	s_comm = nullptr;
+	s_parent = parent;
 	s_catcher = nullptr;
 	s_panel = nullptr;
 	s_hitCount = 0;
@@ -562,12 +652,19 @@ void GXUserSectionShow(GameWindow *parent, int rightUnits, int bottomUnits)
 	freeString(s_textTiny);
 
 	s_rightUnits = rightUnits;
-	s_bottomUnits = bottomUnits;
+	s_topUnits = topUnits;
+	s_badgeLeft = 0;
+	s_commHovered = FALSE;
 	s_displayName.clear();
 	s_hovered = FALSE;
 	const Int width = GXUIScaleX(BADGE_MAX_WIDTH);
 	const Int height = GXUIScaleY(BADGE_HEIGHT);
-	s_badge = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS, GXUIScaleX(rightUnits) - width, GXUIScaleY(bottomUnits) - height, width, height, nullptr, nullptr);
+	// GeneralsX @bugfix Flux Build 05/12/2026 v1.5 parent-relative creation, and no input until someone is logged in (drawBadge/drawComm enable it)
+	Int parentX = 0, parentY = 0;
+	parent->winGetScreenPosition(&parentX, &parentY);
+	const Int badgeX = GXUIPosX(rightUnits) - width;
+	const Int commWidth = GXUIScaleX(BADGE_HEIGHT + 6);
+	s_badge = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS | WIN_STATUS_NO_INPUT, badgeX - parentX, GXUIPosY(topUnits) - parentY, width, height, nullptr, nullptr);
 	if (s_badge == nullptr)
 	{
 		return;
@@ -578,11 +675,23 @@ void GXUserSectionShow(GameWindow *parent, int rightUnits, int bottomUnits)
 	s_textTiny = newString(9, FALSE);
 	s_badge->winSetInputFunc(inputBadge);
 	s_badge->winSetDrawFunc(drawBadge);
+	s_comm = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS | WIN_STATUS_NO_INPUT, badgeX - GXUIScaleX(COMM_GAP) - commWidth - parentX, GXUIPosY(topUnits) - parentY, commWidth, height, nullptr, nullptr);
+	if (s_comm != nullptr)
+	{
+		s_comm->winSetInputFunc(inputComm);
+		s_comm->winSetDrawFunc(drawComm);
+	}
 }
 
 void GXUserSectionHide()
 {
 	closePanel();
+	GXCommunicatorShutdown();
+	if (s_comm != nullptr)
+	{
+		TheWindowManager->winDestroy(s_comm);
+		s_comm = nullptr;
+	}
 	if (s_badge != nullptr)
 	{
 		TheWindowManager->winDestroy(s_badge);
@@ -593,14 +702,22 @@ void GXUserSectionHide()
 	freeString(s_textSmall);
 	freeString(s_textTiny);
 	s_hovered = FALSE;
+	s_parent = nullptr;
 }
 
 bool GXUserSectionPanelOpen()
 {
-	return s_panel != nullptr;
+	return s_panel != nullptr || GXCommunicatorIsOpen();
 }
 
 void GXUserSectionClosePanel()
 {
 	closePanel();
+}
+
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 presence hook for the realtime workstream (see header)
+bool GXPresenceSetStatus(GXPresenceChoice choice)
+{
+	// TODO(realtime workstream): send the status once Flux's protocol carries one. Online is what every client reports today.
+	return choice == GXPRESENCE_ONLINE;
 }

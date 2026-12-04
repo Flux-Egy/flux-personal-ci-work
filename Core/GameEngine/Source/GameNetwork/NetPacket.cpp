@@ -107,8 +107,13 @@ NetCommandRef * NetPacket::ConstructNetCommandMsgFromRawData(UnsignedByte *data,
 				msg = readPlayerLeaveMessage(data, offset);
 				break;
 			case NETCOMMANDTYPE_RUNAHEADMETRICS:
-				msg = readRunAheadMetricsMessage(data, offset);
+				msg = readRunAheadMetricsMessage(data, offset, FALSE);
 				break;
+#if defined(GENERALS_ONLINE)
+			case NETCOMMANDTYPE_RUNAHEADMETRICS_V2: // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+				msg = readRunAheadMetricsMessage(data, offset, TRUE);
+				break;
+#endif
 			case NETCOMMANDTYPE_RUNAHEAD:
 				msg = readRunAheadMessage(data, offset);
 				break;
@@ -618,8 +623,13 @@ NetCommandList * NetPacket::getCommandList() {
 //				DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("read player leave message from player %d for execution on frame %d", playerID, frame));
 				break;
 			case NETCOMMANDTYPE_RUNAHEADMETRICS:
-				msg = readRunAheadMetricsMessage(m_packet, i);
+				msg = readRunAheadMetricsMessage(m_packet, i, FALSE);
 				break;
+#if defined(GENERALS_ONLINE)
+			case NETCOMMANDTYPE_RUNAHEADMETRICS_V2: // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+				msg = readRunAheadMetricsMessage(m_packet, i, TRUE);
+				break;
+#endif
 			case NETCOMMANDTYPE_RUNAHEAD:
 				msg = readRunAheadMessage(m_packet, i);
 //				DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("read run ahead message from player %d for execution on frame %d", playerID, frame));
@@ -1104,8 +1114,13 @@ NetCommandMsg * NetPacket::readPlayerLeaveMessage(UnsignedByte *data, Int &i) {
 /**
  * Reads the run ahead metrics message at this position in the packet.
  */
-NetCommandMsg * NetPacket::readRunAheadMetricsMessage(UnsignedByte *data, Int &i) {
+NetCommandMsg * NetPacket::readRunAheadMetricsMessage(UnsignedByte *data, Int &i, Bool v2Layout) {
 	NetRunAheadMetricsCommandMsg *msg = newInstance(NetRunAheadMetricsCommandMsg);
+#if defined(GENERALS_ONLINE)
+	if (v2Layout) {
+		msg->useV2Layout();
+	}
+#endif
 
 	Real averageLatency = (Real)0.2;
 	UnsignedShort averageFps = 30;
@@ -1117,6 +1132,27 @@ NetCommandMsg * NetPacket::readRunAheadMetricsMessage(UnsignedByte *data, Int &i
 	memcpy(&averageFps, data + i, sizeof(UnsignedShort));
 	i += sizeof(UnsignedShort);
 	msg->setAverageFps((Int)averageFps);
+#if defined(GENERALS_ONLINE)
+	if (v2Layout) { // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the netv2 layout, see NetPacketStructs.h
+		for (Int slot = 0; slot < MAX_SLOTS; ++slot) {
+			Byte cushion = (Byte)-128;
+			memcpy(&cushion, data + i, sizeof(Byte));
+			i += sizeof(Byte);
+			msg->setCushionMin(slot, (cushion == -128) ? (Int)NetRunAheadMetricsCommandMsg::NO_CUSHION : (Int)cushion);
+		}
+		for (Int slot = 0; slot < MAX_SLOTS; ++slot) {
+			UnsignedByte late = 0;
+			memcpy(&late, data + i, sizeof(UnsignedByte));
+			i += sizeof(UnsignedByte);
+			msg->setLate(slot, late);
+		}
+		UnsignedShort stallMs = 0;
+		memcpy(&stallMs, data + i, sizeof(UnsignedShort));
+		i += sizeof(UnsignedShort);
+		msg->setStallMs(stallMs & 0x7FFF);
+		msg->setScreenshot((stallMs & 0x8000) != 0);
+	}
+#endif
 	return msg;
 }
 

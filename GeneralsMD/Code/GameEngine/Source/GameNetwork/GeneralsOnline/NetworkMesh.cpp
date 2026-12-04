@@ -1,5 +1,9 @@
 #include "GameNetwork/GeneralsOnline/NetworkMesh.h"
 #include "GXTrace.h"
+#include "GameClient/GameText.h" // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (FETCH_OR_SUBSTITUTE)
+#include "GameNetwork/Connection.h"
+#include "GameNetwork/NetworkSettings.h"
+#include "GameNetwork/GeneralsOnline/NGMPGame.h"
 #include "Common/GXNetV2.h" // GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul [GX-NETV2]
 #include "Common/GXRemoteConfig.h"
 #include "GameNetwork/GeneralsOnline/NGMP_include.h"
@@ -19,6 +23,7 @@
 #include <steam/steamnetworkingcustomsignaling.h>
 #include <cmath>
 #include <algorithm>
+static int64_t GxSteadyMs(); // defined with the HELLO code below
 
 // GeneralsX @bugfix Android port 12/07/2026 - g_bForceRelay/m_exeCRCOriginal
 // are already defined (as real definitions) in OnlineServices_Init.cpp,
@@ -608,8 +613,48 @@ public:
 };
 
 
+// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the packet feedback of the link to a game slot, for Connection's adaptive redundancy
+static Bool GxLossProvider(Int slot, Bool outgoing, Int windowMs, PacketFeedback::Summary& summary)
+{
+	if (TheNGMPGame == nullptr || slot < 0 || slot >= MAX_SLOTS)
+	{
+		return FALSE;
+	}
+	const NGMPGameSlot* pSlot = static_cast<const NGMPGameSlot*>(TheNGMPGame->getConstSlot(slot));
+	NetworkMesh* pMesh = NGMP_OnlineServicesManager::GetNetworkMesh();
+	if (pSlot == nullptr || pMesh == nullptr)
+	{
+		return FALSE;
+	}
+	PlayerConnection* pConnection = pMesh->GetConnectionForUser(pSlot->m_userID);
+	if (pConnection == nullptr)
+	{
+		return FALSE;
+	}
+	return outgoing ? pConnection->GetOutgoingLoss(windowMs, summary) : pConnection->GetIncomingLoss(windowMs, summary);
+}
+
+// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): has the peer of this slot said HELLO with protocol 2 (decides which metrics message type is sent to it)
+static Bool GxPeerV2Provider(Int slot)
+{
+	if (!GXNetV2::enabled() || TheNGMPGame == nullptr || slot < 0 || slot >= MAX_SLOTS)
+	{
+		return FALSE;
+	}
+	const NGMPGameSlot* pSlot = static_cast<const NGMPGameSlot*>(TheNGMPGame->getConstSlot(slot));
+	NetworkMesh* pMesh = NGMP_OnlineServicesManager::GetNetworkMesh();
+	if (pSlot == nullptr || pMesh == nullptr)
+	{
+		return FALSE;
+	}
+	PlayerConnection* pConnection = pMesh->GetConnectionForUser(pSlot->m_userID);
+	return pConnection != nullptr && pConnection->IsPeerV2();
+}
+
 NetworkMesh::NetworkMesh()
 {
+	Connection::setPeerV2Provider(&GxPeerV2Provider);
+	Connection::setLossProvider(&GxLossProvider); // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
 	GXNetV2::reportOnce(); // GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul: which transport this build would use
 	// GeneralsX @bugfix Android port 12/07/2026 - Diagnostic checkpoints for a
 	// real-device crash (fault_addr=0x80000000000009) that happens somewhere
@@ -839,7 +884,14 @@ void NetworkMesh::Flush()
 	{
 		for (auto& connectionData : m_mapConnections)
 		{
-			SteamNetworkingSockets()->FlushMessagesOnConnection(connectionData.second.m_hSteamConnection);
+			if (GXNetV2::enabled()) // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): through the peer transport
+			{
+				connectionData.second.Gns().Flush();
+			}
+			else
+			{
+				SteamNetworkingSockets()->FlushMessagesOnConnection(connectionData.second.m_hSteamConnection);
+			}
 		}
 	}
 }
@@ -1207,6 +1259,12 @@ void NetworkMesh::Tick()
 		SteamNetworkingSockets()->RunCallbacks();
 	}
 
+	if (GXNetV2::enabled())
+	{
+		UpdatePeerCompat(); // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+		TickKeys(GxSteadyMs());
+	}
+
 	// update connection histograms
 	for (auto& kvPair : m_mapConnections)
 	{
@@ -1215,6 +1273,182 @@ void NetworkMesh::Tick()
 	}
 }
 
+
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the protocol gate. Every netv2 client says HELLO on each link that comes up (channel 6, reliable):
+// u8 kind(1), u16 protocol, u32 build tag. A link that stays silent for kLegacyWaitMs belongs to an old Flux (or
+// one in gx_netv1 mode): the match is not started with it and both sides get told.
+static constexpr int64_t kHelloRepeatMs = 2000;
+static constexpr int64_t kLegacyWaitMs = 5000;
+
+static int64_t GxSteadyMs()
+{
+	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void NetworkMesh::SendHello(PlayerConnection& connection)
+{
+	uint8_t packet[8];
+	packet[0] = static_cast<uint8_t>(ENetworkChannel::NETWORK_CHANNEL_HELLO);
+	packet[1] = 1;
+	packet[2] = static_cast<uint8_t>(GXNetV2::kProtocol & 0xFF);
+	packet[3] = static_cast<uint8_t>((GXNetV2::kProtocol >> 8) & 0xFF);
+	packet[4] = static_cast<uint8_t>(GXNetV2::kBuildTag & 0xFF);
+	packet[5] = static_cast<uint8_t>((GXNetV2::kBuildTag >> 8) & 0xFF);
+	packet[6] = static_cast<uint8_t>((GXNetV2::kBuildTag >> 16) & 0xFF);
+	packet[7] = static_cast<uint8_t>((GXNetV2::kBuildTag >> 24) & 0xFF);
+	const int r = connection.SendFramed(packet, sizeof(packet), k_nSteamNetworkingSend_ReliableNoNagle);
+	connection.m_helloSent = (r == k_EResultOK);
+	connection.m_lastHelloMs = GxSteadyMs();
+	if (r != k_EResultOK)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[NETV2] Could not send HELLO to user %lld, error %d", static_cast<long long>(connection.m_userID), r);
+	}
+}
+
+void NetworkMesh::OnHello(int64_t userID, const uint8_t* data, size_t len)
+{
+	if (!GXNetV2::enabled())
+	{
+		return; // gx_netv1: behaves like old Flux, which drops every channel but game
+	}
+	PlayerConnection* pConnection = GetConnectionForUser(userID);
+	if (pConnection == nullptr || data == nullptr || len < 8 || data[1] != 1)
+	{
+		return;
+	}
+	const uint32_t protocol = static_cast<uint32_t>(data[2]) | (static_cast<uint32_t>(data[3]) << 8);
+	const uint32_t buildTag = static_cast<uint32_t>(data[4]) | (static_cast<uint32_t>(data[5]) << 8) | (static_cast<uint32_t>(data[6]) << 16) | (static_cast<uint32_t>(data[7]) << 24);
+	const bool first = pConnection->m_peerProtocol == 0;
+	pConnection->m_peerProtocol = static_cast<int>(protocol);
+	pConnection->m_peerBuildTag = buildTag;
+	pConnection->m_peerLegacy = protocol < GXNetV2::kProtocol;
+	if (first)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[NETV2] user %lld says HELLO: protocol %u, build tag %u (ours %u, %u)", static_cast<long long>(userID),
+			protocol, buildTag, (unsigned)GXNetV2::kProtocol, (unsigned)GXNetV2::kBuildTag);
+	}
+	if (!pConnection->m_helloSent)
+	{
+		SendHello(*pConnection); // the peer may have connected first
+	}
+
+	if (protocol > GXNetV2::kProtocol)
+	{
+		// the peer runs a newer netcode than this client: this client is the old one
+		static bool s_bShownNewer = false;
+		NGMP_OnlineServices_LobbyInterface* pLobby = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
+		if (!s_bShownNewer && pLobby != nullptr && pLobby->m_OnChatCallback != nullptr)
+		{
+			s_bShownNewer = true;
+			pLobby->m_OnChatCallback(TheGameText->FETCH_OR_SUBSTITUTE("GUI:FluxOutOfDate", L"Your Flux is out of date -- update to play online."), GameMakeColor(255, 0, 0, 255));
+		}
+	}
+}
+
+void NetworkMesh::UpdatePeerCompat()
+{
+	const int64_t now = GxSteadyMs();
+	for (auto& kvPair : m_mapConnections)
+	{
+		PlayerConnection& connection = kvPair.second;
+		if (connection.GetState() != EConnectionState::CONNECTED_DIRECT || !connection.CanSend())
+		{
+			connection.m_connectedSinceMs = 0;
+			continue;
+		}
+		if (connection.m_connectedSinceMs == 0)
+		{
+			connection.m_connectedSinceMs = now;
+		}
+		if (!connection.m_helloSent || (connection.m_peerProtocol == 0 && (now - connection.m_lastHelloMs) >= kHelloRepeatMs))
+		{
+			SendHello(connection);
+		}
+		if (connection.m_peerProtocol == 0 && !connection.m_peerLegacy && (now - connection.m_connectedSinceMs) >= kLegacyWaitMs)
+		{
+			connection.m_peerLegacy = true;
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[NETV2] user %lld sent no HELLO in %lld ms: an old Flux", static_cast<long long>(kvPair.first), (long long)kLegacyWaitMs);
+		}
+		if (connection.m_peerLegacy)
+		{
+			NotifyLegacyPeer(kvPair.first);
+		}
+	}
+}
+
+// The host tells the lobby once per old peer (plain text through the lobby chat, which an old client shows too).
+// The player sees the notice locally when it is the host, or when the old Flux is the host itself.
+void NetworkMesh::NotifyLegacyPeer(int64_t userID)
+{
+	if (m_setAnnouncedLegacy.count(userID) != 0)
+	{
+		return;
+	}
+	NGMP_OnlineServices_LobbyInterface* pLobby = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
+	if (pLobby == nullptr)
+	{
+		return;
+	}
+	std::wstring strName = L"A player";
+	for (const auto& member : pLobby->GetCurrentLobby().members)
+	{
+		if (member.user_id == userID)
+		{
+			strName = from_utf8(member.display_name);
+			break;
+		}
+	}
+	m_setAnnouncedLegacy.insert(userID);
+
+	const bool bHost = pLobby->IsHost();
+	if (bHost || userID == pLobby->GetCurrentLobby().owner)
+	{
+		if (pLobby->m_OnChatCallback != nullptr)
+		{
+			pLobby->m_OnChatCallback(TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:FluxPeerOutOfDate", L"%ls is using an older Flux and cannot play online with this version. They must update.", strName.c_str()), GameMakeColor(255, 0, 0, 255));
+		}
+	}
+	if (bHost)
+	{
+		UnicodeString strAnnounce = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:FluxOutOfDateAnnounce", L"%ls: your Flux is out of date -- update to play online.", strName.c_str());
+		pLobby->SendAnnouncementMessageToCurrentLobby(strAnnounce, false);
+	}
+}
+
+void NetworkMesh::GetVersionBlockers(std::vector<StartBlocker>& blockers)
+{
+	blockers.clear();
+	if (!GXNetV2::enabled())
+	{
+		return;
+	}
+	NGMP_OnlineServices_LobbyInterface* pLobby = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
+	NGMP_OnlineServices_AuthInterface* pAuth = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_AuthInterface>();
+	if (pLobby == nullptr || pAuth == nullptr)
+	{
+		return;
+	}
+	for (const auto& member : pLobby->GetCurrentLobby().members)
+	{
+		if (!member.IsHuman() || member.user_id == pAuth->GetUserID())
+		{
+			continue;
+		}
+		PlayerConnection* pConnection = GetConnectionForUser(member.user_id);
+		if (pConnection == nullptr || pConnection->GetState() != EConnectionState::CONNECTED_DIRECT)
+		{
+			continue; // the connectivity check reports a missing link
+		}
+		if (pConnection->m_peerLegacy)
+		{
+			blockers.push_back({ member.user_id, true });
+		}
+		else if (!pConnection->IsPeerV2())
+		{
+			blockers.push_back({ member.user_id, false });
+		}
+	}
+}
 
 PlayerConnection::PlayerConnection(int64_t userID, HSteamNetConnection hSteamConnection)
 {
@@ -1283,6 +1517,22 @@ int PlayerConnection::SendGamePacket(void* pBuffer, uint32_t totalDataSize)
 		}
 	}
 
+	// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): to a netv2 peer (its HELLO said so) the packet goes on the GAME_V2 channel with the envelope, as a datagram
+	// unless the service overrides the flags. Before the HELLO the link stays in the old reliable format.
+	if (GXNetV2::enabled() && IsPeerV2() && CanSend())
+	{
+		if (netSendFlags == -1 && NetworkSettings().send.IsDatagram())
+		{
+			sendFlags = k_nSteamNetworkingSend_UnreliableNoNagle;
+		}
+		const int rEnv = SendEnveloped(static_cast<const uint8_t*>(pBuffer), totalDataSize, sendFlags);
+		if (rEnv != k_EResultOK)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[GAME PACKET] Failed to send, err code was %d", rEnv);
+		}
+		return rEnv;
+	}
+
 	// GeneralsX @bugfix Android port 13/09/2026 Prefix the channel byte the rest
 	// of GeneralsOnline expects, so a PC client can find the header where it
 	// looks for it. See ENetworkChannel in NGMP_include.h.
@@ -1292,8 +1542,10 @@ int PlayerConnection::SendGamePacket(void* pBuffer, uint32_t totalDataSize)
 	memcpy(vecData.data() + sizeof(ENetworkChannel), pBuffer, totalDataSize);
 
 	NetworkLog(ELogVerbosity::LOG_DEBUG, "[GAME PACKET] Sending msg of size %ld to user %lld\n", totalDataSize, m_userID);
-	EResult r = SteamNetworkingSockets()->SendMessageToConnection(
-		m_hSteamConnection, vecData.data(), (int)vecData.size(), sendFlags, nullptr);
+	// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): netv2 sends through the peer transport, gx_netv1.txt keeps the old direct call
+	EResult r = GXNetV2::enabled()
+		? static_cast<EResult>(Gns().SendFramed(vecData.data(), vecData.size(), sendFlags))
+		: SteamNetworkingSockets()->SendMessageToConnection(m_hSteamConnection, vecData.data(), (int)vecData.size(), sendFlags, nullptr);
 
 	if (r != k_EResultOK)
 	{
@@ -1332,6 +1584,10 @@ void PlayerConnection::UpdateLatencyHistogram()
 
 bool PlayerConnection::IsIPV4()
 {
+	if (GXNetV2::enabled()) // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+	{
+		return Gns().IsIPv4();
+	}
 	SteamNetConnectionInfo_t info;
 	SteamNetworkingSockets()->GetConnectionInfo(m_hSteamConnection, &info);
 
@@ -1355,8 +1611,61 @@ int PlayerConnection::Recv(SteamNetworkingMessage_t** pMsg)
 }
 
 
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the packet envelope of netv2. Sequence number and loss feedback ride in front of every game packet.
+size_t PlayerConnection::ConsumeEnvelope(const uint8_t* data, size_t len)
+{
+	return m_feedback.ReadEnvelope(data, len, GxSteadyMs());
+}
+
+int PlayerConnection::SendEnveloped(const uint8_t* payload, size_t len, int sendFlags)
+{
+	std::vector<BYTE> vecData;
+	vecData.resize(sizeof(ENetworkChannel) + PacketFeedback::ENVELOPE_MAX_SIZE + len);
+	vecData[0] = static_cast<BYTE>(ENetworkChannel::NETWORK_CHANNEL_GAME_V2);
+	const size_t envelopeSize = m_feedback.WriteEnvelope(vecData.data() + sizeof(ENetworkChannel), GxSteadyMs());
+	memcpy(vecData.data() + sizeof(ENetworkChannel) + envelopeSize, payload, len);
+	vecData.resize(sizeof(ENetworkChannel) + envelopeSize + len);
+
+	int r = SendFramed(vecData.data(), vecData.size(), sendFlags);
+	if (r != k_EResultOK)
+	{
+		r = SendFramed(vecData.data(), vecData.size(), sendFlags); // once more with the same packet, it keeps its sequence number
+	}
+	if (r != k_EResultOK)
+	{
+		m_feedback.CancelEnvelope();
+	}
+	return r;
+}
+
+bool PlayerConnection::GetOutgoingLoss(int windowMs, PacketFeedback::Summary& summary)
+{
+	summary = m_feedback.GetOutgoing(GxSteadyMs(), windowMs);
+	return summary.samples > 0;
+}
+
+bool PlayerConnection::GetIncomingLoss(int windowMs, PacketFeedback::Summary& summary)
+{
+	summary = m_feedback.GetIncoming(GxSteadyMs(), windowMs);
+	return summary.samples > 0;
+}
+
+// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the received messages of this link through the peer transport (netv2), channel byte first.
+int PlayerConnection::ReceiveFrames(int maxFrames, const PeerFrameHandler& handler)
+{
+	return Gns().Receive(maxFrames, handler);
+}
+
 std::string PlayerConnection::GetStats()
 {
+	if (GXNetV2::enabled() && m_hSteamConnection != k_HSteamNetConnection_Invalid)
+	{
+		std::string strStats;
+		if (Gns().GetDetailedStats(strStats))
+		{
+			return strStats;
+		}
+	}
 	char szBuf[2048] = { 0 };
 	int ret = SteamNetworkingSockets()->GetDetailedConnectionStatus(m_hSteamConnection, szBuf, 2048);
 
@@ -1440,10 +1749,15 @@ void PlayerConnection::SetDisconnected(bool bWasError, NetworkMesh* pOwningMesh,
 	SteamNetworkingSockets()->SetConnectionName(m_hSteamConnection, std::format("Steam Connection User{}", m_userID).c_str());
 
 	m_hSteamConnection = k_HSteamNetConnection_Invalid; // invalidate connection handle
+	ResetHandshake(); // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): a new link says HELLO again
 }
 
 int PlayerConnection::GetLatency()
 {
+	if (GXNetV2::enabled()) // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+	{
+		return Gns().GetLatency();
+	}
 	// TODO_STEAM: consider using lanes
 	if (m_hSteamConnection != k_HSteamNetConnection_Invalid)
 	{
@@ -1568,4 +1882,100 @@ int PlayerConnection::ComputeConnectionScore()
 
 	float composite = std::expf(weightedLogSum / activeWeightSum);
 	return static_cast<int>(std::round(composite * 100.0f));
+}
+
+
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+// MatchKeys, exchange only. Messages are the GeneralsOnline KEYS layout (channel 3): the announcement of the own key and the
+// status of the keys held. Nothing here can refuse a peer: a failed check is logged and counted.
+void NetworkMesh::TickKeys(int64_t nowMs)
+{
+#if defined(GX_MATCHKEYS)
+	if (m_mapConnections.empty())
+	{
+		return;
+	}
+	if (!m_matchKeys.HasLocalKey())
+	{
+		NGMP_OnlineServices_AuthInterface* pAuth = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_AuthInterface>();
+		if (pAuth == nullptr || !m_matchKeys.BeginLobby(pAuth->GetUserID()))
+		{
+			return;
+		}
+	}
+	const std::vector<uint8_t> announcement = m_matchKeys.BuildAnnouncement();
+	const std::vector<uint8_t> status = m_matchKeys.BuildStatus();
+	const std::set<int64_t> self = { m_matchKeys.GetLocalUserID() };
+	for (auto& entry : m_mapConnections)
+	{
+		PlayerConnection& connection = entry.second;
+		// only a peer that said HELLO v2 knows channel 3, an old Flux would just drop it
+		if (connection.GetState() != EConnectionState::CONNECTED_DIRECT || !connection.CanSend() || !connection.IsPeerV2())
+		{
+			m_keySync.erase(entry.first);
+			continue;
+		}
+		KeySync& sync = m_keySync[entry.first];
+		const bool announce = nowMs >= sync.nextAnnounceMs && !m_matchKeys.PeerHoldsAll(entry.first, self);
+		const bool report = nowMs >= sync.nextStatusMs || status != sync.lastStatus;
+		for (int pass = 0; pass < 2; ++pass)
+		{
+			if (pass == 0 ? !announce : !report)
+			{
+				continue;
+			}
+			const std::vector<uint8_t>& body = pass == 0 ? announcement : status;
+			std::vector<uint8_t> packet(1 + body.size());
+			packet[0] = static_cast<uint8_t>(ENetworkChannel::NETWORK_CHANNEL_KEYS);
+			memcpy(packet.data() + 1, body.data(), body.size());
+			connection.SendFramed(packet.data(), packet.size(), k_nSteamNetworkingSend_ReliableNoNagle);
+		}
+		if (announce)
+		{
+			sync.nextAnnounceMs = nowMs + 1000;
+		}
+		if (report)
+		{
+			sync.nextStatusMs = nowMs + 5000;
+			sync.lastStatus = status;
+		}
+	}
+#else
+	(void)nowMs;
+#endif
+}
+
+void NetworkMesh::OnKeyAnnouncement(int64_t userID, const uint8_t* data, size_t len)
+{
+#if defined(GX_MATCHKEYS)
+	if (!GXNetV2::enabled() || data == nullptr || len == 0 || !m_matchKeys.HasLocalKey())
+	{
+		return;
+	}
+	const char* reason = nullptr;
+	bool changed = false;
+	const bool accepted = data[0] == MatchKeys::KIND_STATUS
+		? m_matchKeys.OnStatus(userID, data, len, reason, changed)
+		: m_matchKeys.OnAnnouncement(userID, data, len, reason, changed);
+	if (!accepted)
+	{
+		++m_keyRejects;
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[KEYS] Rejected a key message from user %lld: %s (%u so far, nobody is refused for it)", static_cast<long long>(userID), reason != nullptr ? reason : "unknown", m_keyRejects);
+	}
+	else if (changed && data[0] == MatchKeys::KIND_ANNOUNCEMENT)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[KEYS] have keys for %zu peers, got one from user %lld", m_matchKeys.GetPeerKeyCount(), static_cast<long long>(userID));
+	}
+#else
+	(void)userID; (void)data; (void)len;
+#endif
+}
+
+size_t NetworkMesh::GetKeyPeerCount() const
+{
+#if defined(GX_MATCHKEYS)
+	return m_matchKeys.GetPeerKeyCount();
+#else
+	return 0;
+#endif
 }

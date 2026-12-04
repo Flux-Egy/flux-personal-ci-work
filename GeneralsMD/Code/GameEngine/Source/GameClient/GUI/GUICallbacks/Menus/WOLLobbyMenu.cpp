@@ -1466,7 +1466,7 @@ void WOLLobbyMenuInit( WindowLayout *layout, void *userData )
 	// Show Menu
 	layout->hide( FALSE );
 	// GeneralsX @feature Flux Build 04/12/2026 v1.5 the player's badge and profile panel (GXUserSection, from GeneralsOnline genonline-client v2026.11, GPL)
-	GXUserSectionShow(parentWOLLobby);
+	GXUserSectionShow(parentWOLLobby, 792, 6, "Menus/WOLCustomLobby.wnd"); // GeneralsX @tweak Flux Build 05/12/2026 v1.5 follows the layout's shell transform
 
 	// if we're not in a room, this will join the best available one
 	// TODO_NGMP

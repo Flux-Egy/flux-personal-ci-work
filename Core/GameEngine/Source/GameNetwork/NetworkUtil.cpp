@@ -125,6 +125,9 @@ Bool DoesCommandRequireACommandID(NetCommandType type) {
 			(type == NETCOMMANDTYPE_PLAYERLEAVE) ||
 			(type == NETCOMMANDTYPE_DESTROYPLAYER) ||
 			(type == NETCOMMANDTYPE_RUNAHEADMETRICS) ||
+#if defined(GENERALS_ONLINE)
+			(type == NETCOMMANDTYPE_RUNAHEADMETRICS_V2) ||
+#endif
 			(type == NETCOMMANDTYPE_RUNAHEAD) ||
 			(type == NETCOMMANDTYPE_CHAT) ||
 			(type == NETCOMMANDTYPE_DISCONNECTVOTE) ||
@@ -153,6 +156,9 @@ Bool CommandRequiresAck(NetCommandMsg *msg) {
 			(msg->getNetCommandType() == NETCOMMANDTYPE_PLAYERLEAVE) ||
 			(msg->getNetCommandType() == NETCOMMANDTYPE_DESTROYPLAYER) ||
 			(msg->getNetCommandType() == NETCOMMANDTYPE_RUNAHEADMETRICS) ||
+#if defined(GENERALS_ONLINE)
+			(msg->getNetCommandType() == NETCOMMANDTYPE_RUNAHEADMETRICS_V2) ||
+#endif
 			(msg->getNetCommandType() == NETCOMMANDTYPE_RUNAHEAD) ||
 			(msg->getNetCommandType() == NETCOMMANDTYPE_CHAT) ||
 			(msg->getNetCommandType() == NETCOMMANDTYPE_DISCONNECTVOTE) ||
@@ -223,6 +229,10 @@ const char* GetNetCommandTypeAsString(NetCommandType type) {
 		return "NETCOMMANDTYPE_PLAYERLEAVE";
 	case NETCOMMANDTYPE_RUNAHEADMETRICS:
 		return "NETCOMMANDTYPE_RUNAHEADMETRICS";
+#if defined(GENERALS_ONLINE)
+	case NETCOMMANDTYPE_RUNAHEADMETRICS_V2:
+		return "NETCOMMANDTYPE_RUNAHEADMETRICS_V2";
+#endif
 	case NETCOMMANDTYPE_RUNAHEAD:
 		return "NETCOMMANDTYPE_RUNAHEAD";
 	case NETCOMMANDTYPE_DESTROYPLAYER:

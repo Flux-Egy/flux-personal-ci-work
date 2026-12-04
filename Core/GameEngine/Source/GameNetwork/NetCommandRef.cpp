@@ -47,6 +47,8 @@ NetCommandRef::NetCommandRef(NetCommandMsg *msg)
 	m_timeLastSent = -1;
 	m_timeFirstSent = -1; // GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 2 (measurement only)
 	m_retried = FALSE;
+	m_redundantCopies = 0; // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+	m_timeFirstRedundant = -1;
 
 #ifdef DEBUG_NETCOMMANDREF
 	m_id = ++refNum;

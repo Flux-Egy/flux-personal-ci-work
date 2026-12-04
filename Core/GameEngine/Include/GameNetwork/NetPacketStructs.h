@@ -407,8 +407,23 @@ struct NetPacketRunAheadMetricsCommandData
 		Real averageLatency;
 		UnsignedShort averageFps;
 	};
-
+#if defined(GENERALS_ONLINE)
+	// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the netv2 layout (protocol 2, internet matches only), GeneralsOnline's: the old fields, then per sender
+	// the lowest arrival cushion (-128 = none) and the late count, then the stall ms (bit 15 = screenshot, always 0 here).
+	// 6 + 2 x MAX_SLOTS + 2 bytes. The old type RUNAHEADMETRICS keeps the old layout exactly.
+	struct FixedDataV2
+	{
+		Real averageLatency;
+		UnsignedShort averageFps;
+		Byte cushionMin[MAX_SLOTS];
+		UnsignedByte late[MAX_SLOTS];
+		UnsignedShort stallMs;
+	};
+	// the layout follows the command type of the message (RUNAHEADMETRICS_V2), never a flag of this client
+	static size_t getSize(const NetCommandMsg &msg);	// defined in NetPacketStructs.cpp
+#else
 	static size_t getSize(const NetCommandMsg &msg) { return sizeof(FixedData); }
+#endif
 	static size_t copyBytes(UnsignedByte *buffer, const NetCommandRef &ref);
 };
 

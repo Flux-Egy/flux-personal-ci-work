@@ -63,6 +63,12 @@ public:
 	void setTimeLastSent(time_t timeLastSent);
 	time_t getTimeFirstSent() const { return m_timeFirstSent; }	// GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 2 (measurement only): round trips from the first send
 	Bool isRetried() const { return m_retried; }				///< sent more than once: its ack is ambiguous (Karn)
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): adaptive redundancy. A redundant copy repeats the command in a packet that goes out anyway; it is not a retry.
+	Int getRedundantCopies() const { return m_redundantCopies; }
+	time_t getTimeFirstRedundant() const { return m_timeFirstRedundant; }
+	void noteRedundantCopy(time_t now);	///< One more redundant copy went out, the first one is timestamped.
+	void setTimeLastSentNoRetry(time_t timeLastSent) { m_timeLastSent = timeLastSent; }	///< A redundant copy: the round trip still counts from the first send.
+	void setRetried(Bool retried) { m_retried = retried; }
 
 protected:
 	NetCommandMsg *m_msg;
@@ -72,6 +78,8 @@ protected:
 	time_t m_timeLastSent;
 	time_t m_timeFirstSent;	// GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 2 (measurement only)
 	Bool m_retried;
+	Int m_redundantCopies;	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+	time_t m_timeFirstRedundant;
 
 #ifdef DEBUG_NETCOMMANDREF
 	UnsignedInt m_id;
@@ -145,6 +153,13 @@ inline void NetCommandRef::setTimeLastSent(time_t timeLastSent)
 	else
 		m_retried = TRUE;
 	m_timeLastSent = timeLastSent;
+}
+
+inline void NetCommandRef::noteRedundantCopy(time_t now)
+{
+	if (m_redundantCopies == 0)
+		m_timeFirstRedundant = now;
+	++m_redundantCopies;
 }
 
 /**

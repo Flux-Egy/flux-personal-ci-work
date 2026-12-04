@@ -186,6 +186,11 @@ enum NetCommandType CPP_11(: Int) {
 	NETCOMMANDTYPE_DISCONNECTFRAME,
 	NETCOMMANDTYPE_DISCONNECTSCREENOFF,
 	NETCOMMANDTYPE_DISCONNECTEND,
+#if defined(GENERALS_ONLINE)
+	// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): appended, so every older id keeps its value. The run ahead metrics message with the netv2 layout. A sender uses it
+	// only to a peer that said HELLO protocol 2; every reader dispatches on this type, never on a local flag.
+	NETCOMMANDTYPE_RUNAHEADMETRICS_V2,
+#endif
 };
 
 enum NetLocalStatus CPP_11(: Int) {

@@ -41,9 +41,29 @@ namespace GXUiScale
 		Real kx, ky;
 		Real addX, addY;  // fractions of the screen
 		Real fontK;       // for the layout's fonts
+		// GeneralsX @feature Flux Build 05/12/2026 v1.5 Shell layouts (centre-uniform mode): game pixels per
+		// 800x600 layout unit on each axis (unitX / unitY > 0 marks the mode) and where unit 0 lands.
+		Real unitX, unitY;
+		Real originX, originY;
 		Real mapX( Real x ) const;
 		Real mapY( Real y ) const;
+		// A position / a length in layout units, in game pixels: placed like the layout's own windows
+		// in shell mode, stretched over the display (units * size / 800) otherwise.
+		Real unitPosX( Real units ) const;
+		Real unitPosY( Real units ) const;
+		Real unitSizeX( Real units ) const;
+		Real unitSizeY( Real units ) const;
 	};
+
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 The window the game picture is stretched onto (Android: the
+	// game resolution is not the window's shape), so shell layouts are square on the glass. 0 = unknown.
+	void setWindowSize( Int width, Int height );
+	// Window pixels per game pixel across over the same down (1 when unknown or the picture keeps its shape).
+	Real pixelAspect();
+	// Counts window size changes (caches of transforms derived from the pixel aspect compare it).
+	Int generation();
+	// The shell mode's transform for a full 800x600 layout (hand-placed overlays of layouts without their own).
+	const Transform &shellDefault();
 
 	// The launcher's interface scale (GX_UI_SCALE, percent), 1 when unset.
 	Real userScale();

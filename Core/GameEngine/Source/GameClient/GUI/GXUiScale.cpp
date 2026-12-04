@@ -23,6 +23,7 @@
 
 #include "GameClient/GXUiScale.h"
 #include "GameClient/Display.h"
+#include "Common/GXSafeArea.h"
 #include "Common/FileSystem.h"
 #include "Common/file.h"
 
@@ -212,6 +213,57 @@ Real Transform::mapY( Real y ) const
 	return active ? y * ky + addY * (Real)TheDisplay->getHeight() : y;
 }
 
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 Layout units to game pixels (see the header).
+Real Transform::unitPosX( Real units ) const
+{
+	return unitX > 0.0f ? originX + units * unitX : units * (Real)TheDisplay->getWidth() / 800.0f;
+}
+
+Real Transform::unitPosY( Real units ) const
+{
+	return unitY > 0.0f ? originY + units * unitY : units * (Real)TheDisplay->getHeight() / 600.0f;
+}
+
+Real Transform::unitSizeX( Real units ) const
+{
+	return unitX > 0.0f ? units * unitX : units * (Real)TheDisplay->getWidth() / 800.0f;
+}
+
+Real Transform::unitSizeY( Real units ) const
+{
+	return unitY > 0.0f ? units * unitY : units * (Real)TheDisplay->getHeight() / 600.0f;
+}
+
+static Int s_windowW = 0;
+static Int s_windowH = 0;
+// GeneralsX @tweak Flux Build 05/12/2026 v1.5 bumped when the window size changes: caches of the shell transforms recompute
+static Int s_generation = 1;
+
+void setWindowSize( Int width, Int height )
+{
+	if( width != s_windowW || height != s_windowH )
+		++s_generation;
+	s_windowW = width;
+	s_windowH = height;
+}
+
+Int generation()
+{
+	return s_generation;
+}
+
+Real pixelAspect()
+{
+	if( s_windowW <= 0 || s_windowH <= 0 || !TheDisplay || TheDisplay->getWidth() == 0 || TheDisplay->getHeight() == 0 )
+		return 1.0f;
+	// A picture that keeps its shape (the launcher's "keep" display mode) is square on the glass.
+	static const Bool s_keep = []() { const char *mode = getenv( "GX_DISPLAY_MODE" ); return mode && strcmp( mode, "keep" ) == 0; }(); // GeneralsX @tweak Flux Build 05/12/2026 v1.5 read once
+	if( s_keep )
+		return 1.0f;
+	const Real pa = ( (Real)s_windowW / (Real)TheDisplay->getWidth() ) / ( (Real)s_windowH / (Real)TheDisplay->getHeight() );
+	return fmaxf( 0.5f, fminf( pa, 2.5f ) );
+}
+
 Real userScale()
 {
 	static Real s_scale = -1.0f;
@@ -239,9 +291,192 @@ const Transform &forLayout( const char *layoutFile )
 
 static const GXUiScale::Transform &ensureLayoutTransform( const char *layoutFile );
 
+
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 Shell mode ("centre-uniform"): the PC-style shell and online
+// menus keep their 800x600 proportions. One scale s (game pixels per unit, vertical; horizontal is s / the
+// window's pixel aspect so content is square on the glass), the layout centred in the safe area; windows that
+// are frames (USER windows at least 85% of the width: backdrops, the outer frame, rules) extend sideways to
+// the screen's edge, so the screen looks filled. Text grows by s. The launcher's interface scale multiplies
+// on top but never lets the content leave the safe area.
+static const char *const kShellLayouts[] =
+{
+	"WOLWelcomeMenu.wnd", "WOLCustomLobby.wnd", "GameSpyGameOptionsMenu.wnd", "OptionsMenu.wnd", "WOLMapSelectMenu.wnd",
+	"WOLQuickMatchMenu.wnd", "WOLLoginMenu.wnd", "PopupHostGame.wnd", "PopupJoinGame.wnd", "PopupPlayerInfo.wnd",
+	"WOLBuddyOverlay.wnd", "MainMenu.wnd", "SkirmishGameOptionsMenu.wnd", "LanLobbyMenu.wnd", "LanGameOptionsMenu.wnd",
+	"ReplayMenu.wnd", "PopupReplay.wnd", "SaveLoad.wnd", "MessageBox.wnd", "ScoreScreen.wnd", "DifficultySelect.wnd",
+	"SinglePlayerMenu.wnd", "MapSelectMenu.wnd", "NetworkDirectConnect.wnd", "ChallengeMenu.wnd", "WOLLadderScreen.wnd",
+	"WOLMessageWindow.wnd", "WOLStatusMenu.wnd", "PopupGameSpyCreateGame.wnd", "PopupLadderSelect.wnd",
+	"PopupLocaleSelect.wnd", "PopupLadderDetails.wnd", "RCGameDetailsMenu.wnd", "EstablishConnectionsScreen.wnd",
+	"MapTransferScreen.wnd", "WOLQMScoreScreen.wnd", "WOLCustomScoreScreen.wnd", nullptr
+};
+
+static Bool isShellLayout( const char *layoutFile )
+{
+	const char *b = baseName( layoutFile );
+	for( Int i = 0; kShellLayouts[ i ]; ++i )
+		if( strcasecmp( b, kShellLayouts[ i ] ) == 0 )
+			return TRUE;
+	return FALSE;
+}
+
+// The shell transform for content reaching exUnits / eyUnits (800x600 units) from the layout's centre.
+static void shellTransform( Real exUnits, Real eyUnits, Real userK, GXUiScale::Transform &t, Real *ext )
+{
+	const Real w = fmaxf( 1.0f, (Real)TheDisplay->getWidth() ), h = fmaxf( 1.0f, (Real)TheDisplay->getHeight() ); // GeneralsX @bugfix Flux Build 05/12/2026 v1.5 no division by a zero display
+	const Real pa = GXUiScale::pixelAspect();
+	Real l = (Real)GXSafeArea::leftPx(), r = (Real)GXSafeArea::rightPx();
+	Real tp = (Real)GXSafeArea::topPx(), b = (Real)GXSafeArea::bottomPx();
+	if( w - l - r < w * 0.5f ) { l = 0.0f; r = 0.0f; }
+	if( h - tp - b < h * 0.5f ) { tp = 0.0f; b = 0.0f; }
+	const Real safeW = w - l - r, safeH = h - tp - b;
+	// The whole 800x600 picture fits the safe area at the base scale; the user's scale grows it only as far
+	// as the layout's own content still fits.
+	const Real base = fminf( h / 600.0f, fminf( pa * safeW / 800.0f, safeH / 600.0f ) );
+	const Real fitY = safeH * 0.5f / fmaxf( eyUnits, 1.0f );
+	const Real fitX = pa * safeW * 0.5f / fmaxf( exUnits, 1.0f );
+	const Real s = fmaxf( 0.1f, fminf( base * userK, fmaxf( base, fminf( fitX, fitY ) ) ) );
+	const Real sx = s / pa;
+	const Real cx = l + safeW * 0.5f, cy = tp + safeH * 0.5f;
+	t.active = TRUE;
+	t.kx = sx * 800.0f / w;
+	t.ky = s * 600.0f / h;
+	t.addX = ( cx - 400.0f * sx ) / w;
+	t.addY = ( cy - 300.0f * s ) / h;
+	t.fontK = s;
+	t.unitX = sx;
+	t.unitY = s;
+	t.originX = cx - 400.0f * sx;
+	t.originY = cy - 300.0f * s;
+	if( ext )
+		*ext = fmaxf( 0.0f, ( safeW - 800.0f * sx ) * 0.5f );
+}
+
+namespace GXUiScale
+{
+const Transform &shellDefault()
+{
+	static Transform t;
+	static Int s_gen = -1, s_w = 0, s_h = 0;
+	if( TheDisplay )
+	{
+		// GeneralsX @tweak Flux Build 05/12/2026 v1.5 recomputed only when the window or the display size changed
+		const Int gen = generation(), w = (Int)TheDisplay->getWidth(), h = (Int)TheDisplay->getHeight();
+		if( gen != s_gen || w != s_w || h != s_h )
+		{
+			shellTransform( 400.0f, 300.0f, 1.0f, t, nullptr );
+			s_gen = gen; s_w = w; s_h = h;
+		}
+	}
+	else
+	{
+		t = kIdentity;
+		s_gen = -1;
+	}
+	return t;
+}
+}
+
+static void analyzeShell( const char *layoutFile, const char *text, Int length, Parsing &p )
+{
+	if( !text || length <= 0 || !TheDisplay )
+		return;
+	struct Win { Real lo[ 2 ], hi[ 2 ], res[ 2 ]; Bool user; Bool typeSet; Bool hasRect; };
+	std::vector<Win> wins;
+	const char *end = text + length;
+	const char *line = text;
+	while( line < end )
+	{
+		const char *eol = line;
+		while( eol < end && *eol != '\n' )
+			++eol;
+		std::string l( line, eol - line );
+		line = eol + 1;
+		const size_t first = l.find_first_not_of( " \t\r" );
+		if( first == std::string::npos )
+			continue;
+		l.erase( 0, first );
+		while( !l.empty() && ( l.back() == '\r' || l.back() == ' ' || l.back() == '\t' ) )
+			l.pop_back();
+		if( l == "WINDOW" )
+		{
+			Win w = {};
+			wins.push_back( w );
+		}
+		else if( !wins.empty() )
+		{
+			Win &w = wins.back();
+			Int a = 0, b = 0;
+			const char *t = nullptr;
+			if( ( t = strstr( l.c_str(), "UPPERLEFT:" ) ) != nullptr && sscanf( t, "UPPERLEFT: %d %d", &a, &b ) == 2 )
+			{
+				w.lo[ 0 ] = (Real)a; w.lo[ 1 ] = (Real)b;
+			}
+			if( ( t = strstr( l.c_str(), "BOTTOMRIGHT:" ) ) != nullptr && sscanf( t, "BOTTOMRIGHT: %d %d", &a, &b ) == 2 )
+			{
+				w.hi[ 0 ] = (Real)a; w.hi[ 1 ] = (Real)b;
+			}
+			if( ( t = strstr( l.c_str(), "CREATIONRESOLUTION:" ) ) != nullptr && sscanf( t, "CREATIONRESOLUTION: %d %d", &a, &b ) == 2 && a > 0 && b > 0 )
+			{
+				w.res[ 0 ] = (Real)a; w.res[ 1 ] = (Real)b;
+				w.hasRect = TRUE;
+			}
+			if( !w.typeSet && l.compare( 0, 13, "WINDOWTYPE = " ) == 0 )
+			{
+				w.typeSet = TRUE;
+				w.user = l.compare( 13, 4, "USER" ) == 0 && ( l.size() == 17 || ( l.size() == 18 && l[ 17 ] == ';' ) ); // GeneralsX @bugfix Flux Build 05/12/2026 v1.5 the .wnd line is "WINDOWTYPE = USER;"
+			}
+		}
+	}
+
+	// Content extent: every window but the full-screen containers, in units from the centre (400, 300).
+	Real ex = 1.0f, ey = 1.0f;
+	for( size_t i = 0; i < wins.size(); ++i )
+	{
+		const Win &w = wins[ i ];
+		if( !w.hasRect )
+			continue;
+		const Real x0 = w.lo[ 0 ] / w.res[ 0 ] * 800.0f, x1 = w.hi[ 0 ] / w.res[ 0 ] * 800.0f;
+		const Real y0 = w.lo[ 1 ] / w.res[ 1 ] * 600.0f, y1 = w.hi[ 1 ] / w.res[ 1 ] * 600.0f;
+		if( x1 - x0 >= 760.0f && y1 - y0 >= 570.0f )
+			continue;
+		ex = fmaxf( ex, fmaxf( fabsf( x0 - 400.0f ), fabsf( x1 - 400.0f ) ) );
+		ey = fmaxf( ey, fmaxf( fabsf( y0 - 300.0f ), fabsf( y1 - 300.0f ) ) );
+	}
+	Real ext = 0.0f;
+	shellTransform( ex, ey, GXUiScale::userScale(), p.transform, &ext );
+
+	p.scaled.clear();
+	p.offset.clear();
+	Int frames = 0;
+	for( size_t i = 0; i < wins.size(); ++i )
+	{
+		const Win &w = wins[ i ];
+		if( !w.hasRect )
+			continue;
+		const Real fx0 = w.lo[ 0 ] / w.res[ 0 ], fx1 = w.hi[ 0 ] / w.res[ 0 ];
+		const Real fy0 = w.lo[ 1 ] / w.res[ 1 ], fy1 = w.hi[ 1 ] / w.res[ 1 ];
+		const Bool frame = w.user && fx1 - fx0 >= 0.85f;
+		p.scaled.push_back( frame ? 6 : 1 );
+		p.offset.push_back( frame && fx0 <= 0.03f ? 1.0f : 0.0f );             // snap left to the screen edge
+		p.offset.push_back( frame && fx1 >= 0.97f ? 1.0f : 0.0f );             // snap right
+		p.offset.push_back( frame && fy1 - fy0 >= 0.94f ? 1.0f : 0.0f );       // full height: keep y
+		p.offset.push_back( ext );
+		p.offset.push_back( 0.0f );
+		frames += frame ? 1 : 0;
+	}
+	fprintf( stderr, "[GX-UISCALE] %s: shell mode s=%.3f (units %.3f x %.3f px), fonts x%.2f, %d frame(s) of %d windows, pixel aspect %.3f\n",
+		baseName( layoutFile ), p.transform.unitY, p.transform.unitX, p.transform.unitY, p.transform.fontK, frames, (Int)p.scaled.size(), GXUiScale::pixelAspect() );
+}
+
 // Which windows of a layout scale, and its own transform, from the layout's text.
 static void analyzeLayout( const Rule *rule, const char *layoutFile, const char *text, Int length, Parsing &p )
 {
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 The PC-style shell menus take the centre-uniform mode instead of the rules.
+	if( isShellLayout( layoutFile ) )
+	{
+		analyzeShell( layoutFile, text, length, p );
+		return;
+	}
 	const Real k = GXUiScale::userScale();
 	if( rule && k > 1.0f && text && length > 0 && TheDisplay )
 	{
@@ -788,6 +1023,26 @@ void mapNextWindowRect( Int *loX, Int *loY, Int *hiX, Int *hiY )
 	const Int index = p.next++;
 	if( !p.transform.active || index >= (Int)p.scaled.size() || p.scaled[ index ] == 0 )
 		return;
+	if( p.scaled[ index ] == 6 )
+	{
+		// GeneralsX @feature Flux Build 05/12/2026 v1.5 A shell frame: centred like the rest, widened by the room
+		// beside the 800-unit picture, snapped to the screen's edge where it sat on it (backdrops).
+		const Transform &t = p.transform;
+		const Real *o = &p.offset[ index * 5 ];
+		const Int w = (Int)TheDisplay->getWidth();
+		Int x0 = (Int)floorf( t.mapX( (Real)*loX ) - o[ 3 ] + 0.5f );
+		Int x1 = (Int)floorf( t.mapX( (Real)*hiX ) + o[ 3 ] + 0.5f );
+		if( x0 < 0 || o[ 0 ] > 0.5f ) x0 = 0;
+		if( x1 > w || o[ 1 ] > 0.5f ) x1 = w;
+		*loX = x0;
+		*hiX = x1;
+		if( o[ 2 ] < 0.5f )
+		{
+			*loY = (Int)floorf( t.mapY( (Real)*loY ) + 0.5f );
+			*hiY = (Int)floorf( t.mapY( (Real)*hiY ) + 0.5f );
+		}
+		return;
+	}
 	if( p.scaled[ index ] == 5 )
 	{
 		// A wrapping layout's frame: scaled as usual, widened left over its extra columns, kept
@@ -834,7 +1089,7 @@ Int scaleFontSize( Int size )
 	if( p.resolutionFontK != 1.0f )
 		return (Int)floorf( size * p.resolutionFontK + 0.5f );
 	const Int index = p.next - 1;
-	if( !p.transform.active || index < 0 || index >= (Int)p.scaled.size() || ( p.scaled[ index ] != 1 && p.scaled[ index ] != 4 ) )
+	if( !p.transform.active || index < 0 || index >= (Int)p.scaled.size() || ( p.scaled[ index ] != 1 && p.scaled[ index ] != 4 && p.scaled[ index ] != 6 ) )
 		return size;
 	return (Int)floorf( size * p.transform.fontK + 0.5f );
 }

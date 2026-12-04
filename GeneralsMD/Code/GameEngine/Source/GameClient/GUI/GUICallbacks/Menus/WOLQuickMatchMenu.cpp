@@ -106,6 +106,7 @@ extern NGMPGame* TheNGMPGame;
 #endif // GENERALS_ONLINE_ENABLE_P2P_TRANSPORT
 #include "GameNetwork/GeneralsOnline/OnlineServices_StatsInterface.h"
 #include "GameNetwork/GeneralsOnline/GXPresence.h" // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
+#include "GameClient/GXUserSection.h" // GeneralsX @feature Flux Build 05/12/2026 v1.5 communicator + profile header on the quickmatch screen
 
 // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217 Android players searching (owner), from Flux's presence counter
 // (GXPresence): the "Matching progress" heading reads "<heading>  |  Android players searching: N (all modes: M)" for
@@ -1112,6 +1113,8 @@ void WOLQuickMatchMenuInit( WindowLayout *layout, void *userData )
 
 	// Show Menu
 	layout->hide( FALSE );
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 communicator button + profile badge at the top right (GXUserSection, from GeneralsOnline genonline-client v2026.11, GPL)
+	GXUserSectionShow(parentWOLQuickMatch, 792, 6, "Menus/WOLQuickMatchMenu.wnd");
 
 	// Set Keyboard to Main Parent
 	TheWindowManager->winSetFocus( parentWOLQuickMatch );
@@ -1521,6 +1524,7 @@ static void shutdownComplete( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void WOLQuickMatchMenuShutdown( WindowLayout *layout, void *userData )
 {
+	GXUserSectionHide(); // GeneralsX @feature Flux Build 05/12/2026 v1.5 destroys the header and its popups before the layout goes
 #if !defined(GENERALS_ONLINE)
 	TheGameSpyInfo->unregisterTextWindow(quickmatchTextWindow);
 #endif

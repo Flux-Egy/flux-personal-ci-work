@@ -242,12 +242,33 @@ public:
 	void setAverageLatency(Real avgLat);
 	Int  getAverageFps() const;
 	void setAverageFps(Int fps);
+#if defined(GENERALS_ONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the netv2 metrics message also carries what the run ahead controller needs
+	enum { NO_CUSHION = 32767 };	///< cushion value when the player has no sample of a sender
+
+	Int getCushionMin(Int sender) const { return m_cushionMin[sender]; }
+	void setCushionMin(Int sender, Int cushion) { m_cushionMin[sender] = cushion; }
+	Int getLate(Int sender) const { return m_late[sender]; }
+	void setLate(Int sender, Int count) { m_late[sender] = count; }
+	Int getStallMs() const { return m_stallMs; }
+	void setStallMs(Int ms) { m_stallMs = ms; }
+	void useV2Layout() { m_commandType = NETCOMMANDTYPE_RUNAHEADMETRICS_V2; }	///< this message goes out with the netv2 layout, as its own command type
+	Bool isV2Layout() const { return m_commandType == NETCOMMANDTYPE_RUNAHEADMETRICS_V2; }
+	Bool getScreenshot() const { return m_screenshot; }
+	void setScreenshot(Bool screenshot) { m_screenshot = screenshot; }
+#endif
 
 	virtual Select getSmallNetPacketSelect() const override;
 
 protected:
 	Real m_averageLatency;
 	Int  m_averageFps;
+#if defined(GENERALS_ONLINE)
+	Int m_cushionMin[MAX_SLOTS];	///< per sender, the lowest arrival cushion of the commands issued under the current run ahead since the last report, in frames
+	Int m_late[MAX_SLOTS];			///< per sender, commands that arrived late since the last metrics message
+	Int m_stallMs;					///< ms spent waiting for commands since the last metrics message
+	Bool m_screenshot;				///< bit 15 of the stall field, always FALSE in Flux (no screenshot capture), kept for the GeneralsOnline layout
+#endif
 };
 
 //-----------------------------------------------------------------------------

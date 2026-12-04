@@ -5,6 +5,13 @@
 #include <ws2ipdef.h>
 #endif
 #include <steam/steamnetworkingsockets.h>
+#include "GameNetwork/PeerTransport/GnsPeerTransport.h" // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+#include <set>
+#include <map>
+#if defined(GX_MATCHKEYS)
+#include "GameNetwork/MatchKeys.h"
+#endif
+#include "GameNetwork/PacketFeedback.h"
 #include <chrono>
 #include <utility>
 #include <vector>
@@ -58,6 +65,44 @@ public:
 
 	int Recv(SteamNetworkingMessage_t** pMsg);
 
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the link goes through the
+	// ported GnsPeerTransport. The mesh still owns the handle (m_hSteamConnection); Gns() keeps the transport's copy in step.
+	GnsPeerTransport& Gns()
+	{
+		m_gns.SetHandle(m_hSteamConnection);
+		return m_gns;
+	}
+	bool CanSend() { return Gns().CanSend(); }
+	/// Sends one message that already starts with its channel byte.
+	int SendFramed(const uint8_t* data, size_t len, int sendFlags) { return Gns().SendFramed(data, len, sendFlags); }
+	/// Hands the received messages (channel byte first) to handler, -1 without a connection.
+	int ReceiveFrames(int maxFrames, const PeerFrameHandler& handler);
+
+	// netv2 handshake state (channel HELLO): 0 = the peer has not said, 1 = old Flux, >= 2 = netv2 peer.
+	int m_peerProtocol = 0;
+	uint32_t m_peerBuildTag = 0;
+	bool m_helloSent = false;
+	int64_t m_lastHelloMs = 0;
+	int64_t m_connectedSinceMs = 0;	///< steady ms when the link was first seen up, 0 while it is down
+	bool m_peerLegacy = false;		///< connected long enough without a HELLO: an old Flux (or one in gx_netv1 mode)
+	bool IsPeerV2() const { return m_peerProtocol >= 2; }
+	// // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the packet envelope of netv2 (GAME_V2 channel): sequence numbers out, loss feedback in
+	size_t ConsumeEnvelope(const uint8_t* data, size_t len);
+	int SendEnveloped(const uint8_t* payload, size_t len, int sendFlags);
+	bool GetOutgoingLoss(int windowMs, PacketFeedback::Summary& summary);	///< how the packets to the peer fared, from the peer's reports
+	bool GetIncomingLoss(int windowMs, PacketFeedback::Summary& summary);	///< how the packets of the peer arrived here
+	PacketFeedback m_feedback;
+	void ResetHandshake()
+	{
+		m_peerProtocol = 0;
+		m_peerBuildTag = 0;
+		m_helloSent = false;
+		m_lastHelloMs = 0;
+		m_connectedSinceMs = 0;
+		m_peerLegacy = false;
+		m_feedback.Reset();
+	}
+
 	int GetHighestHistoricalLatency()
 	{
 		int highestLatency = 0;
@@ -94,6 +139,9 @@ public:
 	int ComputeConnectionScore();
 
 	HSteamNetConnection m_hSteamConnection = k_HSteamNetConnection_Invalid;
+
+private:
+	GnsPeerTransport m_gns{ -1, k_HSteamNetConnection_Invalid };	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2
 };
 
 struct LobbyMemberEntry;
@@ -187,6 +235,19 @@ public:
 
 	void Tick();
 
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2: the protocol gate. HELLO says which Flux a peer runs; a peer that
+	// never says is an old Flux. The host will not start a match while a peer is old or not yet known.
+	void OnHello(int64_t userID, const uint8_t* data, size_t len);
+	struct StartBlocker { int64_t userID; bool legacy; };	///< legacy: an old Flux, otherwise not known yet
+	void GetVersionBlockers(std::vector<StartBlocker>& blockers);
+
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2: MatchKeys. Peers swap Ed25519 public keys on channel 3 (KEYS, the
+	// GeneralsOnline layout) once both said HELLO v2. This commit only exchanges, logs and counts; no peer is ever refused,
+	// kicked or blocked because of a key, and the game packets are not signed yet.
+	void OnKeyAnnouncement(int64_t userID, const uint8_t* data, size_t len);
+	size_t GetKeyPeerCount() const;
+	uint32_t GetKeyRejectCount() const { return m_keyRejects; }
+
 	HSteamListenSocket GetListenSocketHandle() const { return m_hListenSock; }
 
 	std::map<int64_t, PlayerConnection>& GetAllConnections()
@@ -218,6 +279,18 @@ private:
 	std::string m_strTurnTokenString;
 
 	void ReleaseDeferredSignalling();
+
+	void SendHello(PlayerConnection& connection);
+	void TickKeys(int64_t nowMs);
+	uint32_t m_keyRejects = 0;
+	struct KeySync { int64_t nextAnnounceMs = 0; int64_t nextStatusMs = 0; std::vector<uint8_t> lastStatus; };
+	std::map<int64_t, KeySync> m_keySync;
+#if defined(GX_MATCHKEYS)
+	MatchKeys m_matchKeys;
+#endif
+	void UpdatePeerCompat();
+	void NotifyLegacyPeer(int64_t userID);
+	std::set<int64_t> m_setAnnouncedLegacy;	///< the host told the lobby about these old peers already, once each
 
 	bool m_bAwaitingTurnCredentials = false;
 	std::chrono::steady_clock::time_point m_timeAwaitingTurnSince;

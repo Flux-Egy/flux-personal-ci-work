@@ -36,6 +36,9 @@
 #include "GameNetwork/FrameMetrics.h"
 #include "GameNetwork/NetworkDefs.h"
 #include "GameNetwork/DisconnectManager.h"
+#if defined(GENERALS_ONLINE)
+#include "GameNetwork/NetworkSettings.h" // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+#endif
 
 #if defined(GENERALS_ONLINE)
 // GeneralsX @feature Android port 12/07/2026 for GENERALS_ONLINE_HIGH_FPS_LIMIT
@@ -170,6 +173,63 @@ public:
 	Int getPingsSent();
 	Int getPingsReceived();
 
+private:
+#if defined(GENERALS_ONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+	NetworkSettings m_networkSettings;	///< the compiled-in netv2 settings, the same on every client
+	Bool m_netV2Match;					///< this client runs the netv2 controller and redundancy on an internet match; it never changes a wire layout (that is decided per message type and per HELLO-confirmed peer)
+public:
+	const NetworkSettings &getNetworkSettings() const { return m_networkSettings; }
+	Bool isNetV2Match() const { return m_netV2Match; }
+
+	// The run ahead cushion controller of GeneralsOnline. It only changes the run ahead value the packet router asks for;
+	// the value still travels in the ordinary run ahead command and takes effect on its execution frame on every peer.
+	void noteStalling(Bool stalling, UnsignedInt frame);	///< called every Network::update with the stall state
+	void noteRunAheadApplied(Int oldRunAhead, Int newRunAhead);	///< the run ahead command took effect on this frame
+	Int getRunAheadFloor() const;	///< the configured minimum, or the send interval frames + 3
+	Int getRunAheadCap() const { return m_networkSettings.input_delay.max_frames; }
+	time_t getEffectiveDecisionIntervalMs(Int runAhead) const;	///< the longer of the configured floor and 2 x the run ahead in ms
+private:
+	void resetRunAheadController();
+	Int decideControllerRunAhead(Int oldRunAhead, Int formulaRunAhead, Int floorRunAhead, time_t now, Int decreaseAfter);
+	Int applyDecreaseHold(Int oldRunAhead, Int askedRunAhead, Int decreaseAfter);
+	void resetControllerWindow(Bool sinceChange);
+	void collectControllerReport(Int *lowest, Int *late, Int &stallMs);
+	Int discardControllerReport();
+	void updateControllerOutage(time_t now);
+
+	time_t m_lastRunAheadDecisionTime;	///< the last run ahead decision of this match, 0 before the first
+	Bool m_fastDropStep;
+	Bool m_stallActive;
+	time_t m_stallStartTime;
+	UnsignedInt m_stallMissingMask;
+	Bool m_stallWaitedOnRemote;
+	Int m_lastKnownRunAhead;
+	Int m_runAheadLowerCount;
+	Int m_runAheadLowerPeak;
+	Int m_ctlStallMs;
+	time_t m_ctlStallMark;
+	Bool m_ctlSeeded;
+	Int m_ctlSeedWait;
+	time_t m_ctlIgnoreUntil;
+	time_t m_ctlChangeTime;
+	time_t m_ctlLastPairTime;
+	time_t m_ctlLastWindowTime;
+	time_t m_ctlOutageSince;
+	Int m_ctlSlowSlot;
+	RunAheadSpikeController m_spikeController;
+	Bool m_runAheadStillInitial;	///< no run ahead change has taken effect yet, the first decisions apply without the decrease hold
+	Int m_pendingRunAhead;			///< router: the run ahead of the last command it issued
+	UnsignedInt m_pendingExecFrame;
+	UnsignedInt m_ctlValidFromExec[MAX_SLOTS];	///< commands issued under the current run ahead arrive with at least this execution frame
+	Int m_ctlWindowMin[MAX_SLOTS];	///< per sender, the lowest arrival cushion of this window
+	Int m_ctlLateCount[MAX_SLOTS];
+	Int m_ctlMin[MAX_SLOTS][MAX_SLOTS];	///< router: [reporter][sender] lowest cushion of the window
+	Int m_ctlReportLate[MAX_SLOTS];
+	Int m_ctlReportStall[MAX_SLOTS];
+	time_t m_ctlReportTime[MAX_SLOTS];
+	time_t m_lastHeardMs[MAX_SLOTS];
+#endif
 private:
 	void doRelay();
 	void doKeepAlive();
