@@ -160,6 +160,7 @@ void NGMP_OnlineServices_StatsInterface::findPlayerStatsByID(int64_t userID, std
                             // GO extra data
 							jsonObjectRoot["EloRating"].get_to(stats.elo_rating);
 							jsonObjectRoot["EloMatches"].get_to(stats.elo_num_matches);
+							if (jsonObjectRoot.contains("MonthlyEloRating") && jsonObjectRoot["MonthlyEloRating"].is_number()) jsonObjectRoot["MonthlyEloRating"].get_to(stats.monthly_elo_rating); // GeneralsX @feature Flux Build 05/12/2026 v1.5 the monthly rating
 
 							// GeneralsX @bugfix Android port 10/07/2026 upstream's "stats.##name" pastes
 // the token "." with "name", producing the invalid token ".wins" -- plain
@@ -293,6 +294,7 @@ void NGMP_OnlineServices_StatsInterface::findPlayerStatsByBatch(std::vector<int6
 							// GO extra data
 							statsUserIter["EloRating"].get_to(stats.elo_rating);
 							statsUserIter["EloMatches"].get_to(stats.elo_num_matches);
+							if (statsUserIter.contains("MonthlyEloRating") && statsUserIter["MonthlyEloRating"].is_number()) statsUserIter["MonthlyEloRating"].get_to(stats.monthly_elo_rating); // GeneralsX @feature Flux Build 05/12/2026 v1.5 the monthly rating
 
 							// now get stats
 							int i = 0;

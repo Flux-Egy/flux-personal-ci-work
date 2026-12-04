@@ -339,6 +339,7 @@ PSPlayerStats::PSPlayerStats( const PSPlayerStats& other )
 #if defined(GENERALS_ONLINE)
 	elo_rating = other.elo_rating;
 	elo_num_matches = other.elo_num_matches;
+	monthly_elo_rating = other.monthly_elo_rating; // GeneralsX @feature Flux Build 05/12/2026 v1.5
 #endif
 	locale = other.locale;
 	gamesAsRandom = other.gamesAsRandom;
@@ -1096,6 +1097,7 @@ void PSPlayerStats::reset()
 #if defined(GENERALS_ONLINE)
 	elo_rating = 0;
 	elo_num_matches = 0;
+	monthly_elo_rating = -1; // GeneralsX @feature Flux Build 05/12/2026 v1.5
 #endif
 	locale = 0;
 	gamesAsRandom = 0;

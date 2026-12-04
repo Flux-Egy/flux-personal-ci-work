@@ -51,6 +51,7 @@ DisplayString *s_textSmall = nullptr;
 DisplayString *s_textTiny = nullptr;
 
 Int s_playersOnline = -1;
+Int s_lobbyCount = -1; // GeneralsX @feature Flux Build 05/12/2026 v1.5 open lobbies this client can see (-1: not fetched yet)
 UnicodeString s_motdSuffix;
 
 // cached stats, refreshed about once a second
@@ -149,7 +150,11 @@ void drawStrip(Int left, Int top, Int right, Int bottom)
 		Cell c; c.label = text("GUI:GOWelcomeFluxOnline", L"FLUX PLAYERS"); c.value.format(L"%d", GXPresence::Online()); cells.push_back(c);
 		Cell q; q.label = text("GUI:GOWelcomeSearching", L"IN QUICKMATCH"); q.value.format(L"%d", GXPresence::QuickMatchTotal()); cells.push_back(q);
 	}
-	// LOBBIES / IN MATCH / MATCHES TODAY: this client has no source for them, so they are not shown.
+	if (s_lobbyCount >= 0) // GeneralsX @feature Flux Build 05/12/2026 v1.5 from the lobby list the screen fetches every 30 s
+	{
+		Cell c; c.label = text("GUI:GOWelcomeLobbies", L"LOBBIES"); c.value.format(L"%d", s_lobbyCount); cells.push_back(c);
+	}
+	// IN MATCH / MATCHES TODAY: the service sends no count for them, so they are not shown.
 	if (cells.empty())
 	{
 		return;
@@ -240,6 +245,7 @@ void drawCard(Int left, Int top, Int right, Int bottom)
 	{
 		if (s_stats.elo_rating > 0) values[0].format(L"%d", s_stats.elo_rating);
 		if (s_stats.elo_num_matches > 0) values[2].format(L"%d", s_stats.elo_num_matches);
+		if (s_stats.monthly_elo_rating > 0) values[1].format(L"%d", s_stats.monthly_elo_rating); // GeneralsX @feature Flux Build 05/12/2026 v1.5 the monthly rating
 	}
 	const UnicodeString labels[3] = {
 		text("GUI:GOProfileRating", L"RATING"), text("GUI:GOProfileMonthlyRating", L"MONTHLY"), text("GUI:GOProfileRankedGames", L"RANKED GAMES")
@@ -414,6 +420,11 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 }
 
 } // namespace
+
+void GXWelcomePanelSetLobbies(Int lobbies) // GeneralsX @feature Flux Build 05/12/2026 v1.5
+{
+	s_lobbyCount = lobbies;
+}
 
 void GXWelcomePanelSetPlayers(Int playersOnline, const UnicodeString &motdSuffix)
 {

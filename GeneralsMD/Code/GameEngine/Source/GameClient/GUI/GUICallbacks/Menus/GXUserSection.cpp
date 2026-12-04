@@ -229,7 +229,7 @@ void drawButton(const PanelHit &hit, const UnicodeString &text, Int mouseX, Int 
 	drawText(s_textSmall, label, hit.left + (hit.right - hit.left - width) / 2, hit.top + (hit.bottom - hit.top - height) / 2, hit.right, GXUIKitTextColor(hot));
 }
 
-// RATING / MONTHLY / RANKED GAMES, "-" where the stats cache has no value. This client's stats carry no monthly rating.
+// RATING / MONTHLY / RANKED GAMES, "-" where the stats cache has no value (MONTHLY: the service's MonthlyEloRating).
 void drawStats(const PSPlayerStats *stats, Int left, Int top, Int right)
 {
 	UnicodeString values[3] = { UnicodeString(L"-"), UnicodeString(L"-"), UnicodeString(L"-") };
@@ -242,6 +242,10 @@ void drawStats(const PSPlayerStats *stats, Int left, Int top, Int right)
 		if (stats->elo_num_matches > 0)
 		{
 			values[2].format(L"%d", stats->elo_num_matches);
+		}
+		if (stats->monthly_elo_rating > 0) // GeneralsX @feature Flux Build 05/12/2026 v1.5 the service sends the monthly rating
+		{
+			values[1].format(L"%d", stats->monthly_elo_rating);
 		}
 	}
 	const UnicodeString labels[3] = {

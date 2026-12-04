@@ -20,3 +20,5 @@ void GXWelcomePanelHide();
 
 /** Players online (service count) and the text appended to the "player(s) online" MOTD line (Flux players), from the screen. */
 void GXWelcomePanelSetPlayers(Int playersOnline, const UnicodeString &motdSuffix);
+/** GeneralsX @feature Flux Build 05/12/2026 v1.5 Open lobbies this client can see (the list WOLWelcomeMenu fetches). */
+void GXWelcomePanelSetLobbies(Int lobbies);

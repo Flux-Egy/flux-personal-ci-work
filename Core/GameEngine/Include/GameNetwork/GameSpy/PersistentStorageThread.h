@@ -50,6 +50,7 @@ public:
 #if defined(GENERALS_ONLINE) // Extra data added in GO
 	int elo_rating;
 	int elo_num_matches;
+	int monthly_elo_rating; // GeneralsX @feature Flux Build 05/12/2026 v1.5 MonthlyEloRating from the service (-1: not sent)
 #endif
 	PerGeneralMap wins;
 	PerGeneralMap losses;

@@ -349,6 +349,7 @@ static void gxPollAndroidPlayers()
 						into.insert(member.user_id);
 				}
 			}
+			GXWelcomePanelSetLobbies((Int)lobbies.size()); // GeneralsX @feature Flux Build 05/12/2026 v1.5 the dashboard's LOBBIES cell
 			s_gxOwnLobbyPlayers = (Int)own.size();
 			s_gxOlderLobbyPlayers = (Int)older.size();
 			// the next update redraws if the text changed (and only while this screen is up)
