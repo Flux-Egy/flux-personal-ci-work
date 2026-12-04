@@ -1680,7 +1680,9 @@ void SetLobbySearchText(const UnicodeString& text)
 }
 
 // GeneralsX @feature Flux Build 04/12/2026 v1.5 The game details panel (ParentGameDetails + StaticTextDetails*) for the selected game. GO's layout carries the same panel and shows these details on a hover card; a tap selects a row, so here the panel is filled for the selection and replaces the room member list while a game is selected (set s_detailsPanelReplacesPlayers to FALSE to leave the panel hidden). The fields the service does not send us (anti-cheat, armies) stay hidden (from GeneralsOnline genonline-client v2026.11, GPL)
-static const Bool s_detailsPanelReplacesPlayers = TRUE;
+// GeneralsX @bugfix Flux Build 04/12/2026 v1.5 (owner test of 12221) off: the panel showed only the map picture and hid the
+// players in the room; the member list stays, as on the PC.
+static const Bool s_detailsPanelReplacesPlayers = FALSE;
 
 static GameWindow *detailsWindow(const char *shortName)
 {

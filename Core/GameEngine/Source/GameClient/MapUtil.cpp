@@ -993,7 +993,10 @@ static Bool addMapToMapListbox(
 			}
 		}
 
-		index = GadgetListBoxAddEntryText( lbData.listbox, mapDisplayName, lbData.color, index, lbData.numColumns-1 );
+		// GeneralsX @bugfix Flux Build 04/12/2026 v1.5 the PC-style map lists have 4 columns (star, name, size, players):
+		// the name goes in the wide second one, not the narrow last one. Retail lists (1-2 columns) are unchanged.
+		const Int nameColumn = lbData.numColumns >= 3 ? 1 : lbData.numColumns-1;
+		index = GadgetListBoxAddEntryText( lbData.listbox, mapDisplayName, lbData.color, index, nameColumn );
 		DEBUG_ASSERTCRASH(index >= 0, ("Expects valid index"));
 
 		if (mapName == lbData.mapToSelect)

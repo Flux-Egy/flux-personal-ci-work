@@ -1,15 +1,16 @@
+# GeneralsX @bugfix Flux Build 04/12/2026 v1.5 the retail button art (the RadioButton* pieces drew empty boxes at both ends).
 # A small check-like button that switches the pages of a panel; it draws the tab art and shows the open tab while selected.
 extends: button
 params:
   font: "Arial"
   font_size: 10
   header: "GOButtonSmall"
-  pushed_left: "RadioButtonHilightedLeft"
-  pushed_middle: "RadioButtonHilightedMiddle"
-  pushed_right: "RadioButtonHilightedRight"
-  art_rest: "RadioButtonEnabled"
-  art_lit: "RadioButtonEnabled"
-  art_lit_pushed: "RadioButtonHilighted"
-  art_off: "RadioButtonDisabled"
+  pushed_left: "Buttons-Pushed-Left"
+  pushed_middle: "Buttons-Pushed-Middle"
+  pushed_right: "Buttons-Pushed-Right"
+  art_rest: "Buttons-"
+  art_lit: "Buttons-HiLite-"
+  art_lit_pushed: "Buttons-Pushed-"
+  art_off: "Buttons-Disabled-"
 status: [ENABLED, IMAGE, CHECK_LIKE]
 place: {w: tab_w, h: tab_h, valign: middle}

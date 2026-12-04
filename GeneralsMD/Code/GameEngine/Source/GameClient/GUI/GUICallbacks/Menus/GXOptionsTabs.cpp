@@ -178,7 +178,7 @@ const OptionText kTexts[] =
 	{ "CheckObserverPowerBoughtLabel", L"Special power bought", "CheckObserverPowerBought", L"Notifies when a player buys a special power." },
 	{ "CheckObserverMilestoneLabel", L"Milestones", "CheckObserverMilestone", L"Notifies when a player reaches a milestone." },
 	// GeneralsX @feature Flux Build 04/12/2026 v1.5 the production row above factories while observing
-	{ "CheckObserverProductionLabel", L"Production above buildings", "CheckObserverProduction", L"While observing, shows what each building is producing, how many are queued and the progress, above the building." },
+	{ "CheckObserverProductionLabel", L"Production above buildings", "CheckObserverProduction", L"Shows what a building is producing, the queue and the progress above it: your own buildings while you play, everyone's while observing." },
 };
 
 // The description of a control by its window id, filled in from kTexts when the menu opens.

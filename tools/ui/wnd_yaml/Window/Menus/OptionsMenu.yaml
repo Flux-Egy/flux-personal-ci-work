@@ -68,6 +68,7 @@ windows:
         children:
           - component: frame
             name: OptionsMenuParentOld
+            params: {fill: "2 2 2 240"}   # GeneralsX @bugfix Flux Build 04/12/2026 v1.5 near-opaque: over the game setup screen the 175 fill let it show through
             rect: [40, 109, 759, 491]
             column:
               items:

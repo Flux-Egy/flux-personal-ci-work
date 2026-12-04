@@ -410,6 +410,14 @@ void PopupHostGameInit( WindowLayout *layout, void *userData )
 	TheWindowManager->winSetFocus(textEntryGameName);
 	TheWindowManager->winSetModal( parentPopup );
 
+	// GeneralsX @bugfix Flux Build 04/12/2026 v1.5 the PC layout's "Require anti-cheat" box: Flux has no GeneralsOnline
+	// anti-cheat (and its label is not in Flux's text), so it stays hidden.
+	{
+		GameWindow *requireEac = TheWindowManager->winGetWindowFromId(parentPopup, TheNameKeyGenerator->nameToKey("PopupHostGame.wnd:CheckBoxRequireEac"));
+		if (requireEac)
+			requireEac->winHide(TRUE);
+	}
+
 #if defined(GENERALS_ONLINE)
 	int xStats = 0;
 	int yStats = 0;

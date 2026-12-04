@@ -3673,10 +3673,15 @@ void Drawable::drawProductionQueue( const IRegion2D *healthBarRegion )
 		return;
 
 	const Player *localPlayer = ThePlayerList->getLocalPlayer();
-	if( localPlayer == nullptr || ( !localPlayer->isPlayerObserver() && !localPlayer->isPlayerDead() ) )
+	if( localPlayer == nullptr )
 		return;
 
 	Object *obj = getObject();
+	// GeneralsX @tweak Flux Build 04/12/2026 v1.5 (owner test of 12221) a player sees it over his own buildings too; everyone's
+	// only while observing / watching a replay / defeated (another player's queue stays hidden from a player).
+	const Bool watching = localPlayer->isPlayerObserver() || localPlayer->isPlayerDead();
+	if( obj != nullptr && !watching && obj->getControllingPlayer() != localPlayer )
+		return;
 	if( obj == nullptr || !obj->isKindOf( KINDOF_STRUCTURE ) || obj->isEffectivelyDead() ||
 			obj->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->getStatusBits().test( OBJECT_STATUS_SOLD ) )
 		return;
@@ -3707,9 +3712,9 @@ void Drawable::drawProductionQueue( const IRegion2D *healthBarRegion )
 	if( iconCount == 0 )
 		return;
 
-	// sizes follow the screen height (22 px icons at 720p)
+	// sizes follow the screen height (36 px icons at 720p: 22 was too small on a phone, owner test of 12221)
 	const Int screenH = (Int)TheDisplay->getHeight();
-	const Int icon = max( 14, screenH * 22 / 720 );
+	const Int icon = max( 24, screenH * 36 / 720 );
 	const Int pad = max( 2, icon / 8 );
 	const Int barH = max( 3, icon / 6 );
 	const Int rowW = iconCount * icon + ( iconCount - 1 ) * pad + 2 * pad;
@@ -3719,8 +3724,8 @@ void Drawable::drawProductionQueue( const IRegion2D *healthBarRegion )
 	const Int top = healthBarRegion->lo.y - rowH - icon * 3 / 4 - pad; // room for the percent under the row
 
 	const Color frame = GameMakeColor( 60, 200, 60, 255 );
-	TheDisplay->drawFillRect( left, top, rowW, rowH, GameMakeColor( 0, 0, 0, 170 ) );
-	TheDisplay->drawOpenRect( left, top, rowW, rowH, 1.0f, frame );
+	TheDisplay->drawFillRect( left, top, rowW, rowH, GameMakeColor( 0, 0, 0, 190 ) );
+	TheDisplay->drawOpenRect( left, top, rowW, rowH, 2.0f, frame );
 	for( Int i = 0; i < iconCount; ++i )
 	{
 		const Int x = left + pad + i * ( icon + pad );
@@ -3743,7 +3748,12 @@ void Drawable::drawProductionQueue( const IRegion2D *healthBarRegion )
 	{
 		m_productionDisplayString = TheDisplayStringManager->newDisplayString();
 		if( m_productionDisplayString )
-			m_productionDisplayString->setFont( ResolveDrawableCaptionFont() );
+		{
+			// the caption font, half again as big and bold, so the percent reads on a phone
+			GameFont *caption = ResolveDrawableCaptionFont();
+			GameFont *big = caption ? TheFontLibrary->getFont( caption->nameString, max( 12, caption->pointSize * 3 / 2 ), TRUE ) : nullptr;
+			m_productionDisplayString->setFont( big ? big : caption );
+		}
 		m_lastProductionDisplayed = -1;
 	}
 	if( m_productionDisplayString == nullptr )
