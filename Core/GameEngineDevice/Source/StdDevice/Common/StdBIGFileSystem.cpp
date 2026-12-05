@@ -55,6 +55,10 @@
 #include <mach-o/dyld.h>
 #endif
 
+#if defined(__ANDROID__) && defined(GENONLINE)
+#include <SDL3/SDL_system.h>	// GeneralsX @bugfix Flux Build 06/12/2026 SDL_GetAndroidExternalStoragePath (GO data pack)
+#endif
+
 static const char *BIGFileIdentifier = "BIGF";
 
 namespace {
@@ -510,7 +514,26 @@ void StdBIGFileSystem::init() {
 #if defined(GENONLINE)
 	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 2: GeneralsOnline's data pack (screens, UI images, UI-only
 	// INI; GenOnline/data) over the retail archives, below managed mods. The launcher extracts it to GenOnline/.
+#if defined(__ANDROID__)
+	// GeneralsX @bugfix Flux Build 06/12/2026 GO port (owner test of 12311: "Technical Difficulties" at start,
+	// Data\GenOnline\HeaderTemplate had no file) the launcher extracts the pack to the app's external files dir
+	// (GeneralsZHActivity.extractBundledRuntime), but the engine's working directory is the player's game folder,
+	// so a relative "GenOnline" found nothing. Look in the app's files dir; the relative path stays as a fallback.
+	{
+		const char *external = SDL_GetAndroidExternalStoragePath();
+		Bool loadedGO = FALSE;
+		if (external != nullptr && external[0] != '\0')
+		{
+			AsciiString goDir(external);
+			goDir.concat("/GenOnline");
+			loadedGO = tryLoadBigFiles(this, goDir, "genonline", TRUE);
+		}
+		if (!loadedGO)
+			tryLoadBigFiles(this, AsciiString("GenOnline"), "genonline", TRUE);
+	}
+#else
 	tryLoadBigFiles(this, AsciiString("GenOnline"), "genonline", TRUE);
+#endif
 #endif
 #else
 	// GeneralsX @feature Android port 18/10/2026 Pictures Generals lacks, from the Zero Hour install:
