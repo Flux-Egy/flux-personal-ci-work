@@ -52,8 +52,10 @@ static constexpr const Int MIN_RUNAHEAD = 4;
 
 // FRAME_DATA_LENGTH needs to be MAX_FRAMES_AHEAD+1 because a player on a different
 // computer can send commands for a frame that is one beyond twice the max runahead.
-extern Int FRAME_DATA_LENGTH;
-extern Int FRAMES_TO_KEEP;
+// GeneralsX @build Flux Build 05/12/2026 GO port: GO's constants; GO's NetworkUtil.cpp no longer defines the variables
+// (Generals' engine failed to link). MAX_FRAMES_AHEAD is a constant already, so nothing could change them at run time.
+static constexpr const Int FRAME_DATA_LENGTH = (MAX_FRAMES_AHEAD + 1) * 2;
+static constexpr const Int FRAMES_TO_KEEP = (MAX_FRAMES_AHEAD / 2) + 1;
 
 // This is the connection numbering: 1-8 are for players
 enum ConnectionNumbers CPP_11(: Int)

@@ -31,8 +31,9 @@ UnsignedInt AssembleIp(UnsignedByte a, UnsignedByte b, UnsignedByte c, UnsignedB
 UnsignedInt ResolveIP(AsciiString host);
 UnsignedShort GenerateNextCommandID();
 Bool DoesCommandRequireACommandID(NetCommandType type);
-Bool CommandRequiresAck(NetCommandMsg *msg);
-Bool CommandRequiresDirectSend(NetCommandMsg *msg);
+// GeneralsX @build Flux Build 05/12/2026 GO port: const, as GO's NetworkUtil.cpp defines them (the old declarations linked to nothing).
+Bool CommandRequiresAck(const NetCommandMsg *msg);
+Bool CommandRequiresDirectSend(const NetCommandMsg *msg);
 Bool IsCommandSynchronized(NetCommandType type);
 const char* GetNetCommandTypeAsString(NetCommandType type);
 

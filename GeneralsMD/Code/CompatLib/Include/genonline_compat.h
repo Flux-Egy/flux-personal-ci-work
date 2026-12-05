@@ -14,6 +14,10 @@
 #include <time.h>
 #include <unistd.h>
 #include <chrono>
+// GeneralsX @build Flux Build 05/12/2026 SYSTEMTIME and LoadLibrary: DXVK's windows_base.h can reach this file before
+// windows_compat.h has included them. Search path (Generals/Code/CompatLib first, as everywhere in Zero Hour), one copy.
+#include <time_compat.h>
+#include <module_compat.h>
 
 // The Windows CRT declares these in stdlib.h; Core/Main/SDL3Main.cpp defines them on POSIX.
 extern int __argc;
