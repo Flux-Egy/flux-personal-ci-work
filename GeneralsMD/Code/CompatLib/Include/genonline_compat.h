@@ -182,4 +182,36 @@ static inline BOOL GetUserName(char *buffer, SizeType *size) { return GetUserNam
 #define sscanf_s sscanf
 #endif
 
+// GeneralsX @build Flux Build 05/12/2026 GO port: Win32 pieces GO's LocalApi readers/exporter use (LocalApiLive.cpp,
+// LocalApiReaders.cpp): first built for Android in 12306. CRITICAL_SECTION comes from threads_compat.h.
+#include <threads_compat.h>
+#include <sys/time.h>
+#ifndef _FILETIME_DEFINED
+#define _FILETIME_DEFINED
+typedef struct _FILETIME { DWORD dwLowDateTime; DWORD dwHighDateTime; } FILETIME;
+#endif
+#ifndef _ULARGE_INTEGER_DEFINED
+#define _ULARGE_INTEGER_DEFINED
+typedef union _ULARGE_INTEGER {
+	struct { DWORD LowPart; DWORD HighPart; };
+	unsigned long long QuadPart;
+} ULARGE_INTEGER;
+#endif
+// 100 ns ticks since 1601-01-01 (UTC), as Windows gives them.
+static inline void GetSystemTimeAsFileTime(FILETIME *ft)
+{
+	struct timeval tv;
+	gettimeofday(&tv, nullptr);
+	const unsigned long long t = (unsigned long long)tv.tv_sec * 10000000ULL + (unsigned long long)tv.tv_usec * 10ULL + 116444736000000000ULL;
+	ft->dwLowDateTime = (DWORD)(t & 0xFFFFFFFFULL);
+	ft->dwHighDateTime = (DWORD)(t >> 32);
+}
+static inline DWORD GetCurrentProcessId() { return (DWORD)getpid(); }
+static inline void *_aligned_malloc(size_t size, size_t alignment)
+{
+	void *p = nullptr;
+	return posix_memalign(&p, alignment < sizeof(void *) ? sizeof(void *) : alignment, size) == 0 ? p : nullptr;
+}
+static inline void _aligned_free(void *p) { free(p); }
+
 #endif // GENONLINE && !_WIN32

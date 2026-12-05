@@ -630,6 +630,17 @@ static Object * placeObjectAtPosition(Int slotNum, AsciiString objectTemplateNam
 	return obj;
 }
 
+#if defined(GENONLINE)
+// GeneralsX @build Flux Build 05/12/2026 GO port: read-only getters GO's LocalApi stats exporter uses (from genonline-client v2026.11.0-rc.4)
+// Whether this slot is the local player. The stats exporter uses this test.
+Bool GameLogicIsLocalSlot(GameInfo* game, GameSlot* slot)
+{
+	AsciiString slotNameAscii;
+	slotNameAscii.translate(slot->getName());
+	return slot->isHuman() && game->getSlotNum(slotNameAscii) == game->getLocalSlotNum();
+}
+#endif
+
 static void placeNetworkBuildingsForPlayer(Int slotNum, const GameSlot *pSlot, Player *pPlayer, const PlayerTemplate *pTemplate)
 {
 	Int startPos = pSlot->getStartPos();

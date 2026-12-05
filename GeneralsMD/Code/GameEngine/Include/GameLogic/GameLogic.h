@@ -576,3 +576,9 @@ inline Object* GameLogic::findObjectByID( ObjectID id )
 
 // the singleton
 extern GameLogic *TheGameLogic;
+#if defined(GENONLINE)
+// GeneralsX @build Flux Build 05/12/2026 GO port: read-only getters GO's LocalApi stats exporter uses (from genonline-client v2026.11.0-rc.4)
+class GameInfo;
+class GameSlot;
+extern Bool GameLogicIsLocalSlot(GameInfo* game, GameSlot* slot);
+#endif
