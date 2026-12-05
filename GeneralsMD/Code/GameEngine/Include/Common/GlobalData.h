@@ -90,6 +90,10 @@ public:
 	Bool setTimeOfDay( TimeOfDay tod );		///< Use this function to set the Time of day;
 
 	static void parseGameDataDefinition( INI* ini );
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline genonline-client v2026.11.0-rc.4): camera factors and observer overlay from settings.client.json.
+	void applyGenOnlineClientSettings();
+#endif
 	void parseCustomDefinition();
 
 	//-----------------------------------------------------------------------------------------------
@@ -115,11 +119,20 @@ public:
 	Bool m_useFpsLimit;
 	Bool m_dumpAssetUsage;
 	Int m_framesPerSecondLimit;
+#if defined(GENONLINE)
+	Int m_jpegQuality; ///< GeneralsX @feature Flux Build 05/12/2026 GO port: quality of JPEG screenshots (TheSuperHackers feature GeneralsOnline uses).
+#endif
 	Int	m_chipSetType;	///<See W3DShaderManager::ChipsetType for options
 
 	// TheSuperHackers @feature helmutbuhler 11/04/2025
 	// Run game without graphics, input or audio.
 	Bool m_headless;
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline genonline-client v2026.11.0-rc.4)
+	Int m_adaptiveQualityLevel;	///< GO's adaptive quality is not ported; stays 0
+	Bool m_exportStats;			///< export game stats as JSON alongside the replay file
+	AsciiString m_statsUrl;		///< URL to POST compressed stats JSON after export
+#endif
 
 	// GeneralsX @feature BenderAI 21/04/2026 Opt-out toggle for the in-game update checker.
 	Bool m_checkForUpdates;
@@ -519,6 +532,11 @@ public:
 	UnsignedInt	m_networkDisconnectScreenNotifyTime;  ///< The number of milliseconds between when the disconnect screen comes up and when the other players are notified that we are on the disconnect screen.
 
 	Real				m_keyboardCameraRotateSpeed;    ///< How fast the camera rotates when rotated via keyboard controls.
+#if defined(GENONLINE)
+	Real				m_cameraRotateFactor;           ///< camera.rotate_factor of settings.client.json / 100
+	Real				m_cameraPitchFactor;            ///< camera.pitch_factor of settings.client.json / 100
+	Real				m_cameraZoomFactor;             ///< camera.zoom_factor of settings.client.json / 100
+#endif
   Int					m_playStats;									///< Int whether we want to log play stats or not, if <= 0 then we don't log
 
 #if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)

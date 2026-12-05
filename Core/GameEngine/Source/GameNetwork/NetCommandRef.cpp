@@ -41,14 +41,20 @@ NetCommandRef::NetCommandRef(NetCommandMsg *msg)
 #endif
 {
 	m_msg = msg;
+	if (m_msg != nullptr)
+	{
+		m_msg->attach();
+	}
 	m_next = nullptr;
 	m_prev = nullptr;
-	m_msg->attach();
+	m_relay = 0;
 	m_timeLastSent = -1;
-	m_timeFirstSent = -1; // GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 2 (measurement only)
-	m_retried = FALSE;
-	m_redundantCopies = 0; // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+#if defined(GENONLINE)
+	m_timeFirstSent = -1;
+	m_redundantCopies = 0;
 	m_timeFirstRedundant = -1;
+	m_retried = FALSE;
+#endif
 
 #ifdef DEBUG_NETCOMMANDREF
 	m_id = ++refNum;
@@ -65,7 +71,7 @@ NetCommandRef::~NetCommandRef()
 	{
 		m_msg->detach();
 	}
- 	DEBUG_ASSERTCRASH(m_next == nullptr, ("NetCommandRef::~NetCommandRef - m_next != nullptr"));
+	DEBUG_ASSERTCRASH(m_next == nullptr, ("NetCommandRef::~NetCommandRef - m_next != nullptr"));
 	DEBUG_ASSERTCRASH(m_prev == nullptr, ("NetCommandRef::~NetCommandRef - m_prev != nullptr"));
 
 #ifdef DEBUG_NETCOMMANDREF

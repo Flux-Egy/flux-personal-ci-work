@@ -131,7 +131,17 @@
 // GeneralsX @feature Android port 10/07/2026 GeneralsOnline's HTTPManager/
 // WebSocket need pumping once a frame, same as TheNetwork below, or nothing
 // they kick off (auth polling, WS connect, HTTP requests) ever progresses.
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline genonline-client v2026.11.0-rc.4 engine hooks replace the old NGMP layer.
+#include "GameNetwork/ConnectionManager.h"
+#include "GameNetwork/Online/OnlineProviderFactory.h"
+#include "GameNetwork/Online/IOnlineGameHooks.h"
+#include "GameNetwork/GenOnline/GenOnlineInit.h"
+#include "Common/LocalApiReaders.h"
+#include "Common/LocalApiLive.h"
+#else
 #include "GameNetwork/GeneralsOnline/NGMP_interfaces.h"
+#endif
 #include "GameNetwork/GeneralsOnline/NextGenMP_defines.h"
 // GeneralsX @bugfix Android port 07/11/2026 - needed for GSMessageBoxOk/GameSpyCloseAllOverlays used by TearDownGeneralsOnline below
 #include "GameNetwork/GameSpyOverlay.h"
@@ -139,6 +149,7 @@
 #include "Common/version.h"
 #include "Common/GXRenderLimit.h" // GeneralsX @feature Flux Build 08/11/2026 v1.4.2 render rate
 
+#if !defined(GENONLINE)
 // GeneralsX @bugfix Android port 07/11/2026 - ported from upstream GeneralsOnline: request a delayed teardown of NGMP
 // online services, deferred to the next GameEngine::update() so it doesn't destroy the manager mid-callback.
 static bool g_bTearDownGeneralsOnlineRequested = false;
@@ -213,6 +224,7 @@ void AbortGeneralsOnlineStart(bool bAuth, const char* szDetail)
 	ClearGSMessageBoxes();
 	GSMessageBoxOk(UnicodeString(L"GeneralsOnline"), body, nullptr);
 }
+#endif
 
 //-------------------------------------------------------------------------------------------------
 
@@ -373,6 +385,11 @@ GameEngine::GameEngine()
 //-------------------------------------------------------------------------------------------------
 GameEngine::~GameEngine()
 {
+#if defined(GENONLINE)
+	// stop the stats readers feed before the state it samples is torn down
+	LocalApiReadersShutdown();
+
+#endif
 	//extern std::vector<std::string>	preloadTextureNamesGlobalHack;
 	//preloadTextureNamesGlobalHack.clear();
 
@@ -412,6 +429,9 @@ GameEngine::~GameEngine()
 
 	delete TheGameLODManager;
 	TheGameLODManager = nullptr;
+#if defined(GENONLINE)
+	GetOnlineGameHooks()->onEngineShutdown();
+#endif
 
 	Drawable::killStaticImages();
 
@@ -422,6 +442,9 @@ GameEngine::~GameEngine()
 
 #ifdef PERF_TIMERS
 	PerfGather::termPerfDump();
+#endif
+#if defined(GENONLINE)
+	GetOnlineGameHooks()->onEngineExit();
 #endif
 }
 
@@ -564,6 +587,11 @@ void GameEngine::init()
 	#endif/////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 21/11/2026 Settings load before the archives are mounted because they read data.include and data.exclude, and they need TheGlobalData for the user data path.
+		GetOnlineGameHooks()->loadSettings();
+
+#endif
 		initSubsystem(TheArchiveFileSystem, "TheArchiveFileSystem", createArchiveFileSystem(), nullptr); // this MUST come after TheLocalFileSystem creation
 
     	#ifdef DUMP_PERF_STATS///////////////////////////////////////////////////////////////////////////
@@ -573,6 +601,14 @@ void GameEngine::init()
 	DEBUG_LOG(("%s", Buf));////////////////////////////////////////////////////////////////////////////
 	#endif/////////////////////////////////////////////////////////////////////////////////////////////
 
+#if defined(GENONLINE)
+		TheWritableGlobalData->applyGenOnlineClientSettings();
+#endif
+#if defined(GENONLINE)
+
+		// Init sentry ASAP to catch early crashes
+		GetOnlineGameHooks()->onGlobalDataLoaded();
+#endif
 
 		DEBUG_ASSERTCRASH(TheWritableGlobalData,("TheWritableGlobalData expected to be created"));
 	initSubsystem(TheWritableGlobalData, "TheWritableGlobalData", TheWritableGlobalData, &xferCRC, "Data\\INI\\Default\\GameData", "Data\\INI\\GameData");
@@ -798,6 +834,10 @@ void GameEngine::init()
 		TheFunctionLexicon->gxKeyPortOnlyEntries();
 		initSubsystem(TheGameClient,"TheGameClient", createGameClient(), nullptr);
 
+#if defined(GENONLINE)
+		GetOnlineGameHooks()->onDisplayCreated();
+
+#endif
 
 	#ifdef DUMP_PERF_STATS///////////////////////////////////////////////////////////////////////////
 	GetPrecisionTimer(&endTime64);//////////////////////////////////////////////////////////////////
@@ -856,8 +896,19 @@ void GameEngine::init()
 		initSubsystem(TheGameStateMap,"TheGameStateMap", MSGNEW("GameEngineSubsystem") GameStateMap, nullptr );
 		initSubsystem(TheGameState,"TheGameState", MSGNEW("GameEngineSubsystem") GameState, nullptr );
 
+#if defined(GENONLINE)
+		// The subsystem list owns this instance for the engine lifetime and Online never replaces it.
+		OnlineProviderFactory *resultsFactory = nullptr;
+		IOnlineResults *results = CreateOnlineResults(&resultsFactory);
+		if (results == nullptr)
+			RELEASE_CRASH(("Unable to create the selected online results provider."));
+		initSubsystem(TheGameResultsQueue,"TheGameResultsQueue", results, nullptr);
+		if (!BindOnlineResultsProvider(resultsFactory))
+			RELEASE_CRASH(("Unable to bind the selected online results provider."));
+#else
 		// Create the interface for sending game results
 		initSubsystem(TheGameResultsQueue,"TheGameResultsQueue", GameResultsInterface::createNewGameResultsInterface(), nullptr);
+#endif
 
 
 	#ifdef DUMP_PERF_STATS///////////////////////////////////////////////////////////////////////////
@@ -1066,6 +1117,10 @@ void GameEngine::init()
 	resetSubsystems();
 
 	HideControlBar();
+#if defined(GENONLINE)
+
+	GetOnlineGameHooks()->onEngineInitialized();
+#endif
 }
 
 /** -----------------------------------------------------------------------------------------------
@@ -1196,7 +1251,7 @@ Bool GameEngine::canUpdateRegularGameLogic(UnsignedInt logicTimeQueryFlags)
 
 	return false;
 }
-#if defined(GENERALS_ONLINE_HIGH_FPS_RENDER)
+#if defined(GENERALS_ONLINE_HIGH_FPS_RENDER) && !defined(GENONLINE)
 extern NGMPGame* TheNGMPGame;
 #endif
 
@@ -1433,6 +1488,11 @@ void GameEngine::update()
 		// (and drowning the exported log in) full GX_TRACE font/UI tracing.
 		const bool gxPerfTrace = GXTrace::isPerfEnabled();
 		std::chrono::steady_clock::time_point gxT0, gxT1, gxT2, gxT3, gxT4, gxT5;
+#if defined(GENONLINE)
+		// GenOnline: keeps the stats readers feed up so a reader can connect from the shell
+		LocalApiReadersStart();
+		LocalApiLiveTick();
+#endif
 
 		{
 			// VERIFY CRC needs to be in this code block.  Please to not pull TheGameLogic->update() inside this block.
@@ -1459,12 +1519,15 @@ void GameEngine::update()
 			}
 			else
 #endif
+#if !defined(GENONLINE) // GeneralsX @feature Flux Build 05/12/2026 GO port: the Flux render rate above covers every network game
 			if (TheNGMPGame != nullptr && TheGameLogic->isInGame() && !TheShell->isShellActive() && TheGameLogic->isInMultiplayerGame())
 			{
 				TheFramePacer->setFramesPerSecondLimit(NGMP_OnlineServicesManager::Settings.Graphics_GetFPSLimit());
 				TheWritableGlobalData->m_useFpsLimit = NGMP_OnlineServicesManager::Settings.Graphics_GetFPSLimit();
 			}
-			else if (!TheGameLogic->isInGame() || TheShell->isShellActive())
+			else
+#endif
+			if (!TheGameLogic->isInGame() || TheShell->isShellActive())
 			{
 				TheFramePacer->setFramesPerSecondLimit(GENERALS_ONLINE_HIGH_FPS_LIMIT);
 			}
@@ -1509,6 +1572,15 @@ void GameEngine::update()
 			}
 			if (gxPerfTrace) gxT4 = std::chrono::steady_clock::now();
 
+#if defined(GENONLINE)
+			{
+				const std::chrono::steady_clock::time_point gxOnline0 = gxPerfTrace ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
+				LocalApiLiveCamera();
+				GetOnlineGameHooks()->onEngineUpdate();
+				if (gxPerfTrace)
+					s_gxLpOnlineUs += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - gxOnline0).count();
+			}
+#else
 			// GeneralsX @bugfix Android port 07/11/2026 - ported from upstream GeneralsOnline: process a deferred TearDownGeneralsOnline() request
 			if (g_bTearDownGeneralsOnlineRequested) // delayed tear down
 			{
@@ -1524,7 +1596,16 @@ void GameEngine::update()
 				if (gxPerfTrace)
 					s_gxLpOnlineUs += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - gxOnline0).count();
 			}
+#endif
 		}
+#if defined(GENONLINE)
+		// GenOnline: teardown can delete Network and must not run another gameplay update.
+		if (TheNetwork != nullptr && TheNetwork->isGameExitPending())
+		{
+			TheGameLogic->processPendingGameExit();
+			return;
+		}
+#endif
 		const std::chrono::steady_clock::time_point gxPacing0 = gxPerfTrace ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
 
 		// GeneralsX @feature 22/10/2026 Flux Build: Live Tick Performance Monitoring (55 FPS gate)

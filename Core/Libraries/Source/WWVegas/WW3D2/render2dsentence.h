@@ -135,6 +135,7 @@ private:
 	void							Free_Freetype_Font( void );
 	const FontCharsClassCharDataStruct *	Store_Freetype_Char( WCHAR ch );
 	const char *					Locate_Font_FontConfig( const char *font_name );
+	const char *					Locate_UI_Font( const char *font_name );	// GeneralsX @feature Flux Build 05/12/2026 v1.5 12225
 	// GeneralsX @bugfix Android port 27/09/2026 Per-glyph fallback for scripts the base face lacks (CJK, Hangul, Arabic)
 	void							Load_Freetype_Fallback_Faces( void );
 	FT_Face							Find_Freetype_Fallback_Face( WCHAR ch, FT_UInt *glyph_index );
@@ -177,6 +178,9 @@ private:
 	FT_Face								FTFallbackFaces[MAX_FT_FALLBACK_FACES];
 	int									FTFallbackFaceCount;
 	bool									FTFallbackFacesLoaded;
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 12225 Set when a retail face (Arial, Times New Roman,
+	// Generals) draws with the GeneralsOnline UI font, IBM Plex Sans (GenOnline's IsUIFont).
+	bool									IsUIFont;
 #endif
 	
 	FontCharsClassCharDataStruct *					ASCIICharArray[256];
@@ -185,6 +189,31 @@ private:
 	uint16								LastUnicodeChar;
 	bool									IsBold;
 };
+
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline's span markers (render2dsentence.h of the GO client, GPL).
+// Private use characters in a sentence change the colour and style of the text after them. Flux's renderer does not
+// draw the colours and styles yet (they come with GO's chat and news screens); it draws the markers as nothing.
+enum
+{
+	SENTENCE_SPAN_COLOR = 0xE000, // Three SENTENCE_SPAN_CHANNEL plus value characters for red, green and blue follow it.
+	SENTENCE_SPAN_RESET = 0xE001, // The text after it takes the colour and style the sentence is drawn with.
+	SENTENCE_SPAN_STYLE = 0xE002, // One SENTENCE_SPAN_CHANNEL plus SENTENCE_STYLE flags character follows it.
+	SENTENCE_SPAN_CHANNEL = 0xE100,
+};
+
+enum
+{
+	SENTENCE_STYLE_SMALL = 1, // Drawn with the small span font on the baseline of the line.
+	SENTENCE_STYLE_BOLD = 2, // Drawn with the bold span font.
+	SENTENCE_STYLE_BOX = 4, // Outlined in its span colour.
+};
+
+// The number of characters of the span marker at the start of text, or 0 when text does not start with one.
+int Sentence_Span_Length( const WCHAR *text );
+// TRUE for every character that belongs to a span marker (markers and their channel characters).
+bool Sentence_Is_Span_Char( WCHAR ch );
+#endif
 
 /*
 ** Render2DSentenceClass

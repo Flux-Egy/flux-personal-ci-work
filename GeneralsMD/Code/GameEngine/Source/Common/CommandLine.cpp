@@ -35,6 +35,11 @@
 #include "Common/version.h"
 #include "GameClient/ClientInstance.h"
 #include "GameClient/TerrainVisual.h" // for TERRAIN_LOD_MIN definition
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineClientDescription.h"
+#include "GameNetwork/GenOnline/GenOnlineGameFolder.h"
+#include "GameNetwork/Online/OnlineProviderFactory.h"
+#endif
 #include "GameClient/GameText.h"
 #include "GameNetwork/NetworkDefs.h"
 #include "trim.h"
@@ -179,6 +184,20 @@ Int parseFullViewport(char *args[], int num)
 	return 1;
 }
 
+#if defined(GENONLINE)
+//=============================================================================
+//=============================================================================
+Int parseOnlineProvider(char *args[], int num)
+{
+	if (num > 1)
+	{
+		SetCommandLineOnlineProvider(args[1]);
+		return 2;
+	}
+	return 1;
+}
+
+#endif
 #if defined(RTS_DEBUG)
 
 //=============================================================================
@@ -478,6 +497,24 @@ Int parseGxCrcEveryFrame(char *args[], int num)
 	return 1;
 }
 
+#if defined(GENONLINE)
+Int parseExportStats(char *args[], int num)
+{
+	TheWritableGlobalData->m_exportStats = TRUE;
+	return 1;
+}
+
+Int parseStatsUrl(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_statsUrl = args[1];
+		return 2;
+	}
+	return 1;
+}
+
+#endif
 Int parseReplay(char *args[], int num)
 {
 	if (num > 1)
@@ -519,6 +556,20 @@ Int parseJobs(char *args[], int num)
 	return 1;
 }
 
+#if defined(GENONLINE)
+static std::vector<std::string> s_settingsOverlays;
+
+Int parseSettings(char *args[], int num)
+{
+	if (num > 1)
+	{
+		s_settingsOverlays.push_back(args[1]);
+		return 2;
+	}
+	return 1;
+}
+
+#endif
 Int parseXRes(char *args[], int num)
 {
 	if (num > 1)
@@ -1217,6 +1268,17 @@ static CommandLineParam paramsForStartup[] =
 	{ "-gxCrcEveryFrame", parseGxCrcEveryFrame },
 	{ "-gxSafeInsets", parseGxSafeInsets },
 	{ "-gxOnline", parseGxOnline }, // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline genonline-client v2026.11.0-rc.4)
+	// Export game stats as JSON alongside replay file.
+	{ "-exportStats", parseExportStats },
+	// URL to POST compressed stats JSON after export.
+	{ "-statsUrl", parseStatsUrl },
+	// GenOnline: select the online service provider by name.
+	{ "-onlineProvider", parseOnlineProvider },
+	// GenOnline: a settings overlay on settings.client.json, a file path or inline JSON, repeatable.
+	{ "-settings", parseSettings },
+#endif
 };
 
 // These Params are parsed during Engine Init before INI data is loaded
@@ -1520,8 +1582,27 @@ void createGlobalData()
 		TheWritableGlobalData = NEW GlobalData;
 }
 
+#if defined(GENONLINE)
+static bool hasCommandLineArgument(const char *name)
+{
+	for (int arg = 1; arg < __argc; ++arg)
+	{
+		if (stricmp(__argv[arg], name) == 0)
+			return true;
+	}
+	return false;
+}
+
+#endif
 void CommandLine::parseCommandLineForStartup()
 {
+#if defined(GENONLINE)
+	// -describe exits before GlobalData creates the user data folders.
+	// _exit skips the static destructors because the engine is not initialized yet.
+	if (hasCommandLineArgument("-describe"))
+		_exit(GenOnlineWriteClientDescription() ? 0 : 1);
+
+#endif
 	// We need the GlobalData initialized before parsing the command line.
 	// Note that this function is potentially called multiple times and only initializes the first time.
 	createGlobalData();
@@ -1533,6 +1614,13 @@ void CommandLine::parseCommandLineForStartup()
 	parseCommandLine(paramsForStartup, ARRAY_SIZE(paramsForStartup));
 }
 
+#if defined(GENONLINE)
+const std::vector<std::string>& CommandLine::getSettingsOverlays()
+{
+	return s_settingsOverlays;
+}
+
+#endif
 void CommandLine::parseCommandLineForEngineInit()
 {
 	createGlobalData();

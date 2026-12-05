@@ -1620,7 +1620,11 @@ Int ThingTemplate::calcTimeToBuild( const Player* player) const
 		}
 	}
 
+#if defined(GENONLINE)
+	return(ConvertBaseFramesToFrames(buildTime));
+#else
 	return(buildTime);
+#endif
 }
 
 //---------------------------------------------------------------------------------------ModuleInfo

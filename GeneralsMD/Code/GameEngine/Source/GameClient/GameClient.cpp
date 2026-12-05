@@ -91,6 +91,12 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/ScriptEngine.h"		// For TheScriptEngine - jkmcd
 
+#if defined(GENONLINE)
+#include "../GenOnlineDefines.h"
+#include <chrono>
+
+
+#endif
 #define DRAWABLE_HASH_SIZE	8192
 
 /// The GameClient singleton instance
@@ -732,7 +738,13 @@ void GameClient::update()
 	TheAnim2DCollection->UPDATE();
 
 	// update the keyboard
+#if defined(GENONLINE)
+	const Bool inputSuspended = TheGameEngine != nullptr && TheGameEngine->isInputSuspended();
+
+	if( TheKeyboard && !inputSuspended )
+#else
 	if( TheKeyboard )
+#endif
 	{
 		TheKeyboard->UPDATE();
 		TheKeyboard->createStreamMessages();
@@ -743,7 +755,11 @@ void GameClient::update()
 	TheEva->UPDATE();
 
 	// update the mouse
+#if defined(GENONLINE)
+	if( TheMouse && !inputSuspended )
+#else
 	if( TheMouse )
+#endif
 	{
 		TheMouse->UPDATE();
 		TheMouse->createStreamMessages();
@@ -1054,6 +1070,7 @@ void GameClient::iterateDrawablesInRegion( Region3D *region, GameClientFuncPtr u
 			(*userFunc)( draw, userData );
 		}
 	}
+// GeneralsX @build Flux Build 05/12/2026 GO port: the merge put GeneralsOnline's 60 Hz legacy frame block here; Flux keeps its 30 Hz one in update().
 }
 
 /**Helper function to update fake GLA structures to become visible to certain players.

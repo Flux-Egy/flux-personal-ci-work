@@ -30,6 +30,9 @@ extern const char GitShortSHA1[];
 extern const char GitCommitDate[];
 extern const char GitCommitAuthorName[];
 extern const char GitTag[];
+// GeneralsX @build Flux Build 05/12/2026 GO port: GeneralsOnline's client reads this; Flux builds with GO define it in
+// GenOnline/cmake/zerohour-gameengine.cmake as the GO release Flux ported (Flux's own tags are not GO versions).
+extern const char GitReleaseTag[];
 extern time_t GitCommitTimeStamp;
 extern bool GitUncommittedChanges;
 extern bool GitHaveInfo;

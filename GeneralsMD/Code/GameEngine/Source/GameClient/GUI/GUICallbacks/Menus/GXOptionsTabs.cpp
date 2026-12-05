@@ -55,7 +55,8 @@ namespace
 // Controls
 // ------------------------------------------------------------------------------------------------
 
-const char *const kTabs[] = { "Gameplay", "Controls", "Display", "Graphics", "Audio", "Interface", "Alerts" };
+// GeneralsX @tweak Flux Build 05/12/2026 v1.5 12225 the PC client's eight tabs (its order): Network holds the LAN address
+const char *const kTabs[] = { "Gameplay", "Controls", "Display", "Graphics", "Audio", "Interface", "Alerts", "Network" };
 const Int kTabCount = static_cast<Int>(sizeof(kTabs) / sizeof(kTabs[0]));
 
 NameKeyType controlKey(const std::string &name)
@@ -116,24 +117,24 @@ const OptionText kTexts[] =
 	{ "ButtonTabAudio", L"AUDIO", nullptr, nullptr },
 	{ "ButtonTabInterface", L"INTERFACE", nullptr, nullptr },
 	{ "ButtonTabAlerts", L"ALERTS", nullptr, nullptr },
+	{ "ButtonTabNetwork", L"NETWORK", nullptr, nullptr },
 
 	{ "SectionGameplay1", L"Commands", nullptr, nullptr },
 	{ "SectionGameplay2", L"Observing", nullptr, nullptr },
 	{ "SectionGameplay3", L"Replays", nullptr, nullptr },
-	{ "SectionGameplay4", L"LAN", nullptr, nullptr },
-	{ "SectionControls1", L"Mouse", nullptr, nullptr },
-	{ "SectionControls2", L"Scrolling", nullptr, nullptr },
-	{ "SectionControls3", L"Edge scrolling", nullptr, nullptr },
+	// GeneralsX @tweak Flux Build 05/12/2026 v1.5 12225 the PC client's section names
+	{ "SectionControls1", L"Camera", nullptr, nullptr },
+	{ "SectionControls2", L"Mouse scrolling", nullptr, nullptr },
 	{ "SectionDisplay1", L"Screen", nullptr, nullptr },
 	{ "SectionGraphics1", L"Quality", nullptr, nullptr },
-	{ "SectionGraphics2", L"Lighting", nullptr, nullptr },
-	{ "SectionGraphics3", L"Shadows", nullptr, nullptr },
+	{ "SectionGraphics2", L"Lighting and shadows", nullptr, nullptr },
 	{ "SectionGraphics4", L"Detail", nullptr, nullptr },
 	{ "SectionAudio1", L"Volume", nullptr, nullptr },
 	{ "SectionInterface1", L"Menus", nullptr, nullptr },
 	{ "SectionInterface2", L"Chat", nullptr, nullptr },
 	{ "SectionInterface4", L"In game readouts", nullptr, nullptr },
 	{ "SectionAlerts1", L"Observer notifications", nullptr, nullptr },
+	{ "SectionNetwork1", L"LAN", nullptr, nullptr },
 	{ "AboutTitle", L"About this setting", nullptr, nullptr },
 
 	// Gameplay
@@ -142,7 +143,7 @@ const OptionText kTexts[] =
 	{ "CheckArchiveReplaysLabel", L"Archive replays", "CheckArchiveReplays", L"Moves the replays of earlier sessions into an archive folder." },
 	{ "CheckBoxSaveCamera", nullptr, "CheckBoxSaveCamera", L"Saves the camera movements in the replays you record." },
 	{ "CheckBoxUseCamera", nullptr, "CheckBoxUseCamera", L"Plays a replay with the camera of the player who recorded it, when the replay has one." },
-	{ "StaticTextLANIpAddresses", L"LAN address", "ComboBoxIP", L"The network address of this device that LAN games use. It cannot be changed during a game." },
+	{ "StaticTextLANIpAddresses", L"LAN IP", "ComboBoxIP", L"The network address of this device that LAN games use. It cannot be changed during a game." },
 
 	// Controls
 	{ "CheckRightMouseScrollLabel", L"Right mouse scrolling", "CheckRightMouseScroll", L"Scrolls the view with the right mouse button when the alternate mouse mode is on." },

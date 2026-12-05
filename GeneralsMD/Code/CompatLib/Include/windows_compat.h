@@ -285,3 +285,6 @@ inline int _spawnl(int mode, const char* cmdname, const char* arg0, ...) {
 #include <stdlib.h>
 #endif
 #endif
+
+// GeneralsX @build Flux Build 05/12/2026 GO port: Win32 calls the GeneralsOnline client needs (GENONLINE builds only).
+#include "genonline_compat.h"

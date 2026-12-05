@@ -150,6 +150,9 @@ public:
 
 	void drawFPSStats();								///< draw the fps on the screen
 	virtual Real getAverageFPS() override;						///< return the average FPS.
+#if defined(GENONLINE)
+	virtual Real getLow1PercentFPS() override;					///< GeneralsX @feature Flux Build 05/12/2026 GO port: return the 1% low FPS.
+#endif
 	virtual Real getCurrentFPS() override;						///< return the current FPS.
 	virtual Int getLastFrameDrawCalls() override;				///< returns the number of draw calls issued in the previous frame
 

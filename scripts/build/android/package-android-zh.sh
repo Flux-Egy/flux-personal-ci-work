@@ -260,6 +260,10 @@ if [[ ! -f "${STAGING}/fonts/arial.ttf" ]]; then
 fi
 rm -rf "${ASSETS}/fonts"
 cp -R "${STAGING}/fonts" "${ASSETS}/fonts"
+# GeneralsX @feature Flux Build 05/12/2026 v1.5 12225 The GeneralsOnline UI font (IBM Plex Sans,
+# SIL Open Font License 1.1, licence text shipped beside it). render2dsentence.cpp draws Arial,
+# Times New Roman and Generals with it, as the GeneralsOnline PC client does.
+cp "${PROJECT_ROOT}/resources/fonts/IBMPlex/"* "${ASSETS}/fonts/"
 
 # dxvk.conf — tuned translation-layer defaults (16x aniso, quiet logs).
 if [[ -f "${STAGING}/dxvk.conf" ]]; then

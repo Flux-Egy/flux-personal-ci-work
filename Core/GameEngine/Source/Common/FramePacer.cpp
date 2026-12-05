@@ -51,6 +51,14 @@ FramePacer::FramePacer()
 	m_enableLogicTimeScale = FALSE;
 	m_isTimeFrozen = FALSE;
 	m_isGameHalted = FALSE;
+#if defined(GENONLINE)
+	m_gameSpeedFps = LOGICFRAMES_PER_SECOND;
+	m_savedLogicTimeScaleFPS = LOGICFRAMES_PER_SECOND;
+	m_savedEnableLogicTimeScale = FALSE;
+	m_isGameSpeedActive = FALSE;
+	m_savedMaxFPS = m_maxFPS;
+	m_isMatchFpsLimitActive = FALSE;
+#endif
 }
 
 FramePacer::~FramePacer()
@@ -287,3 +295,88 @@ Real FramePacer::getLogicTimeStepMilliseconds(LogicTimeQueryFlags flags) const
 {
 	return MSEC_PER_LOGICFRAME_REAL * getActualLogicTimeScaleOverFpsRatio(flags);
 }
+
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline's game speed and match render limit bookkeeping (FramePacer.cpp, posix branch), for the
+// skirmish menu, the options menu and the FPS keys that call it. Flux keeps its own pacing: the engine does not
+// switch the speed at game start (GO's GameLogicDispatch hooks are not ported), so only the stored values change.
+void FramePacer::setGameSpeedFps( Int fps )
+{
+	m_gameSpeedFps = fps;
+}
+
+void FramePacer::resetGameSpeed()
+{
+	m_gameSpeedFps = LOGICFRAMES_PER_SECOND;
+}
+
+void FramePacer::beginGameSpeed()
+{
+	endGameSpeed();
+
+	// The normal game speed keeps a logic time scale the player turned on and otherwise runs the logic on its own clock at the logic rate.
+	if (m_gameSpeedFps == LOGICFRAMES_PER_SECOND && m_enableLogicTimeScale)
+	{
+		return;
+	}
+
+	m_savedLogicTimeScaleFPS = m_logicTimeScaleFPS;
+	m_savedEnableLogicTimeScale = m_enableLogicTimeScale;
+	m_isGameSpeedActive = TRUE;
+
+	m_logicTimeScaleFPS = m_gameSpeedFps >= 1000 ? (Int)RenderFpsPreset::UncappedFpsValue : std::max<Int>(m_gameSpeedFps, 1);
+	m_enableLogicTimeScale = TRUE;
+}
+
+void FramePacer::endGameSpeed()
+{
+	if (!m_isGameSpeedActive)
+	{
+		return;
+	}
+
+	m_logicTimeScaleFPS = m_savedLogicTimeScaleFPS;
+	m_enableLogicTimeScale = m_savedEnableLogicTimeScale;
+	m_isGameSpeedActive = FALSE;
+}
+
+void FramePacer::setMatchFramesPerSecondLimit( Int fps )
+{
+	if (!m_isMatchFpsLimitActive)
+	{
+		m_savedMaxFPS = m_maxFPS;
+		m_isMatchFpsLimitActive = TRUE;
+	}
+
+	// A limit of zero leaves the match uncapped.
+	setFramesPerSecondLimit(fps != 0 ? fps : (Int)RenderFpsPreset::UncappedFpsValue);
+}
+
+void FramePacer::keepPlayerFramesPerSecondLimit()
+{
+	if (m_isMatchFpsLimitActive)
+	{
+		m_savedMaxFPS = m_maxFPS;
+	}
+}
+
+void FramePacer::keepPlayerLogicTimeScale()
+{
+	if (m_isGameSpeedActive)
+	{
+		m_savedLogicTimeScaleFPS = m_logicTimeScaleFPS;
+		m_savedEnableLogicTimeScale = m_enableLogicTimeScale;
+	}
+}
+
+void FramePacer::endMatchFramesPerSecondLimit()
+{
+	if (!m_isMatchFpsLimitActive)
+	{
+		return;
+	}
+
+	m_maxFPS = m_savedMaxFPS;
+	m_isMatchFpsLimitActive = FALSE;
+}
+#endif

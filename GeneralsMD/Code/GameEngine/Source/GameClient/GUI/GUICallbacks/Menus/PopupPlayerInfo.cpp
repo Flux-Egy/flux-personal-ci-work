@@ -30,12 +30,12 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline genonline-client v2026.11.0-rc.4 (e0909b4) + POSIX PRs #3-#13, GPL-3.0-or-later like this project; Flux null guards re-applied.
 
 #include "Common/PlayerTemplate.h"
 #include "Common/BattleHonors.h"
 #include "Common/CustomMatchPreferences.h"
 #include "Common/GameSpyMiscPreferences.h"
-#include "GameNetwork/GameSpy/GXMiscPrefCache.h" // GeneralsX @performance Flux Build 24/11/2026 v1.4.5 lobby lag: cached per player, not read from storage every refresh (GXMiscPrefCache.h)
 #include "Common/FileSystem.h"
 #include "GameClient/Mouse.h"
 #include "GameClient/GameText.h"
@@ -59,12 +59,11 @@
 #include "GameNetwork/GameSpy/GSConfig.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
 
-#include "WWDownload/Registry.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineDefines.h"
 
-#include "GameNetwork/GeneralsOnline/NGMP_interfaces.h"
-#include "GameNetwork/GeneralsOnline/NGMP_include.h"
-#include "GameNetwork/GeneralsOnline/OnlineServices_Init.h"
-#include "GXTrace.h" // GeneralsX @performance Flux Build 28/11/2026 v1.4.5-exp-perf DEBUG-UI/DEBUG-JOIN only with gx_trace.txt (each stderr line was a write to shared storage)
+#endif
+#include "WWDownload/Registry.h"
 
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -80,20 +79,19 @@ static NameKeyType checkBoxAsianFontID = NAMEKEY_INVALID;
 static NameKeyType checkBoxNonAsianFontID = NAMEKEY_INVALID;
 
 // Window Pointers ------------------------------------------------------------------------
-static GameWindow *parent = NULL;
-static GameWindow *listboxInfo = NULL;
-static GameWindow *buttonClose = NULL;
-static GameWindow *buttonBuddies = NULL;
-//static GameWindow *buttonbuttonOptions = NULL;
-static GameWindow *buttonSetLocale = NULL;
-static GameWindow *buttonDeleteAccount = NULL;
-static GameWindow *checkBoxAsianFont = NULL;
-static GameWindow *checkBoxNonAsianFont = NULL;
+static GameWindow *parent = nullptr;
+static GameWindow *listboxInfo = nullptr;
+static GameWindow *buttonClose = nullptr;
+static GameWindow *buttonBuddies = nullptr;
+//static GameWindow *buttonbuttonOptions = nullptr;
+static GameWindow *buttonSetLocale = nullptr;
+static GameWindow *buttonDeleteAccount = nullptr;
+static GameWindow *checkBoxAsianFont = nullptr;
+static GameWindow *checkBoxNonAsianFont = nullptr;
 
 static Bool isOverlayActive = false;
 static Bool raiseMessageBox = false;
-static int64_t lookAtPlayerID = 0;
-
+static Int lookAtPlayerID = 0;
 static std::string lookAtPlayerName;
 
 
@@ -118,7 +116,7 @@ static const Image* lookupRankImage(AsciiString side, Int rank)
 		return TheMappedImageCollection->findImageByName("NewPlayer");
 
 	if (rank < 0 || rank >= MAX_RANKS)
-		return NULL;
+		return nullptr;
 
 	// dirty hack rather than try to get artists to follow a naming convention
 	if (side == "USA")
@@ -148,17 +146,33 @@ static Int getTotalDisconnectsFromFile(Int playerID)
 		return 0;
 	}
 
-	// GeneralsX @performance Flux Build 24/11/2026 v1.4.5 lobby lag: cached per player, not read from storage every refresh (GXMiscPrefCache.h)
-	const GXMiscPrefCache::Values pref = GXMiscPrefCache::get(playerID);
+	UserPreferences pref;
+	AsciiString userPrefFilename;
+	userPrefFilename.format("GeneralsOnline\\MiscPref%d.ini", playerID);
+	DEBUG_LOG(("getTotalDisconnectsFromFile - reading stats from file %s", userPrefFilename.str()));
+	pref.load(userPrefFilename);
 
 	// if there is a file override, use that data instead.
-	for (Int i = 0; i < GXMiscPrefCache::KEY_COUNT; ++i) {
-		if (pref.has[i]) {
-			retval += pref.value[i];
-		}
+	if (pref.find("0") != pref.end()) {
+		retval = atoi(pref.find("0")->second.str());
+	}
+	if (pref.find("1") != pref.end()) {
+		retval += atoi(pref.find("1")->second.str());
+	}
+	if (pref.find("2") != pref.end()) {
+		retval += atoi(pref.find("2")->second.str());
+	}
+	if (pref.find("3") != pref.end()) {
+		retval += atoi(pref.find("3")->second.str());
+	}
+	if (pref.find("4") != pref.end()) {
+		retval += atoi(pref.find("4")->second.str());
+	}
+	if (pref.find("5") != pref.end()) {
+		retval += atoi(pref.find("5")->second.str());
 	}
 
-	return retval;	
+	return retval;
 }
 
 Int GetAdditionalDisconnectsFromUserFile(Int playerID)
@@ -169,8 +183,6 @@ Int GetAdditionalDisconnectsFromUserFile(Int playerID)
 		return 0;
 	}
 
-	// TODO_NGMP_STATS:
-	/*
 	if (TheGameSpyInfo->getAdditionalDisconnects() > 0 && !retval)
 	{
 		DEBUG_LOG(("Clearing additional disconnects"));
@@ -181,7 +193,6 @@ Int GetAdditionalDisconnectsFromUserFile(Int playerID)
 	{
 		return TheGameSpyInfo->getAdditionalDisconnects();
 	}
-	*/
 
 	return retval;
 }
@@ -203,46 +214,78 @@ void GetAdditionalDisconnectsFromUserFile(PSPlayerStats *stats)
 		return;
 	}
 
-	// GeneralsX @performance Flux Build 24/11/2026 v1.4.5 lobby lag: cached per player, not read from storage every refresh (GXMiscPrefCache.h)
-	const GXMiscPrefCache::Values pref = GXMiscPrefCache::get(stats->id);
+	UserPreferences pref;
+	AsciiString userPrefFilename;
+	userPrefFilename.format("GeneralsOnline\\MiscPref%d.ini", stats->id);
+	DEBUG_LOG(("GetAdditionalDisconnectsFromUserFile - reading stats from file %s", userPrefFilename.str()));
+	pref.load(userPrefFilename);
 
 	// if there is a file override, use that data instead.
-	if (pref.has[0]) {
-		stats->desyncs[2] += abs(pref.value[0]);
+	if (pref.find("0") != pref.end()) {
+		stats->desyncs[2] += abs(atoi(pref.find("0")->second.str()));
 	}
-	if (pref.has[1]) {
-		stats->desyncs[3] += abs(pref.value[1]);
+	if (pref.find("1") != pref.end()) {
+		stats->desyncs[3] += abs(atoi(pref.find("1")->second.str()));
 	}
-	if (pref.has[2]) {
-		stats->desyncs[4] += abs(pref.value[2]);
+	if (pref.find("2") != pref.end()) {
+		stats->desyncs[4] += abs(atoi(pref.find("2")->second.str()));
 	}
-	if (pref.has[3]) {
-		stats->discons[2] += abs(pref.value[3]);
+	if (pref.find("3") != pref.end()) {
+		stats->discons[2] += abs(atoi(pref.find("3")->second.str()));
 	}
-	if (pref.has[4]) {
-		stats->discons[3] += abs(pref.value[4]);
+	if (pref.find("4") != pref.end()) {
+		stats->discons[3] += abs(atoi(pref.find("4")->second.str()));
 	}
-	if (pref.has[5]) {
-		stats->discons[4] += abs(pref.value[5]);
+	if (pref.find("5") != pref.end()) {
+		stats->discons[4] += abs(atoi(pref.find("5")->second.str()));
 	}
 }
 
 // default values
 RankPoints::RankPoints()
 {
-	// In GeneralsMD, rank values are set in NGMP_OnlineServices_StatsInterface constructor
+#if defined(GENONLINE)
+	// In GeneralsMD, rank values are set in GenOnlineStatsInterface constructor
 	// Initialize with default values (these will be overwritten if properly initialized)
 	m_ranks[RANK_PRIVATE] = 0;
-	m_ranks[RANK_CORPORAL] = 5;
-	m_ranks[RANK_SERGEANT] = 10;
-	m_ranks[RANK_LIEUTENANT] = 20;
-	m_ranks[RANK_CAPTAIN] = 50;
-	m_ranks[RANK_MAJOR] = 100;
-	m_ranks[RANK_COLONEL] = 200;
-	m_ranks[RANK_BRIGADIER_GENERAL] = 500;
-	m_ranks[RANK_GENERAL] = 1000;
-	m_ranks[RANK_COMMANDER_IN_CHIEF] = 2000;
-
+	// Use default values if TheGameSpyConfig is NULL (can happen if called during teardown)
+	if (TheGameSpyConfig != NULL)
+	{
+		m_ranks[RANK_CORPORAL]						= TheGameSpyConfig->getPointsForRank(RANK_CORPORAL); // 5
+		m_ranks[RANK_SERGEANT]						= TheGameSpyConfig->getPointsForRank(RANK_SERGEANT); // 10
+		m_ranks[RANK_LIEUTENANT]					= TheGameSpyConfig->getPointsForRank(RANK_LIEUTENANT); // 20
+		m_ranks[RANK_CAPTAIN]							= TheGameSpyConfig->getPointsForRank(RANK_CAPTAIN); // 50
+		m_ranks[RANK_MAJOR]								= TheGameSpyConfig->getPointsForRank(RANK_MAJOR); // 100
+		m_ranks[RANK_COLONEL]							= TheGameSpyConfig->getPointsForRank(RANK_COLONEL); // 200
+		m_ranks[RANK_BRIGADIER_GENERAL]		= TheGameSpyConfig->getPointsForRank(RANK_BRIGADIER_GENERAL); // 500
+		m_ranks[RANK_GENERAL]							= TheGameSpyConfig->getPointsForRank(RANK_GENERAL); // 1000
+		m_ranks[RANK_COMMANDER_IN_CHIEF]	= TheGameSpyConfig->getPointsForRank(RANK_COMMANDER_IN_CHIEF); // 2000
+	}
+	else
+	{
+		// Use default hardcoded values when TheGameSpyConfig is not available
+		m_ranks[RANK_CORPORAL]						= 5;
+		m_ranks[RANK_SERGEANT]						= 10;
+		m_ranks[RANK_LIEUTENANT]					= 20;
+		m_ranks[RANK_CAPTAIN]							= 50;
+		m_ranks[RANK_MAJOR]								= 100;
+		m_ranks[RANK_COLONEL]							= 200;
+		m_ranks[RANK_BRIGADIER_GENERAL]		= 500;
+		m_ranks[RANK_GENERAL]							= 1000;
+		m_ranks[RANK_COMMANDER_IN_CHIEF]	= 2000;
+	}
+#else
+	m_ranks[RANK_PRIVATE]							= 0;
+	m_ranks[RANK_CORPORAL]						= TheGameSpyConfig->getPointsForRank(RANK_CORPORAL); // 5
+	m_ranks[RANK_SERGEANT]						= TheGameSpyConfig->getPointsForRank(RANK_SERGEANT); // 10
+	m_ranks[RANK_LIEUTENANT]					= TheGameSpyConfig->getPointsForRank(RANK_LIEUTENANT); // 20
+	m_ranks[RANK_CAPTAIN]							= TheGameSpyConfig->getPointsForRank(RANK_CAPTAIN); // 50
+	m_ranks[RANK_MAJOR]								= TheGameSpyConfig->getPointsForRank(RANK_MAJOR); // 100
+	m_ranks[RANK_COLONEL]							= TheGameSpyConfig->getPointsForRank(RANK_COLONEL); // 200
+	m_ranks[RANK_BRIGADIER_GENERAL]		= TheGameSpyConfig->getPointsForRank(RANK_BRIGADIER_GENERAL); // 500
+	m_ranks[RANK_GENERAL]							= TheGameSpyConfig->getPointsForRank(RANK_GENERAL); // 1000
+	m_ranks[RANK_COMMANDER_IN_CHIEF]	= TheGameSpyConfig->getPointsForRank(RANK_COMMANDER_IN_CHIEF); // 2000
+#endif
 
 	m_winMultiplier = 3.0f;
 	m_lostMultiplier = 0.0f;
@@ -251,21 +294,13 @@ RankPoints::RankPoints()
 	m_disconnectMultiplier = -1.0f;
 }
 
-RankPoints* TheRankPointValues = NULL;
+RankPoints *TheRankPointValues = nullptr;
 
-#if defined(GENERALS_ONLINE)
-void SetLookAtPlayer(int64_t id, UnicodeString nick)
-{
-	lookAtPlayerID = id;
-	lookAtPlayerName = to_utf8(nick.str());
-}
-#else
-void SetLookAtPlayer(int64_t id, AsciiString nick)
+void SetLookAtPlayer( Int id, AsciiString nick)
 {
 	lookAtPlayerID = id;
 	lookAtPlayerName = nick.str();
 }
-#endif
 
 //	BATTLE_HONOR_LADDER_CHAMP		= 0x0000001,
 //	BATTLE_HONOR_STREAK					= 0x0000002,
@@ -310,9 +345,8 @@ void BattleHonorTooltip(GameWindow *window,
 		return;
 	}
 
-	// GeneralsX @bugfix Android port 07/11/2026 - Cast via uintptr_t for 64-bit
-	Int battleHonor = static_cast<Int>(reinterpret_cast<uintptr_t>(GadgetListBoxGetItemData( window, row, col )));
-	Int extraValue = static_cast<Int>(reinterpret_cast<uintptr_t>(GadgetListBoxGetItemData( window, row - 1, col )));
+	Int battleHonor = (Int)(intptr_t)GadgetListBoxGetItemData( window, row, col );
+	Int extraValue = (Int)(intptr_t)GadgetListBoxGetItemData( window, row - 1, col );
 	if (battleHonor == 0)
 	{
 		//DEBUG_CRASH(("No Battle Honor in listbox row %d, col %d!", row, col));
@@ -323,173 +357,185 @@ void BattleHonorTooltip(GameWindow *window,
 	if (BitIsSet(battleHonor, BATTLE_HONOR_NOT_GAINED))
 	{
 		if(BitIsSet(battleHonor, BATTLE_HONOR_LOYALTY_USA))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyUSADisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyUSADisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_LOYALTY_CHINA))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyChinaDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyChinaDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_LOYALTY_GLA))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyGLADisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyGLADisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_BATTLE_TANK))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorBattleTankDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorBattleTankDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_AIR_WING))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorAirWingDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorAirWingDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_ENDURANCE))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorEnduranceDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorEnduranceDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_CAMPAIGN_USA))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignUSADisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignUSADisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_CAMPAIGN_CHINA))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignChinaDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignChinaDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_CAMPAIGN_GLA))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignGLADisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignGLADisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_BLITZ10))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorBlitzDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorBlitzDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_FAIR_PLAY))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorFairPlayDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorFairPlayDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_APOCALYPSE))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorApocalypseDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorApocalypseDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_CHALLENGE_MODE))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignChallengeDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignChallengeDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_ULTIMATE))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorUltimateDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorUltimateDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_GLOBAL_GENERAL))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorGlobalGeneralDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorGlobalGeneralDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_CHALLENGE))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorChallengeDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorChallengeDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_STREAK))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreakDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreakDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_STREAK_ONLINE))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreakOnlineDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreakOnlineDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_DOMINATION))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDominationDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDominationDisabled"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_DOMINATION_ONLINE))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDominationOnlineDisabled"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDominationOnlineDisabled"), -1, nullptr, tooltipWidth );
 	}
 	else
 	{
 		if(BitIsSet(battleHonor, BATTLE_HONOR_LOYALTY_USA))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyUSA"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyUSA"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_LOYALTY_CHINA))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyChina"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyChina"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_LOYALTY_GLA))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyGLA"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorLoyaltyGLA"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_BATTLE_TANK))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorBattleTank"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorBattleTank"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_AIR_WING))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorAirWing"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorAirWing"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_ENDURANCE))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorEndurance"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorEndurance"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_CAMPAIGN_USA))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignUSA"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignUSA"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_CAMPAIGN_CHINA))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignChina"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignChina"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_CAMPAIGN_GLA))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignGLA"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignGLA"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_BLITZ5))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorBlitz5"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorBlitz5"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_BLITZ10))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorBlitz10"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorBlitz10"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_FAIR_PLAY))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorFairPlay"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorFairPlay"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_APOCALYPSE))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorApocalypse"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorApocalypse"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_OFFICERSCLUB))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorOfficersClub"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorOfficersClub"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_CHALLENGE_MODE))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignChallenge"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorCampaignChallenge"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_ULTIMATE))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorUltimate"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorUltimate"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_GLOBAL_GENERAL))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorGlobalGeneral"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorGlobalGeneral"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_CHALLENGE))
-			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorChallenge"), -1, NULL, tooltipWidth );
+			TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorChallenge"), -1, nullptr, tooltipWidth );
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_STREAK))
 		{
 			if (extraValue >= 1000)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak1000"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak1000"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 500)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak500"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak500"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 100)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak100"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak100"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 25)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak25"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak25"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 10)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak10"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak10"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 3)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak3"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak3"), -1, nullptr, tooltipWidth );
 			else
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreakDisabled"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreakDisabled"), -1, nullptr, tooltipWidth );
 		}
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_STREAK_ONLINE))
 		{
 			if (extraValue >= 1000)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak1000Online"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak1000Online"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 500)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak500Online"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak500Online"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 100)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak100Online"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak100Online"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 25)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak25Online"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak25Online"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 10)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak10Online"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak10Online"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 3)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak3Online"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreak3Online"), -1, nullptr, tooltipWidth );
 			else
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreakOnlineDisabled"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorStreakOnlineDisabled"), -1, nullptr, tooltipWidth );
 		}
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_DOMINATION))
 		{
 			if (extraValue >= 10000)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination10000"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination10000"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 1000)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination1000"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination1000"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 500)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination500"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination500"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 100)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination100"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination100"), -1, nullptr, tooltipWidth );
 			else
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDominationDisabled"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDominationDisabled"), -1, nullptr, tooltipWidth );
 		}
 		else if(BitIsSet(battleHonor, BATTLE_HONOR_DOMINATION_ONLINE))
 		{
 			if (extraValue >= 10000)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination10000Online"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination10000Online"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 1000)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination1000Online"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination1000Online"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 500)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination500Online"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination500Online"), -1, nullptr, tooltipWidth );
 			else if (extraValue >= 100)
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination100Online"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDomination100Online"), -1, nullptr, tooltipWidth );
 			else
-				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDominationOnlineDisabled"), -1, NULL, tooltipWidth );
+				TheMouse->setCursorTooltip( TheGameText->fetch("TOOLTIP:BattleHonorDominationOnlineDisabled"), -1, nullptr, tooltipWidth );
 		}
 	}
-	
+
 }
 
 static Int rowsToSkip = 0;
+#if defined(GENONLINE)
 void ResetBattleHonorInsertion()
 {
 	rowsToSkip = 0;
 }
 void InsertBattleHonor(GameWindow *list, const Image *image, Bool enabled, Int itemData, Int& row, Int& column, UnicodeString text = UnicodeString::TheEmptyString, Int extra = 0)
 {
-#if !defined(GENERALS_ONLINE_WIDESCREEN)
-	Int width = MAX_BATTLE_HONOR_IMAGE_WIDTH * (TheDisplay->getWidth() / 800.0f);
-	Int height = MAX_BATTLE_HONOR_IMAGE_HEIGHT * (TheDisplay->getHeight() / 600.0f);
+#if !defined(GENONLINE_WIDESCREEN)
+	Int width = MAX_BATTLE_HONOR_IMAGE_WIDTH * (TheDisplay->getWidth() / (Real)DEFAULT_DISPLAY_WIDTH);
+	Int height = MAX_BATTLE_HONOR_IMAGE_HEIGHT * (TheDisplay->getHeight() / (Real)DEFAULT_DISPLAY_HEIGHT);
 #else
-	Int width = MAX_BATTLE_HONOR_IMAGE_WIDTH * (TheDisplay->getWidth() / GENERALS_ONLINE_WIDESCREEN_X_SCALE);
-	Int height = MAX_BATTLE_HONOR_IMAGE_HEIGHT * (TheDisplay->getHeight() / GENERALS_ONLINE_WIDESCREEN_Y_SCALE);
+	// GenOnline @bugfix arcticdolphin 30/11/2026 An honor image is sized in layout units, like the list cell it sits in. A size from the screen width and height left it small and out of shape.
+	Int width = GameWindowManager::winScaleLayoutSize( MAX_BATTLE_HONOR_IMAGE_WIDTH );
+	Int height = GameWindowManager::winScaleLayoutSize( MAX_BATTLE_HONOR_IMAGE_HEIGHT );
 #endif
 
-	
+	static Int enabledColor = 0xFFFFFFFF;
+#else
+void ResetBattleHonorInsertion()
+{
+	rowsToSkip = 0;
+}
+void InsertBattleHonor(GameWindow *list, const Image *image, Bool enabled, Int itemData, Int& row, Int& column, UnicodeString text = UnicodeString::TheEmptyString, Int extra = 0)
+{
+	Int width = MAX_BATTLE_HONOR_IMAGE_WIDTH * (TheDisplay->getWidth() / (Real)DEFAULT_DISPLAY_WIDTH);
+	Int height = MAX_BATTLE_HONOR_IMAGE_HEIGHT * (TheDisplay->getHeight() / (Real)DEFAULT_DISPLAY_HEIGHT);
 
 	static Int enabledColor = 0xFFFFFFFF;
+#endif
 	static Int disabledColor = GameMakeColor(80, 80, 80, 255);
 	Int color;
 	if (enabled)
 		color = enabledColor;
 	else
 		color = disabledColor;
-	
+
 	if (!enabled)
 		itemData |= BATTLE_HONOR_NOT_GAINED;
 
@@ -546,16 +592,10 @@ static void populateBattleHonors(const PSPlayerStats& stats, Int battleHonors, I
 		isFairPlayer = TRUE;
 	}
 
-	fprintf(stderr, "DEBUG-PBH: enter list=%p battleHonors=%d gamesInRow=%d lastGen=%d challenge=%d numGames=%d numDiscons=%d\n",
-		(void*)list, battleHonors, gamesInRow, lastGen, challenge, numGames, numDiscons);
-	fflush(stderr);
-
 	ResetBattleHonorInsertion();
-	GadgetListBoxAddEntryImage(list, NULL, 0, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
+	GadgetListBoxAddEntryImage(list, nullptr, 0, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
 	row = 1;
 
-	fprintf(stderr, "DEBUG-PBH: fair play / air wing / tank / apocalypse group\n");
-	fflush(stderr);
 	InsertBattleHonor(list, TheMappedImageCollection->findImageByName("FairPlay"), isFairPlayer,
 		BATTLE_HONOR_FAIR_PLAY, row, column);
 
@@ -567,10 +607,8 @@ static void populateBattleHonors(const PSPlayerStats& stats, Int battleHonors, I
 		BATTLE_HONOR_APOCALYPSE, row, column);
 
 	// create a spacer for row 2 and start the images on row 3
-	GadgetListBoxAddEntryImage(list, NULL, 2, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
+	GadgetListBoxAddEntryImage(list, nullptr, 2, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
 	row = 3;
-	fprintf(stderr, "DEBUG-PBH: blitz group, row=%d\n", row);
-	fflush(stderr);
 
 	if (BitIsSet(battleHonors, BATTLE_HONOR_BLITZ5))
 	{
@@ -588,8 +626,6 @@ static void populateBattleHonors(const PSPlayerStats& stats, Int battleHonors, I
 			BATTLE_HONOR_BLITZ10, row, column);
 	}
 
-	fprintf(stderr, "DEBUG-PBH: streak group, row=%d\n", row);
-	fflush(stderr);
 	// TEST FOR STREAK HONOR
 	UnicodeString uStr;
 	Int streak = stats.winsInARow;
@@ -630,8 +666,6 @@ static void populateBattleHonors(const PSPlayerStats& stats, Int battleHonors, I
 			BATTLE_HONOR_STREAK_ONLINE, row, column, uStr);
 	}
 
-	fprintf(stderr, "DEBUG-PBH: domination group, row=%d\n", row);
-	fflush(stderr);
 	// TEST FOR DOMINATION HONOR
 	Int totalWins = 0;
 	PerGeneralMap::const_iterator pit;
@@ -666,8 +700,6 @@ static void populateBattleHonors(const PSPlayerStats& stats, Int battleHonors, I
 			BATTLE_HONOR_DOMINATION_ONLINE, row, column, uStr, totalWins);
 	}
 
-	fprintf(stderr, "DEBUG-PBH: global general group, row=%d\n", row);
-	fflush(stderr);
 	// TEST FOR GLOBAL GENERAL HONOR
 	InsertBattleHonor(list, TheMappedImageCollection->findImageByName("GlobalGen"), BitIsSet(battleHonors, BATTLE_HONOR_GLOBAL_GENERAL),
 		BATTLE_HONOR_GLOBAL_GENERAL, row, column);
@@ -741,18 +773,11 @@ static void populateBattleHonors(const PSPlayerStats& stats, Int battleHonors, I
 	}
 	*/
 
-	fprintf(stderr, "DEBUG-PBH: officers club group, row=%d\n", row);
-	fflush(stderr);
-	// TODO_NGMP_STATS
-	bool bPreordered = true;
-	//if (TheGameSpyInfo->didPlayerPreorder(stats.id))
-	if (bPreordered)
+	if (TheGameSpyInfo->didPlayerPreorder(stats.id))
 	{
 		InsertBattleHonor(list, TheMappedImageCollection->findImageByName("OfficersClub"), TRUE,
 			BATTLE_HONOR_OFFICERSCLUB, row, column);
 	}
-	fprintf(stderr, "DEBUG-PBH: exit\n");
-	fflush(stderr);
 }
 
 Int GetFavoriteSide( const PSPlayerStats& stats )
@@ -776,10 +801,9 @@ Int GetFavoriteSide( const PSPlayerStats& stats )
 	return favorite;
 }
 
-// TODO_NGMP: We should calculate this and store it on server side too so we can display on website
 Int CalculateRank( const PSPlayerStats& stats )
 {
-	if(stats.id == 0 || !TheRankPointValues)	
+	if(stats.id == 0 || !TheRankPointValues)
 		return 0;
 	PerGeneralMap::const_iterator it;
 	Int rankPoints = 0;
@@ -790,7 +814,7 @@ Int CalculateRank( const PSPlayerStats& stats )
 		numGames += it->second;
 	}
 	rankPoints += (numGames * TheRankPointValues->m_winMultiplier);
-	
+
 	numGames = 0;
 	for(it =stats.losses.begin(); it != stats.losses.end(); ++it)
 	{
@@ -839,392 +863,403 @@ static GameWindow* findWindow(GameWindow *parent, AsciiString baseWindow, AsciiS
 
 void PopulatePlayerInfoWindows( AsciiString parentWindowName )
 {
-	fprintf(stderr, "DEBUG-PPIW: enter parentWindowName='%s'\n", parentWindowName.str());
-	fflush(stderr);
-	NGMP_OnlineServices_AuthInterface* pAuthInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_AuthInterface>();
-	NGMP_OnlineServices_StatsInterface* pStatsInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_StatsInterface>();
-	if (pAuthInterface == nullptr || pStatsInterface == nullptr)
-	{
-		fprintf(stderr, "DEBUG-PPIW: bail -- pAuthInterface=%p pStatsInterface=%p\n", (void*)pAuthInterface, (void*)pStatsInterface);
-		fflush(stderr);
-		return;
-	}
+	Int lookupID = TheGameSpyInfo->getLocalProfileID();
+#if defined(GENONLINE)
+	GameWindow *parentWindow = nullptr;
 
-	int64_t localID = pAuthInterface->GetUserID();
-	int64_t lookupID = localID;
-	GameWindow *parentWindow = NULL;
-	
+#endif
 	if(parentWindowName == "PopupPlayerInfo.wnd")
 	{
 		lookupID = lookAtPlayerID;
-		if (lookAtPlayerID == -1 || !parent)
+		if (lookAtPlayerID <= 0 || !parent)
 			return;
+#if defined(GENONLINE)
 		parentWindow = parent;
 	}
 	else if(parentWindowName == "WOLWelcomeMenu.wnd")
 	{
-		parentWindow = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY("WOLWelcomeMenu.wnd:WOLWelcomeMenuParent"));
+		parentWindow = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("WOLWelcomeMenu.wnd:WOLWelcomeMenuParent"));
 		if (!parentWindow)
 			return;
 	}
 	else if(parentWindowName == "WOLQuickMatchMenu.wnd")
 	{
-		parentWindow = TheWindowManager->winGetWindowFromId(NULL, NAMEKEY("WOLQuickMatchMenu.wnd:WOLQuickMatchMenuParent"));
+		parentWindow = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("WOLQuickMatchMenu.wnd:WOLQuickMatchMenuParent"));
 		if (!parentWindow)
 			return;
+#endif
 	}
 
-	// GeneralsX @bugfix Android port 11/07/2026 findPlayerStatsByID() is
-	// async (an HTTP round-trip) -- if the user backs out of this screen
-	// before it completes, the captured `parentWindow` pointer is left
-	// dangling once the screen tears down, and this lambda would walk into
-	// it. Same bug class as RefreshGameListBox's use-after-free (fixed
-	// separately in LobbyUtils.cpp): capture the stable window ID instead
-	// and re-resolve the live window inside the callback.
-	Int parentWindowID = parentWindow->winGetWindowId();
-	fprintf(stderr, "DEBUG-PPIW: calling findPlayerStatsByID lookupID=%lld parentWindowID=%d\n", (long long)lookupID, parentWindowID);
-	fflush(stderr);
-	pStatsInterface->findPlayerStatsByID(lookupID, [=](bool bSuccess, PSPlayerStats stats)
+	PSPlayerStats stats = TheGameSpyPSMessageQueue->findPlayerStatsByID(lookupID);
+
+	Bool weHaveStats = (stats.id != 0);
+
+	// if we don't have the stats from the server, see if we have cached stats
+	if( !weHaveStats && lookupID == TheGameSpyInfo->getLocalProfileID() )
+	{
+		stats = TheGameSpyInfo->getCachedLocalPlayerStats();
+
+		weHaveStats = TRUE;
+	}
+
+	Int currentRank = 0;
+	Int rankPoints = CalculateRank(stats);
+	Int i = 0;
+	while( rankPoints >= TheRankPointValues->m_ranks[i + 1])
+		++i;
+	currentRank = i;
+
+	PerGeneralMap::iterator it;
+	Int numWins = 0;
+	Int numLosses = 0;
+	Int numDiscons = 0;
+	Int numGames = 0;
+	for(it =stats.wins.begin(); it != stats.wins.end(); ++it)
+	{
+		numWins += it->second;
+	}
+	for(it =stats.losses.begin(); it != stats.losses.end(); ++it)
+	{
+		numLosses += it->second;
+	}
+	for(it =stats.discons.begin(); it != stats.discons.end(); ++it)
+	{
+		numDiscons += it->second;
+	}
+	for(it =stats.desyncs.begin(); it != stats.desyncs.end(); ++it)
+	{
+		numDiscons += it->second;
+	}
+
+	numDiscons += GetAdditionalDisconnectsFromUserFile(lookupID);
+
+	numGames = numWins + numLosses + numDiscons;
+
+	GameWindow *win = nullptr;
+	UnicodeString uStr;
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextPlayerStatisticsLabel");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextPlayerStatisticsLabel");
+#endif
+	if(win)
+	{
+		AsciiString localeID = "WOL:Locale00";
+		if (stats.locale >= LOC_MIN && stats.locale <= LOC_MAX)
+			localeID.format("WOL:Locale%2.2d", stats.locale);
+		uStr.format(TheGameText->fetch("GUI:PlayerStatistics"), lookAtPlayerName.c_str(), TheGameText->fetch(localeID).str());
+		GadgetStaticTextSetText(win, uStr);
+	}
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextGamesPlayedValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextGamesPlayedValue");
+#endif
+	if(win)
+	{
+		uStr.format(L"%d", numGames);
+		GadgetStaticTextSetText(win, uStr);
+	}
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextWinsValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextWinsValue");
+#endif
+	if(win)
+	{
+		uStr.format(L"%d", numWins);
+		GadgetStaticTextSetText(win, uStr);
+	}
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextLossesValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextLossesValue");
+#endif
+	if(win)
+	{
+		uStr.format(L"%d", numLosses);
+		GadgetStaticTextSetText(win, uStr);
+	}
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextDisconnectsValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextDisconnectsValue");
+#endif
+	if(win)
+	{
+		uStr.format(L"%d", numDiscons);
+		GadgetStaticTextSetText(win, uStr);
+	}
+
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextBestStreakValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextBestStreakValue");
+#endif
+	if (win)
+	{
+		uStr.format(L"%d", stats.maxWinsInARow);
+		GadgetStaticTextSetText(win, uStr);
+	}
+
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextStreak");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextStreak");
+#endif
+	if (win)
+	{
+		if (stats.lossesInARow > 0)
 		{
-			fprintf(stderr, "DEBUG-PPIW: lambda entry bSuccess=%d statsID=%lld\n", (int)bSuccess, (long long)stats.id);
-			fflush(stderr);
-			GameWindow *parentWindow = TheWindowManager->winGetWindowFromId(nullptr, parentWindowID);
-			if (!parentWindow)
-			{
-				fprintf(stderr, "DEBUG-PPIW: parentWindow no longer exists (screen torn down), bail\n");
-				fflush(stderr);
-				return;
-			}
-			Bool weHaveStats = bSuccess;
-
-			// if we don't have the stats from the server, see if we have cached stats
-			if (!weHaveStats)
-			{
-				fprintf(stderr, "DEBUG-PPIW: no stats, bail\n");
-				fflush(stderr);
-				return;
-			}
-
-			if (!TheRankPointValues)
-			{
-				fprintf(stderr, "DEBUG-PPIW: TheRankPointValues is null, bail\n");
-				fflush(stderr);
-				return;
-			}
-
-			fprintf(stderr, "DEBUG-PPIW: calling CalculateRank\n");
-			fflush(stderr);
-			Int currentRank = 0;
-			Int rankPoints = CalculateRank(stats);
-			Int i = 0;
-			while (i + 1 < MAX_RANKS && rankPoints >= TheRankPointValues->m_ranks[i + 1])
-				++i;
-			currentRank = i;
-			fprintf(stderr, "DEBUG-PPIW: rankPoints=%d currentRank=%d\n", rankPoints, currentRank);
-			fflush(stderr);
-
-			PerGeneralMap::iterator it;
-			Int numWins = 0;
-			Int numLosses = 0;
-			Int numDiscons = 0;
-			Int numGames = 0;
-			for (it = stats.wins.begin(); it != stats.wins.end(); ++it)
-			{
-				numWins += it->second;
-			}
-			for (it = stats.losses.begin(); it != stats.losses.end(); ++it)
-			{
-				numLosses += it->second;
-			}
-			for (it = stats.discons.begin(); it != stats.discons.end(); ++it)
-			{
-				numDiscons += it->second;
-			}
-			for (it = stats.desyncs.begin(); it != stats.desyncs.end(); ++it)
-			{
-				numDiscons += it->second;
-			}
-
-			numDiscons += GetAdditionalDisconnectsFromUserFile(lookupID);
-
-			numGames = numWins + numLosses + numDiscons;
-
-			GameWindow* win = NULL;
-			UnicodeString uStr;
-			win = findWindow(parentWindow, parentWindowName, "StaticTextPlayerStatisticsLabel");
-			if (win)
-			{
-				AsciiString localeID = "WOL:Locale00";
-				if (stats.locale >= LOC_MIN && stats.locale <= LOC_MAX)
-					localeID.format("WOL:Locale%2.2d", stats.locale);
-
-				// NGMP: Dont show the "from <locale> anymore...
-#if defined(GENERALS_ONLINE)
-				uStr.format(L"%s", from_utf8(lookAtPlayerName).c_str());
+			GadgetStaticTextSetText(win, TheGameText->fetch("GUI:CurrentLossStreak"));
+		}
+		else
+		{
+			GadgetStaticTextSetText(win, TheGameText->fetch("GUI:CurrentWinStreak"));
+		}
+	}
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextStreakValue");
 #else
-				uStr.format(TheGameText->fetch("GUI:PlayerStatistics"), lookAtPlayerName.c_str(), TheGameText->fetch(localeID).str());
+	win = findWindow(nullptr, parentWindowName, "StaticTextStreakValue");
 #endif
-				GadgetStaticTextSetText(win, uStr);
-			}
-			win = findWindow(parentWindow, parentWindowName, "StaticTextGamesPlayedValue");
-			if (win)
-			{
-#if defined(GENERALS_ONLINE)
-				uStr.format(L"%d (%d QM)", numGames, stats.elo_num_matches);
+	if(win)
+	{
+		Int streak = max(stats.lossesInARow, stats.winsInARow);
+		uStr.format(L"%d", streak);
+		GadgetStaticTextSetText(win, uStr);
+	}
+
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextTotalKillsValue");
 #else
-				uStr.format(L"%d", numGames);
+	win = findWindow(nullptr, parentWindowName, "StaticTextTotalKillsValue");
 #endif
-				GadgetStaticTextSetText(win, uStr);
-			}
-			win = findWindow(parentWindow, parentWindowName, "StaticTextWinsValue");
-			if (win)
-			{
-#if defined(GENERALS_ONLINE)
-				uStr.format(L"%d (Elo: %d)", numWins, stats.elo_rating);
+	if(win)
+	{
+		Int numGames = 0;
+		for(it =stats.unitsKilled.begin(); it != stats.unitsKilled.end(); ++it)
+		{
+			numGames += it->second;
+		}
+		uStr.format(L"%d", numGames);
+		GadgetStaticTextSetText(win, uStr);
+	}
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextTotalDeathsValue");
 #else
-				uStr.format(L"%d", numWins);
+	win = findWindow(nullptr, parentWindowName, "StaticTextTotalDeathsValue");
 #endif
-				GadgetStaticTextSetText(win, uStr);
-			}
-			win = findWindow(parentWindow, parentWindowName, "StaticTextLossesValue");
-			if (win)
-			{
-				uStr.format(L"%d", numLosses);
-				GadgetStaticTextSetText(win, uStr);
-			}
-			win = findWindow(parentWindow, parentWindowName, "StaticTextDisconnectsValue");
-			if (win)
-			{
-				uStr.format(L"%d", numDiscons);
-				GadgetStaticTextSetText(win, uStr);
-			}
+	if(win)
+	{
+		Int numGames = 0;
+		for(it =stats.unitsLost.begin(); it != stats.unitsLost.end(); ++it)
+		{
+			numGames += it->second;
+		}
+		uStr.format(L"%d", numGames);
+		GadgetStaticTextSetText(win, uStr);
+	}
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextTotalBuiltValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextTotalBuiltValue");
+#endif
+	if(win)
+	{
+		Int numGames = 0;
+		for(it =stats.unitsBuilt.begin(); it != stats.unitsBuilt.end(); ++it)
+		{
+			numGames += it->second;
+		}
+		uStr.format(L"%d", numGames);
+		GadgetStaticTextSetText(win, uStr);
+	}
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextBuildingsKilledValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextBuildingsKilledValue");
+#endif
+	if(win)
+	{
+		Int numGames = 0;
+		for(it =stats.buildingsKilled.begin(); it != stats.buildingsKilled.end(); ++it)
+		{
+			numGames += it->second;
+		}
+		uStr.format(L"%d", numGames);
+		GadgetStaticTextSetText(win, uStr);
+	}
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextBuildingsLostValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextBuildingsLostValue");
+#endif
+	if(win)
+	{
+		Int numGames = 0;
+		for(it =stats.buildingsLost.begin(); it != stats.buildingsLost.end(); ++it)
+		{
+			numGames += it->second;
+		}
+		uStr.format(L"%d", numGames);
+		GadgetStaticTextSetText(win, uStr);
+	}
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextBuildingsBuiltValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextBuildingsBuiltValue");
+#endif
+	if(win)
+	{
+		Int numGames = 0;
+		for(it =stats.buildingsBuilt.begin(); it != stats.buildingsBuilt.end(); ++it)
+		{
+			numGames += it->second;
+		}
+		uStr.format(L"%d", numGames);
+		GadgetStaticTextSetText(win, uStr);
+	}
 
-			win = findWindow(parentWindow, parentWindowName, "StaticTextBestStreakValue");
-			if (win)
-			{
-				uStr.format(L"%d", stats.maxWinsInARow);
-				GadgetStaticTextSetText(win, uStr);
-			}
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextWinPercentValue");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextWinPercentValue");
+#endif
+	if(win)
+	{
+		//GS  prevent divide by zero
+		if( numGames > 0 )
+			uStr.format(TheGameText->fetch("GUI:WinPercent"), REAL_TO_INT(numWins/(Real)numGames*100.0f));
+		else
+			uStr.format(TheGameText->fetch("GUI:WinPercent"), 0);
+		GadgetStaticTextSetText(win, uStr);
+	}
 
-			win = findWindow(parentWindow, parentWindowName, "StaticTextStreak");
-			if (win)
-			{
-				if (stats.lossesInARow > 0)
-				{
-					GadgetStaticTextSetText(win, TheGameText->fetch("GUI:CurrentLossStreak"));
-				}
-				else
-				{
-					GadgetStaticTextSetText(win, TheGameText->fetch("GUI:CurrentWinStreak"));
-				}
-			}
-			win = findWindow(parentWindow, parentWindowName, "StaticTextStreakValue");
-			if (win)
-			{
-				Int streak = max(stats.lossesInARow, stats.winsInARow);
-				uStr.format(L"%d", streak);
-				GadgetStaticTextSetText(win, uStr);
-			}
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "ProgressBarRank");
+#else
+	win = findWindow(nullptr, parentWindowName, "ProgressBarRank");
+#endif
+	if(win && TheRankPointValues)
+	{
+		if( currentRank == MAX_RANKS - 1)
+		{
+			// we've reached the max rank
+			win->winHide(TRUE);
+		}
+		else
+		{
+			GadgetProgressBarSetProgress(win, 100 * INT_TO_REAL(rankPoints - TheRankPointValues->m_ranks[currentRank])/( TheRankPointValues->m_ranks[currentRank + 1] - TheRankPointValues->m_ranks[currentRank]));
+		}
+	}
 
-			win = findWindow(parentWindow, parentWindowName, "StaticTextTotalKillsValue");
-			if (win)
+	//calculate favorite side and rank overlay image
+	UnicodeString rankStr; //, sideStr, sideRankStr;
+	const PlayerTemplate* pPlayerTemplate = nullptr;  //nullptr == newbie
+	{
+		//search all stats for side favorite side (highest numGames)
+		Int mostGames = 0;
+		Int favorite = 0;
+		for(it =stats.games.begin(); it != stats.games.end(); ++it)
+		{
+			if(it->second >= mostGames)
 			{
-				Int numGames = 0;
-				for (it = stats.unitsKilled.begin(); it != stats.unitsKilled.end(); ++it)
-				{
-					numGames += it->second;
-				}
-				uStr.format(L"%d", numGames);
-				GadgetStaticTextSetText(win, uStr);
+				mostGames = it->second;
+				favorite = it->first;
 			}
-			win = findWindow(parentWindow, parentWindowName, "StaticTextTotalDeathsValue");
-			if (win)
-			{
-				Int numGames = 0;
-				for (it = stats.unitsLost.begin(); it != stats.unitsLost.end(); ++it)
-				{
-					numGames += it->second;
-				}
-				uStr.format(L"%d", numGames);
-				GadgetStaticTextSetText(win, uStr);
-			}
-			win = findWindow(parentWindow, parentWindowName, "StaticTextTotalBuiltValue");
-			if (win)
-			{
-				Int numGames = 0;
-				for (it = stats.unitsBuilt.begin(); it != stats.unitsBuilt.end(); ++it)
-				{
-					numGames += it->second;
-				}
-				uStr.format(L"%d", numGames);
-				GadgetStaticTextSetText(win, uStr);
-			}
-			win = findWindow(parentWindow, parentWindowName, "StaticTextBuildingsKilledValue");
-			if (win)
-			{
-				Int numGames = 0;
-				for (it = stats.buildingsKilled.begin(); it != stats.buildingsKilled.end(); ++it)
-				{
-					numGames += it->second;
-				}
-				uStr.format(L"%d", numGames);
-				GadgetStaticTextSetText(win, uStr);
-			}
-			win = findWindow(parentWindow, parentWindowName, "StaticTextBuildingsLostValue");
-			if (win)
-			{
-				Int numGames = 0;
-				for (it = stats.buildingsLost.begin(); it != stats.buildingsLost.end(); ++it)
-				{
-					numGames += it->second;
-				}
-				uStr.format(L"%d", numGames);
-				GadgetStaticTextSetText(win, uStr);
-			}
-			win = findWindow(parentWindow, parentWindowName, "StaticTextBuildingsBuiltValue");
-			if (win)
-			{
-				Int numGames = 0;
-				for (it = stats.buildingsBuilt.begin(); it != stats.buildingsBuilt.end(); ++it)
-				{
-					numGames += it->second;
-				}
-				uStr.format(L"%d", numGames);
-				GadgetStaticTextSetText(win, uStr);
-			}
+		}
+		if( mostGames > 0 )
+			pPlayerTemplate = ThePlayerTemplateStore->getNthPlayerTemplate(favorite);
 
-			win = findWindow(parentWindow, parentWindowName, "StaticTextWinPercentValue");
-			if (win)
-			{
-				//GS  prevent divide by zero
-				if (numGames > 0)
-					uStr.format(TheGameText->fetch("GUI:WinPercent"), REAL_TO_INT(numWins / (Real)numGames * 100.0f));
-				else
-					uStr.format(TheGameText->fetch("GUI:WinPercent"), 0);
-				GadgetStaticTextSetText(win, uStr);
-			}
+		//rank (ex: Corporal)
+		AsciiString rank;
+		rank.format("GUI:GSRank%d", currentRank);
+		rankStr = TheGameText->fetch(rank);
 
-			win = findWindow(parentWindow, parentWindowName, "ProgressBarRank");
-			if (win && TheRankPointValues)
-			{
-				if (currentRank == MAX_RANKS - 1)
-				{
-					// we've reached the max rank
-					win->winHide(TRUE);
-				}
-				else
-				{
-					GadgetProgressBarSetProgress(win, 100 * INT_TO_REAL(rankPoints - TheRankPointValues->m_ranks[currentRank]) / (TheRankPointValues->m_ranks[currentRank + 1] - TheRankPointValues->m_ranks[currentRank]));
-				}
-			}
+//		//favorite side  (ex: Toxin, Tank, Stealth, etc.)
+//		AsciiString side;
+#if !defined(GENONLINE)
+//		if( mostGames > 0  &&  pPlayerTemplate != nullptr )
+#endif
+//		{
+//			if( stats.gamesAsRandom >= mostGames )
+//				side = "GUI:Random";
+//			else
+//				side.format("SIDE:%s", pPlayerTemplate->getSide().str());
+//		}
+//
+//		//combined text (Ex: Toxin Corporal)
+//		sideStr = TheGameText->fetch(side);
+//		sideRankStr.format(L"%s - %s", sideStr.str(), rankStr.str() );
+	}
 
-			fprintf(stderr, "DEBUG-PPIW: entering favorite-side block, ThePlayerTemplateStore=%p\n", (void*)ThePlayerTemplateStore);
-			fflush(stderr);
-			//calculate favorite side and rank overlay image
-			UnicodeString rankStr; //, sideStr, sideRankStr;
-			const PlayerTemplate* pPlayerTemplate = NULL;  //NULL == newbie
-			{	//search all stats for side favorite side (highest numGames)
-				Int mostGames = 0;
-				Int favorite = 0;
-				for (it = stats.games.begin(); it != stats.games.end(); ++it)
-				{
-					if (it->second >= mostGames)
-					{
-						mostGames = it->second;
-						favorite = it->first;
-					}
-				}
-				fprintf(stderr, "DEBUG-PPIW: mostGames=%d favorite=%d\n", mostGames, favorite);
-				fflush(stderr);
-				if (mostGames > 0)
-					pPlayerTemplate = ThePlayerTemplateStore->getNthPlayerTemplate(favorite);
-				fprintf(stderr, "DEBUG-PPIW: pPlayerTemplate=%p\n", (void*)pPlayerTemplate);
-				fflush(stderr);
+	//rank image;  based on rank and primary faction (USA, China, GLA)
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "WinRank");
+#else
+	win = findWindow(nullptr, parentWindowName, "WinRank");
+#endif
+	if(win && TheRankPointValues)
+	{
+		if (rankPoints == 0 || pPlayerTemplate == nullptr)
+			win->winSetEnabledImage(0, TheMappedImageCollection->findImageByName("NewPlayer"));
+		else
+			win->winSetEnabledImage(0, lookupRankImage(pPlayerTemplate->getBaseSide(), currentRank));
+//x		win->setTooltipText(rankStr);  //ex: Corporal
+	}
 
-				//rank (ex: Corporal)
-				AsciiString rank;
-				rank.format("GUI:GSRank%d", currentRank);
-				rankStr = TheGameText->fetch(rank);
+	//sub-faction overlay icon  (ex: Tank General, Toxin General, etc.)
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "FactionImage");
+#else
+	win = findWindow(nullptr, parentWindowName, "FactionImage");
+#endif
+	if(win && pPlayerTemplate && TheRankPointValues && rankPoints)
+	{
+		win->winSetEnabledImage(0, pPlayerTemplate->getGeneralImage());
+//x		win->setTooltipText( sideStr );  //ex: Toxin General
+	}
 
-				//		//favorite side  (ex: Toxin, Tank, Stealth, etc.)
-				//		AsciiString side;
-				//		if( mostGames > 0  &&  pPlayerTemplate != NULL )
-				//		{
-				//			if( stats.gamesAsRandom >= mostGames )
-				//				side = "GUI:Random";
-				//			else
-				//				side.format("SIDE:%s", pPlayerTemplate->getSide().str());
-				//		}
-				//
-				//		//combined text (Ex: Toxin Corporal)
-				//		sideStr = TheGameText->fetch(side);
-				//		sideRankStr.format(L"%s - %s", sideStr.str(), rankStr.str() );
-			}
+	//favorite side and rank text (Ex: Tank Corporal)
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextRank");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextRank");
+#endif
+	if(win)
+	{
+		GadgetStaticTextSetText(win, rankStr);  //just rank
+//x		win->setTooltipText(sideRankStr);  //ex: Toxin General - Corporal
+	}
 
-			//rank image;  based on rank and primary faction (USA, China, GLA)
-			fprintf(stderr, "DEBUG-PPIW: WinRank block, pPlayerTemplate=%p currentRank=%d rankPoints=%d\n", (void*)pPlayerTemplate, currentRank, rankPoints);
-			fflush(stderr);
-			win = findWindow(parentWindow, parentWindowName, "WinRank");
-			if (win && TheRankPointValues)
-			{
-				if (rankPoints == 0 || pPlayerTemplate == NULL)
-					win->winSetEnabledImage(0, TheMappedImageCollection->findImageByName("NewPlayer"));
-				else
-					win->winSetEnabledImage(0, lookupRankImage(pPlayerTemplate->getBaseSide(), currentRank));
-				//x		win->setTooltipText(rankStr);  //ex: Corporal
-			}
-			fprintf(stderr, "DEBUG-PPIW: WinRank block done\n");
-			fflush(stderr);
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "StaticTextInProgress");
+#else
+	win = findWindow(nullptr, parentWindowName, "StaticTextInProgress");
+#endif
+	if (win)
+	{
+		if (weHaveStats)
+		{
+			win->winHide(TRUE);
+		}
+		else
+		{
+			win->winHide(FALSE);
+			GadgetStaticTextSetText(win, TheGameText->fetch("GUI:FetchingPlayerInfo"));
+		}
+	}
 
-			//sub-faction overlay icon  (ex: Tank General, Toxin General, etc.)
-			win = findWindow(parentWindow, parentWindowName, "FactionImage");
-			if (win && pPlayerTemplate && TheRankPointValues && rankPoints)
-			{
-				fprintf(stderr, "DEBUG-PPIW: FactionImage calling getGeneralImage on pPlayerTemplate=%p\n", (void*)pPlayerTemplate);
-				fflush(stderr);
-				win->winSetEnabledImage(0, pPlayerTemplate->getGeneralImage());
-				//x		win->setTooltipText( sideStr );  //ex: Toxin General
-			}
-			fprintf(stderr, "DEBUG-PPIW: FactionImage block done\n");
-			fflush(stderr);
-
-			//favorite side and rank text (Ex: Tank Corporal)
-			win = findWindow(parentWindow, parentWindowName, "StaticTextRank");
-			if (win)
-			{
-				GadgetStaticTextSetText(win, rankStr);  //just rank
-				//x		win->setTooltipText(sideRankStr);  //ex: Toxin General - Corporal
-			}
-
-			win = findWindow(parentWindow, parentWindowName, "StaticTextInProgress");
-			if (win)
-			{
-				if (weHaveStats)
-				{
-					win->winHide(TRUE);
-				}
-				else
-				{
-					win->winHide(FALSE);
-					GadgetStaticTextSetText(win, TheGameText->fetch("GUI:FetchingPlayerInfo"));
-				}
-			}
-
-			win = findWindow(parentWindow, parentWindowName, "ListboxInfo");
-			if (win)
-			{
-				fprintf(stderr, "DEBUG-PPIW: calling populateBattleHonors battleHonors=%d gamesInRow=%d lastGeneral=%d challenge=%d win=%p\n",
-					stats.battleHonors, stats.gamesInRowWithLastGeneral, stats.lastGeneral, stats.challengeMedals, (void*)win);
-				fflush(stderr);
-				populateBattleHonors(stats, stats.battleHonors, stats.gamesInRowWithLastGeneral, stats.lastGeneral, stats.challengeMedals, win);
-				fprintf(stderr, "DEBUG-PPIW: populateBattleHonors returned\n");
-				fflush(stderr);
-			}
-			fprintf(stderr, "DEBUG-PPIW: lambda exit\n");
-			fflush(stderr);
-		}, EStatsRequestPolicy::BYPASS_CACHE_FORCE_REQUEST);
-	fprintf(stderr, "DEBUG-PPIW: exit (async call queued)\n");
-	fflush(stderr);
+#if defined(GENONLINE)
+	win = findWindow(parentWindow, parentWindowName, "ListboxInfo");
+#else
+	win = findWindow(nullptr, parentWindowName, "ListboxInfo");
+#endif
+	if(win)
+	{
+		populateBattleHonors(stats, stats.battleHonors,stats.gamesInRowWithLastGeneral,stats.lastGeneral,stats.challengeMedals, win);
+	}
 }
 
 
@@ -1241,7 +1276,7 @@ void HandlePersistentStorageResponses()
 			case PSResponse::PSRESPONSE_COULDNOTCONNECT:
 				{
 					// message box & hide the window
-					GSMessageBoxOk(TheGameText->fetch("GUI:Error"), TheGameText->fetch("GUI:PSCannotConnect"), NULL);
+					GSMessageBoxOk(TheGameText->fetch("GUI:Error"), TheGameText->fetch("GUI:PSCannotConnect"), nullptr);
 					GameSpyCloseOverlay(GSOVERLAY_PLAYERINFO);
 				}
 				break;
@@ -1323,7 +1358,7 @@ void HandlePersistentStorageResponses()
 					DEBUG_LOG(("PopulatePlayerInfoWindows() - lookAtPlayerID is %d, got %d", lookAtPlayerID, resp.player.id));
 					PopulatePlayerInfoWindows("PopupPlayerInfo.wnd");
 					//GadgetListBoxAddEntryText(listboxInfo, L"Got info!", GameSpyColor[GSCOLOR_DEFAULT], -1);
-					
+
 					// also update info for player list in lobby
 					PlayerInfoMap::iterator it = TheGameSpyInfo->getPlayerInfoMap()->begin();
 					while (it != TheGameSpyInfo->getPlayerInfoMap()->end())
@@ -1391,12 +1426,6 @@ void HandlePersistentStorageResponses()
 //-------------------------------------------------------------------------------------------------
 void GameSpyPlayerInfoOverlayInit( WindowLayout *layout, void *userData )
 {
-	NGMP_OnlineServices_AuthInterface* pAuthInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_AuthInterface>();
-	if (pAuthInterface == nullptr)
-	{
-		return;
-	}
-
 	parentID = TheNameKeyGenerator->nameToKey( "PopupPlayerInfo.wnd:PopupParent" );
 	buttonCloseID = TheNameKeyGenerator->nameToKey( "PopupPlayerInfo.wnd:ButtonClose" );
 	buttonBuddiesID = TheNameKeyGenerator->nameToKey( "PopupPlayerInfo.wnd:ButtonCommunicator" );
@@ -1407,7 +1436,7 @@ void GameSpyPlayerInfoOverlayInit( WindowLayout *layout, void *userData )
 	checkBoxAsianFontID = TheNameKeyGenerator->nameToKey( "PopupPlayerInfo.wnd:CheckBoxAsianText" );
 	checkBoxNonAsianFontID = TheNameKeyGenerator->nameToKey( "PopupPlayerInfo.wnd:CheckBoxNonAsianText" );
 
-	parent = TheWindowManager->winGetWindowFromId( NULL, parentID );
+	parent = TheWindowManager->winGetWindowFromId( nullptr, parentID );
 	buttonClose = TheWindowManager->winGetWindowFromId( parent,  buttonCloseID);
 	buttonBuddies = TheWindowManager->winGetWindowFromId( parent,  buttonBuddiesID);
 	listboxInfo = TheWindowManager->winGetWindowFromId( parent,  listboxInfoID);
@@ -1427,28 +1456,18 @@ void GameSpyPlayerInfoOverlayInit( WindowLayout *layout, void *userData )
 
 	//GadgetListBoxAddEntryText(listboxInfo, L"Working", GameSpyColor[GSCOLOR_DEFAULT], -1);
 
+	GameSpyCloseOverlay(GSOVERLAY_BUDDY);
 	raiseMessageBox = true;
 	PopulatePlayerInfoWindows("PopupPlayerInfo.wnd");
 
-	// GeneralsX @bugfix Android port 11/07/2026 buttonSetLocale/buttonDeleteAccount/
-	// checkBoxAsianFont/checkBoxNonAsianFont come from winGetWindowFromId() a few
-	// lines up with no null check -- a real-device log showed this popup crashing
-	// (SIGSEGV, fault_addr=0x0) immediately after PopulatePlayerInfoWindows()
-	// returned, with nothing else logged in between, which lines up exactly with
-	// an unchecked null deref here. Guard each one instead of assuming the .wnd
-	// layout always has all four controls.
 	// we're on the myinfo screen
-	if(lookAtPlayerID == pAuthInterface->GetUserID())
+	if(lookAtPlayerID == TheGameSpyInfo->getLocalProfileID())
 	{
 		//buttonbuttonOptions->winHide(FALSE);
-		if (buttonSetLocale) buttonSetLocale->winHide(TRUE);
-		if (buttonDeleteAccount)
-		{
-			buttonDeleteAccount->winHide(FALSE);
-			buttonDeleteAccount->winSetText(TheGameText->fetch("GX:Logout"));
-		}
-		if (checkBoxAsianFont) checkBoxAsianFont->winHide(TRUE);
-		if (checkBoxNonAsianFont) checkBoxNonAsianFont->winHide(TRUE);
+		if (buttonSetLocale) buttonSetLocale->winHide(FALSE);
+		if (buttonDeleteAccount) buttonDeleteAccount->winHide(TRUE); // set back to false when we have this worked out.
+		if (checkBoxAsianFont) checkBoxAsianFont->winHide(FALSE);
+		if (checkBoxNonAsianFont) checkBoxNonAsianFont->winHide(FALSE);
 	}
 	else
 	{
@@ -1459,15 +1478,7 @@ void GameSpyPlayerInfoOverlayInit( WindowLayout *layout, void *userData )
 		if (checkBoxNonAsianFont) checkBoxNonAsianFont->winHide(TRUE);
 	}
 
-#if defined(GENERALS_ONLINE)
-	// TODO_NGMP: re-enable social
-	if (buttonBuddies) buttonBuddies->winHide(true);
-#endif
-
 	// set the asian check boxes
-	// GeneralsX @bugfix Android port 11/07/2026 GadgetCheckBoxSetChecked()
-	// dereferences its GameWindow* with no null check of its own -- guard
-	// here too (see comment above on the winHide() calls).
 	CustomMatchPreferences pref;
 	if (checkBoxAsianFont) GadgetCheckBoxSetChecked(checkBoxAsianFont,!pref.getDisallowAsianText());
 	if (checkBoxNonAsianFont) GadgetCheckBoxSetChecked(checkBoxNonAsianFont,!pref.getDisallowNonAsianText());
@@ -1475,7 +1486,8 @@ void GameSpyPlayerInfoOverlayInit( WindowLayout *layout, void *userData )
 	OSVERSIONINFO	osvi;
 	osvi.dwOSVersionInfoSize=sizeof(OSVERSIONINFO);
 	if (GetVersionEx(&osvi))
-	{	//check if we're running Win9x variant since they may need different fonts
+	{
+		//check if we're running Win9x variant since they may need different fonts
 		if (osvi.dwPlatformId == VER_PLATFORM_WIN32_WINDOWS)
 		{
 			if (checkBoxAsianFont)
@@ -1496,7 +1508,7 @@ void GameSpyPlayerInfoOverlayShutdown( WindowLayout *layout, void *userData )
 	// hide menu
 	layout->hide( TRUE );
 
-	parent = NULL;
+	parent = nullptr;
 
 	// our shutdown is complete
 	isOverlayActive = false;
@@ -1509,10 +1521,7 @@ void GameSpyPlayerInfoOverlayShutdown( WindowLayout *layout, void *userData )
 void GameSpyPlayerInfoOverlayUpdate( WindowLayout * layout, void *userData)
 {
 	if (raiseMessageBox)
-	{
 		RaiseGSMessageBox();
-		layout->bringForward();
-	}
 	raiseMessageBox = false;
 }
 
@@ -1522,7 +1531,7 @@ void GameSpyPlayerInfoOverlayUpdate( WindowLayout * layout, void *userData)
 WindowMsgHandledType GameSpyPlayerInfoOverlayInput( GameWindow *window, UnsignedInt msg,
 																			 WindowMsgData mData1, WindowMsgData mData2 )
 {
-	switch( msg ) 
+	switch( msg )
 	{
 
 		// --------------------------------------------------------------------------------------------
@@ -1537,12 +1546,6 @@ WindowMsgHandledType GameSpyPlayerInfoOverlayInput( GameWindow *window, Unsigned
 				// ----------------------------------------------------------------------------------------
 				case KEY_ESC:
 				{
-					// GeneralsX @bugfix Android port 11/07/2026 - Diagnostic logging: pairs with the
-					// equivalent log in WOLLobbyMenuInput to determine whether the physical/gesture
-					// Back key on Android reaches this overlay's own KEY_ESC handler at all while
-					// it's open, or whether the underlying screen's handler fires instead/as well.
-					GX_TRACE("DEBUG-UI: GameSpyPlayerInfoOverlayInput KEY_ESC state=%d\n", (int)state);
-					fflush(stderr);
 
 					//
 					// send a simulated selected event to the parent window of the
@@ -1572,37 +1575,28 @@ static void messageBoxYes();
 //-------------------------------------------------------------------------------------------------
 /** Overlay window system callback */
 //-------------------------------------------------------------------------------------------------
-WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, UnsignedInt msg, 
+WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, UnsignedInt msg,
 														 WindowMsgData mData1, WindowMsgData mData2 )
 {
 	UnicodeString txtInput;
 
 	switch( msg )
 	{
-		
-		
+
+
 		case GWM_CREATE:
 			{
-				GX_TRACE("DEBUG-UI: GameSpyPlayerInfoOverlaySystem GWM_CREATE\n");
-				fflush(stderr);
+
 				break;
 			}
 
 		case GWM_DESTROY:
 			{
-				GX_TRACE("DEBUG-UI: GameSpyPlayerInfoOverlaySystem GWM_DESTROY\n");
-				fflush(stderr);
 				break;
 			}
 
 		case GWM_INPUT_FOCUS:
 			{
-				// GeneralsX @bugfix Android port 11/07/2026 - Diagnostic logging: confirms whether
-				// this overlay is actually being asked for (and granted) input focus, which
-				// determines whether its own KEY_ESC handler or the underlying screen's fires.
-				GX_TRACE("DEBUG-UI: GameSpyPlayerInfoOverlaySystem GWM_INPUT_FOCUS mData1=%d\n", (int)mData1);
-				fflush(stderr);
-
 				// if we're givin the opportunity to take the keyboard focus we must say we want it
 				if( mData1 == TRUE )
 					*(Bool *)mData2 = TRUE;
@@ -1613,8 +1607,6 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 			{
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
-				GX_TRACE("DEBUG-UI: GameSpyPlayerInfoOverlaySystem GBM_SELECTED control='%s'\n", KEYNAME((NameKeyType)controlID).str());
-				fflush(stderr);
 
 				if (controlID == buttonCloseID)
 				{
@@ -1645,8 +1637,7 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 				{
 					RefreshGameListBoxes();
 					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
-
-					MessageBoxYesNo(UnicodeString(L"Log Out"), UnicodeString(L"Are you sure you want to log out?"), messageBoxYes, NULL);
+					MessageBoxYesNo(TheGameText->fetch("GUI:DeleteAccount"), TheGameText->fetch("GUI:AreYouSureDeleteAccount"),messageBoxYes, nullptr);
 				}
 				else if (controlID == checkBoxAsianFontID)
 				{
@@ -1672,7 +1663,7 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 					Bool isChecked = !GadgetCheckBoxIsChecked(control);
 					CustomMatchPreferences pref;
 					pref.setDisallowNonAsianText(isChecked);
-					pref.write();				
+					pref.write();
 					if(TheGameSpyInfo)
 						TheGameSpyInfo->setDisallowNonAsianText(isChecked);
 					if(isChecked && !GadgetCheckBoxIsChecked(checkBoxAsianFont))
@@ -1688,7 +1679,7 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 
 				break;
 			}
-	
+
 		default:
 			return MSG_IGNORED;
 
@@ -1699,23 +1690,9 @@ WindowMsgHandledType GameSpyPlayerInfoOverlaySystem( GameWindow *window, Unsigne
 
 static void messageBoxYes()
 {
-	// log out of account
-	NGMP_OnlineServices_AuthInterface* pAuthInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_AuthInterface>();
-	if (pAuthInterface != nullptr)
-	{
-		pAuthInterface->LogoutOfMyAccount();
+	BuddyRequest breq;
+	breq.buddyRequestType = BuddyRequest::BUDDYREQUEST_DELETEACCT;
+	TheGameSpyBuddyMessageQueue->addRequest( breq );
+	TheGameSpyInfo->setLocalProfileID(0);
 
-		if (NGMP_OnlineServicesManager::GetInstance() != nullptr)
-		{
-			NGMP_OnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::USER_LOGOUT);
-		}
-	}
-
-	
-
-	// and go back
-	RefreshGameListBoxes();
-	GameSpyCloseOverlay(GSOVERLAY_PLAYERINFO);
-	
 }
-

@@ -60,6 +60,16 @@ public:
 	Int  getLogicTimeScaleFps() const; ///< Get the raw logic time scale fps value.
 	void enableLogicTimeScale( Bool enable ); ///< Enable or disable the logic time scale setup. If disabled, the simulation time scale is bound to the render frame time or network update time.
 	Bool isLogicTimeScaleEnabled() const; ///< Check whether the logic time scale setup is enabled.
+#if defined(GENONLINE)
+	void setGameSpeedFps( Int fps ); ///< Set the game speed of the next skirmish in logic frames per second. LOGICFRAMES_PER_SECOND is normal, 1000 and more is unlimited.
+	void resetGameSpeed(); ///< Set the normal game speed for the next game.
+	void beginGameSpeed(); ///< Run the logic time scale at the game speed and remember the player's own logic time scale.
+	void endGameSpeed(); ///< Restore the player's own logic time scale.
+	void setMatchFramesPerSecondLimit( Int fps ); ///< Apply the render limit of an online match and remember the player's own limit.
+	void endMatchFramesPerSecondLimit(); ///< Restore the player's own render limit after an online match.
+	void keepPlayerFramesPerSecondLimit(); ///< Keep a render limit the player chose during an online match after the match.
+	void keepPlayerLogicTimeScale(); ///< Keep a logic time scale the player chose during a game after the game.
+#endif
 	Int  getActualLogicTimeScaleFps(LogicTimeQueryFlags flags = 0) const; ///< Get the real logic time scale fps, depending on the max render fps, network state and enabled state.
 	Real getActualLogicTimeScaleRatio(LogicTimeQueryFlags flags = 0) const; ///< Get the real logic time scale ratio, depending on the max render fps, network state and enabled state.
 	Real getActualLogicTimeScaleOverFpsRatio(LogicTimeQueryFlags flags = 0) const; ///< Get the real logic time scale over render fps ratio, used to scale down steps in render updates to match logic updates.
@@ -70,6 +80,12 @@ protected:
 
 	FrameRateLimit m_frameRateLimit;
 
+#if defined(GENONLINE)
+	Int getSituationCappedFramesPerSecondLimit(Int fps) const; ///< Cap rendering in the menus and on the shell map at 60 fps and without focus at the logic rate.
+#endif
+#if defined(GENONLINE)
+
+#endif
 	Int m_maxFPS; ///< Maximum frames per second for rendering
 	Int m_logicTimeScaleFPS; ///< Maximum frames per second for logic time scale
 
@@ -79,6 +95,17 @@ protected:
 	Bool m_enableLogicTimeScale;
 	Bool m_isTimeFrozen;
 	Bool m_isGameHalted;
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+	Int m_gameSpeedFps; ///< Game speed of the next skirmish in logic frames per second
+	Int m_savedLogicTimeScaleFPS; ///< The player's own logic time scale fps while the game speed runs
+	Bool m_savedEnableLogicTimeScale; ///< The player's own logic time scale state while the game speed runs
+	Bool m_isGameSpeedActive;
+	Int m_savedMaxFPS; ///< The player's own render limit while an online match applies its limit
+	Bool m_isMatchFpsLimitActive;
+#endif
 };
 
 extern FramePacer* TheFramePacer;

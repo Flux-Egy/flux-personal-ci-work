@@ -56,6 +56,10 @@
 #include "GameClient/GadgetSlider.h"
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/MapUtil.h"
+#if defined(GENONLINE)
+#include "GameClient/MapPreviewIcons.h"
+#include "Common/FramePacer.h"
+#endif
 #include "GameClient/Mouse.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameNetwork/GameSpy/LobbyUtils.h"
@@ -68,7 +72,13 @@
 #include "GameNetwork/GUIUtil.h"
 #include "GameNetwork/IPEnumeration.h"
 #include "WWDownload/Registry.h"
+#if defined(GENONLINE)
+#include "Common/LocalApiLobby.h"
+#endif
 
+#if defined(GENONLINE)
+UnsignedInt GetTeamUiColor(Int teamNumber);
+#endif
 
 SkirmishGameInfo *TheSkirmishGameInfo = nullptr;
 
@@ -393,6 +403,40 @@ static void playerTooltip(GameWindow *window,
 }
 */
 
+#if defined(GENONLINE)
+// The slider holds the retail frame rate, so the retail base frame rate is the normal speed.
+static UnicodeString gameSpeedText( Int sliderPos )
+{
+	UnicodeString text;
+	if( sliderPos > GREATER_NO_FPS_LIMIT )
+		text.set( L"--" );
+	else
+		text.format( L"%d%%", (sliderPos * 100 + BaseFps / 2) / BaseFps );
+	return text;
+}
+
+// GenOnline @bugfix arcticdolphin 27/11/2026 Show the game speed as the percentage of the label instead of the raw slider position.
+static void gameSpeedTooltip( GameWindow *window, WinInstanceData *instData, UnsignedInt mouse )
+{
+	GameWindow *slider = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, sliderGameSpeedID );
+	if( slider == nullptr )
+		return;
+
+	GameWindow *grab = TheWindowManager->winGetGrabWindow();
+	const Bool grabbed = grab != nullptr && ( grab == slider || grab->winGetParent() == slider );
+	WinInstanceData *sliderData = slider->winGetInstanceData();
+	UnicodeString value = gameSpeedText( GadgetSliderGetPosition( slider ) );
+	UnicodeString label = sliderData->getTooltipText();
+	UnicodeString text;
+	if( label.isEmpty() == FALSE && grabbed == FALSE )
+		text.format( L"%ls: %ls", label.str(), value.str() );
+	else
+		text = value;
+
+	TheMouse->setCursorTooltip( text, grabbed ? 0 : sliderData->m_tooltipDelay );
+}
+
+#endif
 void setFPSTextBox( Int sliderPos )
 {
 	if(!staticTextGameSpeed)
@@ -406,12 +450,20 @@ void setFPSTextBox( Int sliderPos )
 		GadgetStaticTextSetText(staticTextGameSpeed, text);
 		return;
 	}
+#if defined(GENONLINE)
+	else if( sliderPos == BaseFps )
+#else
 	else if( sliderPos == TheGlobalData->m_framesPerSecondLimit )
+#endif
 	{
 		// set different color
 		staticTextGameSpeed->winEnable(FALSE);
 	}
+#if defined(GENONLINE)
+	text = gameSpeedText(sliderPos);
+#else
 	text.format(L"%2d", sliderPos);
+#endif
 	GadgetStaticTextSetText(staticTextGameSpeed, text);
 }
 
@@ -429,6 +481,13 @@ void reallyDoStart()
 	if (maxFPS < 15)
 		maxFPS = 15;
 
+#if defined(GENONLINE)
+	// The logic runs faster than retail, so the retail frame rate scales to logic frames per second.
+	TheFramePacer->setGameSpeedFps(maxFPS * LOGICFRAMES_PER_BASEFRAME);
+#endif
+#if defined(GENONLINE)
+
+#endif
   TheWritableGlobalData->m_mapName = TheSkirmishGameInfo->getMap();
   TheSkirmishGameInfo->startGame(0);
 
@@ -515,6 +574,18 @@ void MapSelectorTooltip(GameWindow *window,
 
 	Int pixelX, pixelY;
 	window->winGetScreenPosition(&pixelX, &pixelY);
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 08/11/2026 Name the type of the typed marker under the mouse.
+	UnicodeString typedTooltip;
+	if (getMapPreviewMarkerTooltip(x - pixelX, y - pixelY, typedTooltip))
+	{
+		TheMouse->setCursorTooltip( typedTooltip, -1, nullptr);
+		return;
+	}
+#endif
 
 	const Image *image = TheMappedImageCollection->findImageByName("TecBuilding");
 	const Image *image2 = TheMappedImageCollection->findImageByName("Cash");
@@ -613,6 +684,9 @@ void positionAdditionalImages( MapMetaData *mmd, GameWindow *mapWindow, Bool for
 {
 	TheSupplyAndTechImageLocations.m_supplyPosList.clear();
 	TheSupplyAndTechImageLocations.m_techPosList.clear();
+#if defined(GENONLINE)
+	TheSupplyAndTechImageLocations.m_typedMarkers.clear();
+#endif
 
 	if( !mmd || !mapWindow || mapWindow->winIsHidden())
 		return;
@@ -631,6 +705,14 @@ void positionAdditionalImages( MapMetaData *mmd, GameWindow *mapWindow, Bool for
 	findDrawPositions(0,0, winMapSize.x, winMapSize.y,mmd->m_extent, &ul, &lr);
 	Int smallWidth = lr.x - ul.x;
 	Int smallHeight= lr.y - ul.y;
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 08/11/2026 Use the typed objects so each marker carries its icon category.
+	if (positionTypedPreviewImages(mmd, ul, smallWidth, smallHeight))
+		return;
+#endif
 
 	Coord3DList::iterator it = mmd->m_supplyPositions.begin();
 		// loop through and make sure we're not on top of anyone else
@@ -831,20 +913,55 @@ void updateMapStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[
 				AsciiString displayNumber;
 				displayNumber.format("NUMBER:%d",i + 1);
 				GadgetButtonSetText(buttonMapStartPositions[gs->getApparentStartPos()], TheGameText->fetch(displayNumber));
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 21/11/2026 Colour the start position number by team.
+				GadgetTextEntrySetTextColor(buttonMapStartPositions[gs->getApparentStartPos()], (gs->getTeamNumber() >= 0) ? GetTeamUiColor(gs->getTeamNumber()) : GameMakeColor(255, 255, 255, 255));
+#endif
 			}
 		}
 		else
 		{
 			if(gs->getStartPos() >=0 && gs->getStartPos() < mmd.m_numPlayers && gs->getPlayerTemplate() > PLAYERTEMPLATE_MIN )
 			{
+#if defined(GENONLINE)
+				Int startPos = gs->getStartPos();
+				GameWindow* btn = buttonMapStartPositions[startPos];
+				if (!btn)
+					continue;
+
+#endif
 				AsciiString displayNumber;
+#if defined(GENONLINE)
+				displayNumber.format("NUMBER:%d", i + 1);
+				GadgetButtonSetText(btn, TheGameText->fetch(displayNumber));
+
+#else
 				displayNumber.format("NUMBER:%d",i + 1);
 				GadgetButtonSetText(buttonMapStartPositions[gs->getStartPos()], TheGameText->fetch(displayNumber));
 				//added start position tooltip
 				//Fixed again to show the right number , ie "i + 1"
+#endif
 				UnicodeString temp;
 				temp.format(TheGameText->fetch("TOOLTIP:StartPositionN"), i + 1);
+#if defined(GENONLINE)
+				btn->winSetTooltip(temp);
+
+				Int team = gs->getTeamNumber();
+				UnsignedInt col;
+				if (team >= 0)
+				{
+					col = GetTeamUiColor(team);
+				}
+				else
+				{
+					// No team: default to white
+					col = GameMakeColor(255, 255, 255, 255);
+				}
+                
+				GadgetTextEntrySetTextColor(btn, col);
+#else
 				buttonMapStartPositions[gs->getStartPos()]->winSetTooltip(temp);
+#endif
 			}
 		}
 	}
@@ -1358,8 +1475,18 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	// set up the game speed slider
 //	NameKeyType sliderGameSpeedID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:SliderGameSpeed" );
 	GameWindow *sliderGameSpeed = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, sliderGameSpeedID );
+#if defined(GENONLINE)
+	// Skirmish.ini holds the retail frame rate, so a missing value is the retail normal speed.
+	Int sliderPos = max(15,min(61,prefs.getInt("FPS", BaseFps)));
+#else
 	Int sliderPos = max(15,min(61,prefs.getInt("FPS", TheGlobalData->m_framesPerSecondLimit)));
+#endif
 	GadgetSliderSetPosition( sliderGameSpeed, sliderPos );
+#if defined(GENONLINE)
+	sliderGameSpeed->winSetTooltipFunc( gameSpeedTooltip );
+	if( sliderGameSpeed->winGetChild() != nullptr )
+		sliderGameSpeed->winGetChild()->winSetTooltipFunc( gameSpeedTooltip );
+#endif
 	setFPSTextBox(sliderPos);
 	buttonStart->winSetText(TheGameText->fetch("GUI:Start"));
 	/* hey, for now we're also going to disable the map select button until it doesn't crash */
@@ -1759,6 +1886,28 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 	return MSG_HANDLED;
 }
 
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 01/12/2026 The honor rows sit centred in the panel, the gap between the rows equals the gap between two honors in a row.
+static void getSkirmishHonorPads(GameWindow *list, Int &topPad, Int &gapPad)
+{
+	topPad = 10;
+	gapPad = 10;
+	ListboxData *data = (ListboxData *)list->winGetUserData();
+	if (data == nullptr || data->columns < 2)
+		return;
+
+	Int listWidth, listHeight;
+	list->winGetSize(&listWidth, &listHeight);
+	const Int rowPitch = GameWindowManager::winScaleLayoutSize( MAX_BATTLE_HONOR_IMAGE_HEIGHT ) + 2;
+	const Int visible = listHeight - 4 - GadgetListBoxGetKitListFrame(list);
+	const Int gap = (std::max)(2, (std::min)(data->columnWidth[1] - GameWindowManager::winScaleLayoutSize( MAX_BATTLE_HONOR_IMAGE_WIDTH ), visible - 2 * rowPitch));
+	const Int margin = (visible - 2 * rowPitch - gap) / 2;
+	// A placeholder row is two pixels taller than its image height.
+	topPad = (std::max)(1, margin - 2);
+	gapPad = (std::max)(1, gap - 2);
+}
+#endif
+
 void populateSkirmishBattleHonors()
 {
 	GameWindow *list = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("SkirmishGameOptionsMenu.wnd:ListboxInfo"));
@@ -1800,7 +1949,13 @@ void populateSkirmishBattleHonors()
 	}
 
 	ResetBattleHonorInsertion();
+#if defined(GENONLINE)
+	Int honorTopPad, honorGapPad;
+	getSkirmishHonorPads(list, honorTopPad, honorGapPad);
+	GadgetListBoxAddEntryImage(list, nullptr, 0, 0, honorTopPad, 10, TRUE, GameMakeColor(255,255,255,255));
+#else
 	GadgetListBoxAddEntryImage(list, nullptr, 0, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
+#endif
 
 	// FIRST ROW OF HONORS
 	row = 1; column = 0;
@@ -1915,10 +2070,19 @@ void populateSkirmishBattleHonors()
 	// TEST FOR BATTLE TANK HONOR
 	InsertBattleHonor(list, TheMappedImageCollection->findImageByName("HonorBattleTank"), (honors & BATTLE_HONOR_BATTLE_TANK),
 		BATTLE_HONOR_BATTLE_TANK, row, column);
+#if defined(GENONLINE)
+	GadgetListBoxAddEntryImage(list, nullptr, 2, 0, honorGapPad, 10, TRUE, GameMakeColor(255,255,255,255));
+#else
 	GadgetListBoxAddEntryImage(list, nullptr, 2, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
+#endif
 
 	// NEXT ROW OF HONORS
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 01/12/2026 The four honors of the second row start at the second column, so they centre under the six of the first.
+	row = 3; column = 1;
+#else
 	row = 3; column = 0;
+#endif
 
 	// TEST FOR ENDURANCE HONOR (GOLD, SILVER, BRONZE or GREYED OUT)
 	MapCache::const_iterator it;
@@ -2139,3 +2303,51 @@ void populateSkirmishBattleHonors()
 			BATTLE_HONOR_OFFICERSCLUB, row, column);
 	}
 }
+#if defined(GENONLINE)
+
+// Stats pipe lobby control: the start position buttons' own handler, then the refresh the click path does.
+static void statsMoveStartPosition(Int slot, Int position)
+{
+	handleStartPositionSelection(slot, position);
+	skirmishUpdateSlotList();
+	sandboxOk = FALSE;
+}
+
+// Stats pipe lobby control: the update of the speed slider.
+static void statsSetGameSpeed(Int fps)
+{
+	GameWindow *sliderGameSpeed = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, sliderGameSpeedID );
+	GadgetSliderSetPosition( sliderGameSpeed, fps );
+	setFPSTextBox( fps );
+}
+
+Bool SkirmishGameOptionsMenuStatsLobby( StatsLobbyScreen& out )
+{
+	if (!parentSkirmishGameOptions || !TheSkirmishGameInfo || !buttonStart)
+		return FALSE;
+
+	out.game = TheSkirmishGameInfo;
+	out.isHost = TRUE;
+	out.localSlot = TheSkirmishGameInfo->getLocalSlotNum();
+	if (buttonPushed)
+		out.blocked = "the Start button was pressed: the screen is leaving";
+	else if (skirmishMapSelectLayout)
+		out.blocked = "the map selector is open";
+	else if (!doUpdateSlotList)
+		out.blocked = "the screen is still opening";
+	out.comboPlayer = comboBoxPlayer;
+	out.comboColor = comboBoxColor;
+	out.comboTemplate = comboBoxPlayerTemplate;
+	out.comboTeam = comboBoxTeam;
+	out.buttonStartPosition = buttonMapStartPosition;
+	out.comboStartingCash = comboBoxStartingCash;
+	out.checkLimitSuperweapons = checkBoxLimitSuperweapons;
+	out.buttonSelectMap = buttonSelectMap;
+	out.buttonStart = buttonStart;
+	out.sliderGameSpeed = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, sliderGameSpeedID );
+	out.moveStartPosition = statsMoveStartPosition;
+	out.applyMap = SkirmishMapSelectMenuApplyMap;
+	out.setGameSpeed = statsSetGameSpeed;
+	return TRUE;
+}
+#endif

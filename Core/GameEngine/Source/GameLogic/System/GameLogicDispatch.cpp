@@ -86,6 +86,10 @@
 #include "GameClient/LookAtXlat.h"
 
 #include "GameNetwork/NetworkInterface.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineModeration.h" // GeneralsX @feature Flux Build 05/12/2026 GO port: FilterInboundChat, live data
+#include "Common/LocalApiLive.h"
+#endif
 
 
 
@@ -258,6 +262,11 @@ void GameLogic::clearGameData( Bool showScoreScreen )
 		DEBUG_CRASH(("We tried to clear the game data when we weren't in a game"));
 		return;
 	}
+
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port: every way a match ends passes here, GO's live data says ENDED (a no-op if it went out already).
+	LocalApiLiveGameDataCleared();
+#endif
 
 	setClearingGameData( TRUE );
 
@@ -490,6 +499,9 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 
 				if(TheStatsCollector)
 					TheStatsCollector->collectMsgStats(msg);
+#if defined(GENONLINE)
+				LocalApiLiveCommand(msgPlayer->getPlayerIndex(), msg->getType()); // GeneralsX @feature Flux Build 05/12/2026 GO port
+#endif
 			}
 		}
 	}
@@ -1048,6 +1060,24 @@ bool GameLogic::onNewGame(MAYBE_UNUSED GameMessage *msg)
 
 	return true;
 }
+
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline GameLogicDispatch.cpp): GameEngine::update() calls this once the network says the game is over.
+// The pending MSG_CLEAR_GAME_DATA runs now, because the teardown can delete the network and no further gameplay update
+// may run before it.
+void GameLogic::processPendingGameExit()
+{
+	for (GameMessage* msg = TheCommandList->getFirstMessage(); msg != nullptr; msg = msg->next()) {
+		if (msg->getType() == GameMessage::MSG_CLEAR_GAME_DATA) {
+			TheCommandList->removeMessage(msg);
+			deleteInstance(msg);
+			AIGroupPtr selectedGroup = nullptr;
+			onClearGameData(nullptr, selectedGroup);
+			return;
+		}
+	}
+}
+#endif
 
 bool GameLogic::onClearGameData(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &currentlySelectedGroup)
 {
@@ -2255,6 +2285,9 @@ bool GameLogic::onPlaceBeacon(MAYBE_UNUSED GameMessage *msg)
 		Object *object = TheThingFactory->newObject( thing, msgPlayer->getDefaultTeam() );
 		object->setPosition( &pos );
 		object->setProducer(nullptr);
+#if defined(GENONLINE)
+		LocalApiLiveBeacon(msgPlayer->getPlayerIndex(), &pos); // GeneralsX @feature Flux Build 05/12/2026 GO port
+#endif
 
 		if (msgPlayer->getRelationship( ThePlayerList->getLocalPlayer()->getDefaultTeam() ) == ALLIES || ThePlayerList->getLocalPlayer()->isPlayerObserver())
 		{
@@ -2400,6 +2433,10 @@ bool GameLogic::onSetBeaconText(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &curre
 						s.concat( msg->getArgument(i)->wChar );
 					}
 
+#if defined(GENONLINE)
+					// GeneralsX @feature Flux Build 05/12/2026 GO port: as GeneralsOnline, beacon text of another player follows the chat filter option and the own beacon stays as written.
+					FilterInboundChat(s, ThePlayerList->getNthPlayer(msg->getPlayerIndex()) == ThePlayerList->getLocalPlayer());
+#endif
 					if (s.isEmpty())
 						beaconDrawable->clearCaptionText();
 					else
@@ -2415,6 +2452,9 @@ bool GameLogic::onSetBeaconText(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &curre
 bool GameLogic::onSelfDestruct(MAYBE_UNUSED GameMessage *msg)
 {
 	Player *msgPlayer = getMessagePlayer(msg);
+#if defined(GENONLINE)
+	LocalApiLivePlayerLeft(msgPlayer->getPlayerIndex(), "self_destruct"); // GeneralsX @feature Flux Build 05/12/2026 GO port
+#endif
 
 	if (msg->getArgument(0)->boolean)
 	{

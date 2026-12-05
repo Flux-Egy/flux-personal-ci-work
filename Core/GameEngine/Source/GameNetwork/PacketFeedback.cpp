@@ -1,3 +1,6 @@
+// GeneralsX @build Flux Build 05/12/2026 GO port: v1.5's copy of GeneralsOnline's PacketFeedback; a GENONLINE build
+// compiles GO's own (Source/GameNetwork/GenOnline/PacketFeedback.cpp) instead.
+#if !defined(GENONLINE)
 // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2: ported from GeneralsOnline genonline-client (GPL-3.0-or-later like this project).
 // Flux: the include path is GameNetwork/ (not GameNetwork/GenOnline/).
 #include "GameNetwork/PacketFeedback.h"
@@ -179,3 +182,4 @@ PacketFeedback::Summary PacketFeedback::GetIncoming(int64_t nowMs, int windowMs)
 {
 	return Summarize(m_incoming, nowMs, windowMs);
 }
+#endif // !GENONLINE

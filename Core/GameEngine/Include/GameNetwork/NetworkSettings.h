@@ -1,18 +1,14 @@
-// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2: ported from GeneralsOnline genonline-client (GPL-3.0-or-later like this project).
-// Flux has no service that sends these (GeneralsOnline reads them from its service config), so the compiled-in
-// defaults below are the values: GeneralsOnline's own defaults. Every client of a match uses the same ones.
+// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline genonline-client v2026.11.0-rc.4 (e0909b4) + POSIX PRs #3-#13, GPL-3.0-or-later like this project.
 #pragma once
 
-#include <string>
-
-#if defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
 
 struct NetworkSettings
 {
 	struct Send
 	{
 		std::string mode = "datagram";  // "reliable" = GNS retransmits, "datagram" = unreliable datagrams
-		bool direct = false;            // Flux: no direct send (commands keep going through the packet router as in retail)
+		bool direct = true;             // every player sends commands straight to each peer while the mesh is up
 		int frames_per_packet = 2;      // send interval in frames
 		int frames_per_packet_lossy = 1; // send interval in frames while the redundancy depth is above 0, 0 = keep the configured one
 		bool flush_every_frame = true;  // flush GNS after each frame
@@ -41,6 +37,12 @@ struct NetworkSettings
 			bool repair_budget = true;  // add a send interval while a connection repeats commands
 		} formula;
 	} input_delay;
+
+	struct Disconnect
+	{
+		int freeze_before_screen_ms = 5000; // stuck on a frame this long, then the disconnect screen comes up
+		int remove_after_ms = 60000;    // a player silent this long on the disconnect screen is removed
+	} disconnect;
 };
 
 #endif

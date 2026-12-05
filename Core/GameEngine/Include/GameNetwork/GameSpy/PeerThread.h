@@ -1,3 +1,4 @@
+#if !defined(GENONLINE)
 /*
 **	Command & Conquer Generals Zero Hour(tm)
 **	Copyright 2025 Electronic Arts Inc.
@@ -26,8 +27,12 @@
 // Generals GameSpy Peer-to-peer chat thread class interface
 // Author: Matthew D. Campbell, June 2002
 
+#endif
 #pragma once
 
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineChat.h"
+#else
 #include "gamespy/peer/peer.h"
 #include "GameNetwork/NetworkDefs.h"
 
@@ -382,5 +387,10 @@ public:
 
 	static GameSpyPeerMessageQueueInterface* createNewMessageQueue();
 };
+#endif
 
+#if defined(GENONLINE)
+typedef IOnlineChat GameSpyPeerMessageQueueInterface;
+#else
 extern GameSpyPeerMessageQueueInterface *TheGameSpyPeerMessageQueue;
+#endif

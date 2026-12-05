@@ -72,6 +72,8 @@
 // This port used std::from_chars, and on Android strtod-then-float for reals: a string
 // rounded to double and then to float, which is not always the float sscanf("%f") gives.
 // INI values feed the simulation, so parse them the way the PC does.
+// GeneralsX @bugfix Flux Build 05/12/2026 GO port: GeneralsOnline's merged version turned std::from_chars back on
+// (unless GENONLINE_DISABLE_STD_FROM_CHARS_PARSING); Flux keeps sscanf parsing in every build, GO builds included.
 #define USE_STD_FROM_CHARS_PARSING 0
 
 #if USE_STD_FROM_CHARS_PARSING
@@ -401,6 +403,14 @@ void INI::prepFile( AsciiString filename, INILoadType loadType )
 	m_readBufferNext = 0;
 	m_readBufferUsed = file->size();
 	m_readBuffer = file->readEntireAndClose();
+#if defined(GENONLINE)
+	if (m_readBuffer == nullptr)
+	{
+		m_readBufferUsed = 0;
+		DEBUG_CRASH(( "INI::load, cannot read file '%s'", filename.str() ));
+		throw INI_CANT_OPEN_FILE;
+	}
+#endif
 
 	// save our filename
 	m_filename = filename;

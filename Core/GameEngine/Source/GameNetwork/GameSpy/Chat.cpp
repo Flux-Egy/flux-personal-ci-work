@@ -31,6 +31,10 @@
 #include <cstdint>
 #include <vector>
 #include "Common/AudioEventRTS.h"
+#if defined(GENONLINE)
+#include "Common/GOUIColors.h"
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#endif
 #include "Common/INI.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GadgetListBox.h"
@@ -76,10 +80,27 @@ static const FieldParse GameSpyColorFieldParse[] =
 
 };
 
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 09/11/2026 The GO UI colour table can replace a few OnlineChatColors, as a palette sets them.
+static void applyUIColor( GOUIColorRole role, GameSpyColors which )
+{
+	Color color;
+	if( GOUIColorFind( role, &color ) )
+		GameSpyColor[ which ] = color;
+}
+
+#endif
 void INI::parseOnlineChatColorDefinition( INI* ini )
 {
 	// parse the ini definition
 	ini->initFromINI( GameSpyColor, GameSpyColorFieldParse );
+#if defined(GENONLINE)
+
+	applyUIColor( GOUICOLOR_CHAT_DEFAULT, GSCOLOR_DEFAULT );
+	applyUIColor( GOUICOLOR_LOBBY_ROW, GSCOLOR_GAME );
+	applyUIColor( GOUICOLOR_PLAYER_NORMAL, GSCOLOR_PLAYER_NORMAL );
+	applyUIColor( GOUICOLOR_BUDDY, GSCOLOR_PLAYER_BUDDY );
+#endif
 }
 
 
@@ -303,7 +324,12 @@ void GameSpyInfo::addChat( PlayerInfo p, UnicodeString msg, Bool isPublic, Bool 
 	// filters language
 //  if( TheGlobalData->m_languageFilterPref )
 //  {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 The chat filter option decides the filter and own lines stay as written.
+	FilterInboundChat(msg, isMe);
+#else
     TheLanguageFilter->filterLine(msg);
+#endif
 //  }
 
 	UnicodeString fullMsg;

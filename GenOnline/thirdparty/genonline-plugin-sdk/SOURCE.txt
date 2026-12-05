@@ -1,0 +1,1 @@
+community-outpost/genonline-plugin-sdk @ 8281edbb53a09eb77fb2a56c0613803fc3db3187 (the commit genonline-client rc.4 pins in GenOnline/cmake/ports/genonline-plugin-sdk). Only include/ is used.

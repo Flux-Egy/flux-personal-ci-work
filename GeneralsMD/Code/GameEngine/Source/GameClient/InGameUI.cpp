@@ -1081,6 +1081,11 @@ InGameUI::PlayerInfoList::LastValues::LastValues()
 InGameUI::InGameUI()
 {
 	Int i;
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port: set for real in init()
+	m_unitInfoResolutionScaleFactor = 1.0f;
+	m_healthResolutionScaleFactor = 1.0f;
+#endif
 
 
   m_inputEnabled = true;
@@ -1500,6 +1505,9 @@ void InGameUI::init()
 	setDrawRMBScrollAnchor(TheGlobalData->m_drawScrollAnchor);
 	setMoveRMBScrollAnchor(TheGlobalData->m_moveScrollAnchor);
 
+#if defined(GENONLINE)
+	calcUnitInfoScaleFactor(); // GeneralsX @feature Flux Build 05/12/2026 GO port
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2818,6 +2826,15 @@ void InGameUI::messageNoFormat( const RGBColor *rgbColor, const UnicodeString& m
 {
 	addMessageText( message, rgbColor );
 }
+
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port (see InGameUI.h)
+void InGameUI::messageNoFormat( bool bIsChatMsg, const RGBColor *rgbColor, const UnicodeString& message )
+{
+	(void)bIsChatMsg;
+	addMessageText( message, rgbColor );
+}
+#endif
 
 //-------------------------------------------------------------------------------------------------
 /** Interface for display text messages to the user */
@@ -8085,3 +8102,29 @@ void InGameUI::drawObserverStats(Int & x, Int & y)
 		}
 	}
 }
+
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline InGameUI.cpp)
+#include "GameNetwork/GenOnline/GenOnlineDefines.h"
+
+void InGameUI::calcUnitInfoScaleFactor()
+{
+	m_unitInfoResolutionScaleFactor = max(TheDisplay->getWidthScale(), TheDisplay->getHeightScale());
+	m_healthResolutionScaleFactor = max(TheDisplay->getWidthScale(), TheDisplay->getHeightScale());
+}
+
+Real InGameUI::getUnitInfoScaleFactor()
+{
+	// Unit information scales with the camera height the player chose against the default camera height, so it follows
+	// zoom. The current height moves with every bump of the terrain under the camera, so the chosen height is used first.
+	Real cameraHeight = TheTacticalView != nullptr ? TheTacticalView->getHeightAboveGround() : 0.0f;
+	if (cameraHeight <= 0.0f && TheTacticalView != nullptr)
+		cameraHeight = TheTacticalView->getCurrentHeightAboveGround();
+	return cameraHeight > 0.0f ? m_unitInfoResolutionScaleFactor * GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM / cameraHeight : m_unitInfoResolutionScaleFactor;
+}
+
+Real InGameUI::getUnitHealthbarScaleFactor()
+{
+	return m_healthResolutionScaleFactor;
+}
+#endif

@@ -27,6 +27,9 @@
 // Author: Matthew D. Campbell, August 2002
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+// GeneralsX @build Flux Build 05/12/2026 GO port: a GENONLINE build compiles GeneralsOnline's copy of this file
+// (Core/GameEngine/Source/GameNetwork/Online/GameSpy), so this one is empty there.
+#if !defined(GENONLINE)
 
 #ifdef _WIN32
 #include <winsock.h>	// This one has to be here. Prevents collisions with winsock2.h
@@ -398,3 +401,4 @@ Int GameResultsThreadClass::sendGameResults( UnsignedInt IP, UnsignedShort port,
 
 
 //-------------------------------------------------------------------------
+#endif // !GENONLINE

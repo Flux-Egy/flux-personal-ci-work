@@ -1,6 +1,4 @@
-// GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 1: ported unchanged from GeneralsOnline
-// (community-outpost/genonline-client, branch release/2026.11, commit befb25f5f), GPL-3.0-or-later like this project.
-// Flux changes, if any, are marked "Flux:".
+// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline genonline-client v2026.11.0-rc.4 (e0909b4) + POSIX PRs #3-#13, GPL-3.0-or-later like this project.
 #include "GameNetwork/PeerTransport/GnsPeerTransport.h"
 
 #include <algorithm>
@@ -66,6 +64,17 @@ int GnsPeerTransport::SendFramed(const uint8_t* data, size_t len, int sendFlags)
 void GnsPeerTransport::Flush()
 {
 	SteamNetworkingSockets()->FlushMessagesOnConnection(m_hConnection);
+}
+
+int GnsPeerTransport::GetPendingReliableBytes() const
+{
+	SteamNetConnectionRealTimeStatus_t status;
+	if (m_hConnection == k_HSteamNetConnection_Invalid || SteamNetworkingSockets() == nullptr
+		|| SteamNetworkingSockets()->GetConnectionRealTimeStatus(m_hConnection, &status, 0, nullptr) != k_EResultOK)
+	{
+		return -1;
+	}
+	return status.m_cbPendingReliable + status.m_cbSentUnackedReliable;
 }
 
 int GnsPeerTransport::Receive(int maxFrames, const PeerFrameHandler& handler)

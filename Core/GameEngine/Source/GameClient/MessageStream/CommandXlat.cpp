@@ -54,6 +54,9 @@
 #include "Common/GXControlScheme.h"
 
 #include "GameClient/InGameUI.h"
+#if defined(GENONLINE)
+#include "GameClient/Keyboard.h"
+#endif
 #include "GameClient/CommandXlat.h"
 #include "GameClient/DebugDisplay.h"
 #include "GameClient/Drawable.h"
@@ -90,6 +93,10 @@
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GameSpy/BuddyThread.h"
 
+#if defined(GENONLINE)
+#include "../GenOnlineInit.h"
+#include "GameClient/GenOnlineCameraMenu.h"
+#endif
 #include "ww3d.h"
 
 #if defined(RTS_DEBUG)
@@ -180,6 +187,72 @@ Bool hasThingsInProduction(PlayerType playerType)
 
 #endif // defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 
+#if defined(GENONLINE)
+enum ObserverFontSizeChange
+{
+	ObserverFontSizeChange_Increase,
+	ObserverFontSizeChange_Decrease,
+};
+
+static const Int ObserverFontSizeMin = 0;
+static const Int ObserverFontSizeMax = 15;
+
+static Int applyObserverFontSizeChange(Int fontSize, ObserverFontSizeChange change)
+{
+	switch (change)
+	{
+		case ObserverFontSizeChange_Increase:
+			if (fontSize < ObserverFontSizeMax)
+				++fontSize;
+			break;
+
+		case ObserverFontSizeChange_Decrease:
+			if (fontSize > ObserverFontSizeMin)
+				--fontSize;
+			break;
+	}
+
+	return fontSize;
+}
+
+static bool changeObserverNotificationFontSize(ObserverFontSizeChange change)
+{
+	const Int fontSize = applyObserverFontSizeChange(TheWritableGlobalData->m_observerNotificationFontSize, change);
+
+	if (fontSize == TheWritableGlobalData->m_observerNotificationFontSize)
+		return false;
+
+	TheWritableGlobalData->m_observerNotificationFontSize = fontSize;
+
+	if (TheInGameUI)
+		TheInGameUI->refreshObserverNotificationResources();
+
+#if defined(GENONLINE)
+	GenOnlineServicesManager::Settings.Observer_SetNotificationFontSize(fontSize);
+#endif
+
+	return true;
+}
+
+static bool changeObserverStatsFontSize(ObserverFontSizeChange change)
+{
+	const Int fontSize = applyObserverFontSizeChange(TheWritableGlobalData->m_observerStatsFontSize, change);
+
+	if (fontSize == TheWritableGlobalData->m_observerStatsFontSize)
+		return false;
+
+	TheWritableGlobalData->m_observerStatsFontSize = fontSize;
+
+	if (TheInGameUI)
+		TheInGameUI->initObserverOverlay();
+
+#if defined(GENONLINE)
+	GenOnlineServicesManager::Settings.Observer_SetStatsFontSize(fontSize);
+#endif
+
+	return true;
+}
+#endif
 
 bool changeMaxRenderFps(FpsValueChange change)
 {
@@ -194,6 +267,15 @@ bool changeMaxRenderFps(FpsValueChange change)
 
 	TheFramePacer->setFramesPerSecondLimit(maxRenderFps);
 	TheWritableGlobalData->m_useFpsLimit = (maxRenderFps != RenderFpsPreset::UncappedFpsValue);
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
+	TheFramePacer->keepPlayerFramesPerSecondLimit();
+    // Save to GO settings, SH does not save it yet
+    // TODO_GENONLINE: Remove this, SH saves it now
+    GenOnlineServicesManager::Settings.Graphics_SetFPS(maxRenderFps, TheWritableGlobalData->m_useFpsLimit);
+#endif
 
 	UnicodeString message;
 
@@ -249,6 +331,10 @@ bool changeLogicTimeScale(FpsValueChange change)
 		TheFramePacer->setLogicTimeScaleFps(logicTimeScaleFps);
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 27/11/2026 The player's time scale outlasts the game speed of the current game.
+	TheFramePacer->keepPlayerLogicTimeScale();
+#endif
 	logicTimeScaleFps = TheFramePacer->getLogicTimeScaleFps();
 	const UnsignedInt actualLogicTimeScaleFps = TheFramePacer->getActualLogicTimeScaleFps();
 	const Real actualLogicTimeScaleRatio = TheFramePacer->getActualLogicTimeScaleRatio();
@@ -3313,6 +3399,56 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			break;
 		}
 
+#if defined(GENONLINE)
+		//-----------------------------------------------------------------------------------------
+		case GameMessage::MSG_META_INCREASE_OBSERVER_NOTIFICATION_FONT:
+		{
+			if (changeObserverNotificationFontSize(ObserverFontSizeChange_Increase))
+			{
+				disp = DESTROY_MESSAGE;
+			}
+			break;
+		}
+
+		//-----------------------------------------------------------------------------------------
+		case GameMessage::MSG_META_DECREASE_OBSERVER_NOTIFICATION_FONT:
+		{
+			if (changeObserverNotificationFontSize(ObserverFontSizeChange_Decrease))
+			{
+				disp = DESTROY_MESSAGE;
+			}
+			break;
+		}
+
+		//-----------------------------------------------------------------------------------------
+		case GameMessage::MSG_META_INCREASE_OBSERVER_STATS_FONT:
+		{
+			if (changeObserverStatsFontSize(ObserverFontSizeChange_Increase))
+			{
+				disp = DESTROY_MESSAGE;
+			}
+			break;
+		}
+
+		//-----------------------------------------------------------------------------------------
+		case GameMessage::MSG_META_DECREASE_OBSERVER_STATS_FONT:
+		{
+			if (changeObserverStatsFontSize(ObserverFontSizeChange_Decrease))
+			{
+				disp = DESTROY_MESSAGE;
+			}
+			break;
+		}
+
+		//-----------------------------------------------------------------------------------------
+		case GameMessage::MSG_META_TOGGLE_CAMERA_MENU:
+		{
+			GenOnlineCameraMenuToggle();
+			disp = DESTROY_MESSAGE;
+			break;
+		}
+
+#endif
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_INCREASE_LOGIC_TIME_SCALE:
 		{
@@ -3823,6 +3959,44 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			break;
 		}
 
+#if defined(GENONLINE)
+        case GameMessage::MSG_RAW_KEY_UP:
+        {
+            int key = msg->getArgument(0)->integer;
+
+            if (key == KEY_F11)
+            {
+                if (TheDisplay)
+                    TheDisplay->takeScreenShot(SCREENSHOT_JPEG, TheGlobalData->m_jpegQuality);
+
+                disp = DESTROY_MESSAGE;
+            }
+            else if (key == KEY_F10)
+            {
+                GenOnlineServicesManager::ToggleNetworkOverlay((TheKeyboard != nullptr && TheKeyboard->isShift()) ? 2 : 1);
+
+                disp = DESTROY_MESSAGE;
+            }
+            else if (key == KEY_F5)
+            {
+                if (GameSpyIsOverlayOpen(GSOVERLAY_BUDDY))
+                {
+                    GameSpyCloseOverlay(GSOVERLAY_BUDDY);
+                }
+                else
+                {
+                    GameSpyOpenOverlay(GSOVERLAY_BUDDY);
+                }
+
+                disp = DESTROY_MESSAGE;
+            }
+
+            break;
+        }
+#endif
+#if defined(GENONLINE)
+
+#endif
 		// --------------------------------------------------------------------------------------------
 		case GameMessage::MSG_CREATE_SELECTED_GROUP_NO_SOUND:
 		case GameMessage::MSG_ADD_TEAM0:

@@ -5718,7 +5718,11 @@ void ScriptEngine::startQuickEndGameTimer()
 //-------------------------------------------------------------------------------------------------
 /** startEndGameTimer */
 //-------------------------------------------------------------------------------------------------
+#if defined(GENONLINE)
+void ScriptEngine::startEndGameTimer(bool bExtendForErrorMsg)
+#else
 void ScriptEngine::startEndGameTimer()
+#endif
 {
 	// GeneralsX @tweak Flux Build 16/11/2026 v1.4.5 12201 A shorter wait on the Victory / Defeat message before the
 	// score screen, in seconds so both engines agree (LOGICFRAMES_PER_SECOND is 30 or 60): 2 s in every mode --
@@ -5730,6 +5734,11 @@ void ScriptEngine::startEndGameTimer()
 	// marked disconnected, which only the disconnect screen does), and the result was fixed before the timer began.
 	const Int frames = 2 * LOGICFRAMES_PER_SECOND;
 	m_endGameTimer = frames < FRAMES_TO_SHOW_WIN_LOSE_MESSAGE ? frames : FRAMES_TO_SHOW_WIN_LOSE_MESSAGE;
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port: as GeneralsOnline, 5x longer to read the CRC mismatch message (local timer).
+	if (bExtendForErrorMsg)
+		m_endGameTimer = FRAMES_TO_SHOW_WIN_LOSE_MESSAGE * 5;
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------

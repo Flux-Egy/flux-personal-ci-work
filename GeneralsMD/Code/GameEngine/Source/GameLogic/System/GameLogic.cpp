@@ -122,6 +122,13 @@
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline's game hooks (online game info, synced start, CRC mismatch, leaving) and stats events.
+#include "GameNetwork/Online/IOnlineGameHooks.h"
+#include "GameNetwork/GenOnline/GenOnlineInclude.h"
+#include "Common/LocalApiLive.h"
+#include "Common/MatchEvents.h"
+#endif
 #if defined(GENERALS_ONLINE)
 #include "GameNetwork/GeneralsOnline/NGMPGame.h"
 extern NGMPGame* TheNGMPGame;
@@ -1200,6 +1207,37 @@ void GameLogic::deleteLoadScreen()
 
 }
 
+#if defined(GENONLINE)
+// ------------------------------------------------------------------------------------------------
+/** GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline): fades the load screen out and deletes it. Flux's fade, moved here so the
+    synced start can run it after the players are lined up. */
+// ------------------------------------------------------------------------------------------------
+void GameLogic::revealFromLoadScreen(Bool loadingSaveGame)
+{
+	// if we're in a load game, don't fade yet
+	if (loadingSaveGame == FALSE && TheTransitionHandler != nullptr && m_loadScreen)
+	{
+		TheTransitionHandler->setGroup("FadeWholeScreen");
+		while (!TheTransitionHandler->isFinished())
+		{
+			TheWindowManager->update();
+			if (!TheTransitionHandler->isFinished())
+			{
+				TheDisplay->draw();
+				setFPMode();
+				TheFramePacer->update();
+			}
+		}
+	}
+
+	if (m_loadScreen)
+	{
+		TheMouse->setVisibility(TRUE);
+		deleteLoadScreen();
+	}
+}
+#endif
+
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 void GameLogic::updateDisplayBusyState()
@@ -1352,7 +1390,10 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 			// TheGameInfo null-check it first; GameSpyLoadScreen::init() does
 			// not. TheNGMPGame (same GameInfo base class) is the actual live
 			// game object for an internet match on this fork.
-#if defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
+			// GeneralsX @feature Flux Build 05/12/2026 GO port: the GO lobby's game.
+			TheGameInfo = GetOnlineGameHooks()->getGameInfo();
+#elif defined(GENERALS_ONLINE)
 			TheGameInfo = TheNGMPGame ? static_cast<GameInfo*>(TheNGMPGame) : TheGameSpyGame;
 #else
 			TheGameInfo = TheGameSpyGame;	/// @todo: MDC add back in after demo
@@ -1427,8 +1468,15 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 		}
 	}
 
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port: read-only, the state of the logic generator going into the resolution (GO's live data).
+	const UnsignedInt randomCrcBeforeResolve = GetGameLogicRandomSeedCRC();
+#endif
 	populateRandomSideAndColor( TheGameInfo );
 	populateRandomStartPosition( TheGameInfo );
+#if defined(GENONLINE)
+	LocalApiLiveMatchLoading(TheGameInfo, randomCrcBeforeResolve, loadingSaveGame);
+#endif
 
 	//****************************//
 	// Start the LoadScreen Now!	//
@@ -2404,6 +2452,44 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 		TheNetwork->liteupdate();
 	}
 
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline): an online load screen stays up at least 2 s so the players can read the
+	// Elo, armies and stats, and GO's first shell load screen holds for its credit.
+	const UnsignedInt loadCompleteTime = timeGetTime();
+	const UnsignedInt minLoadScreenDisplayTime = 2000;
+	const UnsignedInt minLoadScreenEndTime = isInInternetGame() ? (timeGetTime() + minLoadScreenDisplayTime) : 0;
+	Bool loadScreenHolds = m_loadScreen != nullptr && m_loadScreen->holdsAfterLoad();
+	while (!isProgressComplete() || (minLoadScreenEndTime != 0 && timeGetTime() < minLoadScreenEndTime) || loadScreenHolds)
+	{
+		updateLoadProgress(101); // keep greater then 100
+		testTimeOut();
+		// short sleeps while the credit holds keep its bar smooth
+		Sleep(loadScreenHolds ? 15 : 100);
+		loadScreenHolds = m_loadScreen != nullptr && m_loadScreen->holdsAfterLoad();
+	}
+
+	// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline): stay on the load screen until every player is ready to run frames, so nobody
+	// runs ahead into a stall.
+	Bool syncedStart = FALSE;
+	if (isInInternetGame() && !m_forceGameStartByTimeOut)
+	{
+		if (GetOnlineGameHooks()->beginSyncedStart(0))
+		{
+			syncedStart = TRUE;
+			while (!GetOnlineGameHooks()->isSyncedStartDone(0))
+			{
+				updateLoadProgress(101);
+				Sleep(5);
+			}
+		}
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[SYNC] left the load screen %u ms after the load was complete", timeGetTime() - loadCompleteTime);
+	}
+
+	if (!syncedStart)
+	{
+		revealFromLoadScreen(loadingSaveGame);
+	}
+#else
 	while(!isProgressComplete())
 	{
 		updateLoadProgress(101); // keep greater then 100
@@ -2443,6 +2529,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 			deleteLoadScreen();
 
 	}
+#endif // GENONLINE
 
 	#ifdef DUMP_PERF_STATS
 	GetPrecisionTimer(&endTime64);
@@ -2547,7 +2634,12 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	{
 		HideControlBar();
 	}
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port: with a synced start the load screen is still up, the control bar and the rendering come after it.
+	else if (!syncedStart)
+#else
 	else
+#endif
 	{
 		ShowControlBar(FALSE);
 	}
@@ -2555,6 +2647,9 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 #ifdef DO_UNIT_TIMINGS
 	// Turn off the UI
 	HideControlBar();
+#endif
+#if defined(GENONLINE)
+	if (!syncedStart)
 #endif
 	TheWritableGlobalData->m_loadScreenRender = FALSE;	///< mark to resume rendering as normal
 
@@ -2581,6 +2676,25 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
       drawable = drawable->getNextDrawable();
     }
   }
+
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline): the local setup took a different time on every machine, start the first
+	// frames together while the load screen is still up.
+	if (syncedStart)
+	{
+		if (GetOnlineGameHooks()->beginSyncedStart(1))
+		{
+			while (!GetOnlineGameHooks()->isSyncedStartDone(1))
+			{
+				updateLoadProgress(101);
+				Sleep(2);
+			}
+		}
+		revealFromLoadScreen(loadingSaveGame);
+		ShowControlBar(FALSE);
+		TheWritableGlobalData->m_loadScreenRender = FALSE;	///< mark to resume rendering as normal
+	}
+#endif
 
 	//ReAllows quit menu to work during loading scene
 	//setGameLoading(FALSE);
@@ -2921,7 +3035,48 @@ void GameLogic::processCommandList( CommandList *list )
 				GX_NET_TRACE("  player %d crc=%08X\n", crcIt->first, crcIt->second);
 			}
 
+#if defined(GENONLINE)
+			// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline): the mismatch details for GO's report. The most frequent CRC
+			// counts as the right one, every player with another CRC is listed.
+			UnicodeString strMismatchDetails;
+			strMismatchDetails.format(L"GameLogic frame %d, latest frame %d, GetGameLogicRandomSeedCRC was %d\nHad %d CRCs from %d players\nMismatched Players:\n",
+				getFrame(),
+				getFrame() - TheNetwork->getRunAhead() - 1,
+				GetGameLogicRandomSeedCRC(),
+				(Int)m_cachedCRCs.size(),
+				numPlayers);
+
+			std::map<UnsignedInt, Int> crcOccurrences;
+			for (CachedCRCMap::const_iterator crcIt = m_cachedCRCs.begin(); crcIt != m_cachedCRCs.end(); ++crcIt)
+				++crcOccurrences[crcIt->second];
+
+			Int biggestCRCCount = -1;
+			UnsignedInt biggestCRC = (UnsignedInt)-1;
+			for (std::map<UnsignedInt, Int>::const_iterator it = crcOccurrences.begin(); it != crcOccurrences.end(); ++it)
+			{
+				if (it->second > biggestCRCCount)
+				{
+					biggestCRC = it->first;
+					biggestCRCCount = it->second;
+				}
+			}
+
+			for (CachedCRCMap::const_iterator crcIt = m_cachedCRCs.begin(); crcIt != m_cachedCRCs.end(); ++crcIt)
+			{
+				if (crcIt->second != biggestCRC)
+				{
+					Player* player = ThePlayerList->getNthPlayer(crcIt->first);
+					UnicodeString strPlayerInfo;
+					strPlayerInfo.format(L"player %d (%ls) = %X [MISMATCH]\n", crcIt->first, player ? player->getPlayerDisplayName().str() : L"<NONE>", crcIt->second);
+					strMismatchDetails.concat(strPlayerInfo);
+				}
+			}
+
+			TheNetwork->setSawCRCMismatch(strMismatchDetails);
+			GetOnlineGameHooks()->onCRCMismatch(strMismatchDetails);
+#else
 			TheNetwork->setSawCRCMismatch();
+#endif
 		}
 		else if (numPlayers > 1)
 		{
@@ -4203,6 +4358,10 @@ void GameLogic::update()
     Profile::StopRange("map_load");
 #endif
 		m_startNewGame = FALSE;
+#if defined(GENONLINE)
+		// GeneralsX @feature Flux Build 05/12/2026 GO port: players are fully set up now, nothing happens for the shell map (GO's live data).
+		LocalApiLiveMatchStarted();
+#endif
 
 	#ifdef DUMP_PERF_STATS
 		char Buf[1024];
@@ -4257,7 +4416,8 @@ void GameLogic::update()
 	// would be getting the CRC anyway, so replays can get the CRCs from the exact instant in time as the original.
 	Bool isMPGameOrReplay = (TheRecorder && TheRecorder->isMultiplayer() && getGameMode() != GAME_SHELL && getGameMode() != GAME_NONE);
 	Bool isSoloGameOrReplay = (TheRecorder && !TheRecorder->isMultiplayer() && getGameMode() != GAME_SHELL && getGameMode() != GAME_NONE);
-	Bool generateForMP = (isMPGameOrReplay && (m_frame % TheGameInfo->getCRCInterval()) == 0);
+	// GeneralsX @bugfix Flux Build 05/12/2026 GO port: as GeneralsOnline, a CRC interval of 0 means no CRC instead of a division by zero.
+	Bool generateForMP = (isMPGameOrReplay && TheGameInfo->getCRCInterval() > 0 && (m_frame % TheGameInfo->getCRCInterval()) == 0);
 #ifdef DEBUG_CRC
 	Bool generateForSolo = isSoloGameOrReplay && ((m_frame && (m_frame%100 == 0)) ||
 		(getFrame() >= TheCRCFirstFrameToLog && getFrame() < TheCRCLastFrameToLog && ((m_frame % REPLAY_CRC_INTERVAL) == 0)));
@@ -4309,6 +4469,11 @@ void GameLogic::update()
 	{
 		TheStatsCollector->update();
 	}
+
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port: GO's live stats sample and stats export snapshot of the state at the end of the previous frame.
+	MatchEvents::frameSample();
+#endif
 
 	// Update the Recorder
 	{
@@ -4515,6 +4680,15 @@ void GameLogic::update()
 			s_fpWindowStart = m_frame + 1;
 		}
 	}
+#endif
+
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port: GO asks to leave (kicked, match ended on the server) and its live data closes the frame.
+	if (GetOnlineGameHooks()->shouldLeaveGame())
+	{
+		exitGame();
+	}
+	LocalApiLiveFrameEnd();
 #endif
 
 	// increment world time

@@ -33,6 +33,11 @@
 #include "Common/RandomValue.h"
 #include "GameClient/Shell.h"
 #include "GameClient/WindowLayout.h"
+#if defined(GENONLINE)
+#include "Common/version.h"
+#include "GameClient/GadgetStaticText.h"
+#include "GameClient/Image.h"
+#endif
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/IMEManager.h"
@@ -41,6 +46,13 @@
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GameSpy/PeerDefsImplementation.h"
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineGameHooks.h"
+#include "Common/GOUIColors.h"
+#include "GameClient/Display.h"
+#include "GameClient/GameFont.h"
+
+#endif
 
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
 Shell *TheShell = nullptr;  ///< the shell singleton definition
@@ -675,6 +687,79 @@ void Shell::unlinkScreen( WindowLayout *screen )
 
 }
 
+#if defined(GENONLINE)
+//-------------------------------------------------------------------------------------------------
+// Generals Online: a screen with a ruler gets the version label as a child of it, so it is drawn on top and shown and hidden with the ruler.
+//-------------------------------------------------------------------------------------------------
+static GameWindow *findRuler(GameWindow *window)
+{
+	for (; window != nullptr; window = window->winGetNext())
+	{
+		const Image *image = window->winGetEnabledImage(0);
+		if (image != nullptr && image->getName().compareNoCase("MainMenuRuler") == 0)
+		{
+			return window;
+		}
+		if (GameWindow *ruler = findRuler(window->winGetChild()))
+		{
+			return ruler;
+		}
+	}
+	return nullptr;
+}
+
+static void addVersionLabel(WindowLayout *screen)
+{
+	// the ruler is the window with the ruler image, whatever the screen calls it
+	GameWindow *ruler = nullptr;
+	for (GameWindow *top = screen->getFirstWindow(); top != nullptr && ruler == nullptr; top = top->winGetNextInLayout())
+	{
+		const Image *image = top->winGetEnabledImage(0);
+		if (image != nullptr && image->getName().compareNoCase("MainMenuRuler") == 0)
+		{
+			ruler = top;
+		}
+		else
+		{
+			ruler = findRuler(top->winGetChild());
+		}
+	}
+	if (ruler == nullptr)
+	{
+		return;
+	}
+
+	GameWindow *label = TheWindowManager->winCreateFromScript(AsciiString("Menus/MainMenuVersion.wnd"));
+	if (label == nullptr)
+	{
+		return;
+	}
+
+	ICoord2D labelPos;
+	ICoord2D rulerPos;
+	label->winGetScreenPosition(&labelPos.x, &labelPos.y);
+	ruler->winGetScreenPosition(&rulerPos.x, &rulerPos.y);
+	label->winSetParent(ruler);
+	label->winSetPosition(labelPos.x - rulerPos.x, labelPos.y - rulerPos.y);
+	// GenOnline @tweak arcticdolphin 24/11/2026 The label keeps to the left so it stays clear of the dock in the bottom right.
+	ICoord2D labelSize;
+	label->winGetSize(&labelSize.x, &labelSize.y);
+	label->winSetSize(labelSize.x * 3 / 5, labelSize.y);
+	// GenOnline @tweak arcticdolphin 01/12/2026 The text sits in the corner with the same gap to the left and bottom edges.
+	const Int fontHeight = label->winGetFont() != nullptr ? label->winGetFont()->height : labelSize.y;
+	const Int gap = (std::max)(4, fontHeight * 2 / 3);
+	const Int centreY = TheDisplay->getHeight() - gap - fontHeight / 2;
+	label->winSetPosition(gap - rulerPos.x, centreY - labelSize.y / 2 - rulerPos.y);
+	// GenOnline @tweak arcticdolphin 01/12/2026 The version is one quiet line in the disabled text colour.
+	const Color muted = GOUIColor(GOUICOLOR_DISABLED, GameMakeColor(133, 137, 197, 255));
+	label->winSetEnabledTextColors(muted, GameMakeColor(0, 0, 0, 0));
+	if (TheVersion != nullptr)
+	{
+		GadgetStaticTextSetText(label, TheVersion->getUnicodeProductVersionHashString());
+	}
+}
+
+#endif
 //-------------------------------------------------------------------------------------------------
 /** Actually do the work for a push */
 //-------------------------------------------------------------------------------------------------
@@ -696,6 +781,12 @@ void Shell::doPush( AsciiString layoutFile )
 	fflush(stderr);
 	
 	DEBUG_ASSERTCRASH( newScreen != nullptr, ("Shell unable to load pending push layout") );
+#if defined(GENONLINE)
+	if (newScreen != nullptr)
+	{
+		addVersionLabel(newScreen);
+	}
+#endif
 
 	// GeneralsX @bugfix Android port 11/07/2026 DEBUG_ASSERTCRASH doesn't
 	// actually stop execution in a release build -- a bad/missing .wnd file
@@ -719,6 +810,9 @@ void Shell::doPush( AsciiString layoutFile )
 	// run the init function automatically
 	newScreen->runInit( nullptr );
 	newScreen->bringForward();
+#if defined(GENONLINE)
+	GetOnlineGameHooks()->onShellScreenChanged();
+#endif
 
 	fprintf(stderr, "DEBUG: Shell::doPush() completed successfully\n");
 	fflush(stderr);
@@ -751,6 +845,9 @@ void Shell::doPop( Bool impendingPush )
 	if( newTop && !impendingPush )
 	{
 		newTop->runInit( nullptr );
+#if defined(GENONLINE)
+		GetOnlineGameHooks()->onShellScreenChanged();
+#endif
 		//newTop->bringForward();
 	}
 

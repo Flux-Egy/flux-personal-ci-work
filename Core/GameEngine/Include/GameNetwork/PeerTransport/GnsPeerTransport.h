@@ -1,6 +1,4 @@
-// GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 1: ported unchanged from GeneralsOnline
-// (community-outpost/genonline-client, branch release/2026.11, commit befb25f5f), GPL-3.0-or-later like this project.
-// Flux changes, if any, are marked "Flux:".
+// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline genonline-client v2026.11.0-rc.4 (e0909b4) + POSIX PRs #3-#13, GPL-3.0-or-later like this project.
 #pragma once
 
 #include "GameNetwork/PeerTransport/PeerTransport.h"
@@ -28,6 +26,7 @@ public:
 	virtual void Forget() override;
 	virtual int SendFramed(const uint8_t* data, size_t len, int sendFlags) override;
 	virtual void Flush() override;
+	virtual int GetPendingReliableBytes() const override;
 	virtual bool ReceivesPerConnection() const override { return true; }
 	virtual int Receive(int maxFrames, const PeerFrameHandler& handler) override;
 	virtual int GetLatency() const override;

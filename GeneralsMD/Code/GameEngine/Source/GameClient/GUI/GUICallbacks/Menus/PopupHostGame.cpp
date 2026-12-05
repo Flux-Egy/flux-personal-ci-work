@@ -341,7 +341,12 @@ void PopupHostGameInit( WindowLayout *layout, void *userData )
 #if defined(GENERALS_ONLINE)
 	{
 		CustomMatchPreferences pref;
+#if defined(GENONLINE) // GeneralsX @build Flux Build 05/12/2026 GO port: the preference is Unicode there
+		AsciiString lastLobbyName;
+		lastLobbyName.translate(pref.getLastLobbyName());
+#else
 		AsciiString lastLobbyName = pref.getLastLobbyName();
+#endif
 		if (!lastLobbyName.isEmpty())
 		{
 			name.translate(lastLobbyName.str());
@@ -642,7 +647,13 @@ WindowMsgHandledType PopupHostGameSystem( GameWindow *window, UnsignedInt msg, W
 					AsciiString lobbyNameAscii = buffer;
 
 					CustomMatchPreferences pref;
+#if defined(GENONLINE) // GeneralsX @build Flux Build 05/12/2026 GO port: the preference is Unicode there
+					UnicodeString lobbyNameUni;
+					lobbyNameUni.translate(lobbyNameAscii);
+					pref.setLastLobbyName(lobbyNameUni);
+#else
 					pref.setLastLobbyName(lobbyNameAscii);
+#endif
 					pref.write();
 				}
 #endif

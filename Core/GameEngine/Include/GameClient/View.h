@@ -208,6 +208,10 @@ public:
 	virtual Real getZoom() { return m_zoom; }
 	virtual void setZoom(Real z) { m_zoom = z; }
 	virtual Real getHeightAboveGround() { return m_heightAboveGround; }
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 28/11/2026 The scroll speed scale needs the start height of the view.
+	virtual Real getScrollStartHeight() const { return 0.0f; }
+#endif
 	virtual void setHeightAboveGround(Real z);
 	virtual void zoom( Real height ); ///< Zoom in/out, closer to the ground, limit to min, or farther away from the ground, limit to max
 	virtual void setZoomToMax();
@@ -234,6 +238,10 @@ public:
 
 	void lockUserControlUntilFrame(UnsignedInt frame) { m_userControlLockedUntilFrame = frame; } ///< Locks the user control over camera until the given frame is reached.
 
+#if defined(GENONLINE)
+	UnsignedInt getUserActionCount() const { return m_userActionCount; } ///< Number of user camera actions so far, scripted camera moves not counted
+	void restoreUserActionCount(UnsignedInt count) { m_userActionCount = count; } ///< Takes back the actions counted since `count` was read, for camera moves the game makes on the user's behalf
+#endif
 	virtual void setUserControlled(Bool value) { m_isUserControlled = value; }
 	// GeneralsX @feature realkot/Codex 14/10/2026 The highest the player may zoom out: the map's limit,
 	// or with the Tactical scheme's high camera up to four times it (3600 at most). Scripted cameras
@@ -302,6 +310,9 @@ private:
 	{
 		if (isUserControlLocked())
 			return false;
+#if defined(GENONLINE)
+		++m_userActionCount;
+#endif
 		stopDoingScriptedCamera();
 		setUserControlled(true);
 		(this->*function)();
@@ -313,6 +324,9 @@ private:
 	{
 		if (isUserControlLocked())
 			return false;
+#if defined(GENONLINE)
+		++m_userActionCount;
+#endif
 		stopDoingScriptedCamera();
 		setUserControlled(true);
 		(this->*function)(arg1);
@@ -327,6 +341,9 @@ protected:
 	static UnsignedInt m_idNext;																///< Used for allocating view ID's for all views
 
 	UnsignedInt m_userControlLockedUntilFrame;									///< Locks the user control over camera until the given frame is reached
+#if defined(GENONLINE)
+	UnsignedInt m_userActionCount;													///< Counts the user camera actions that were accepted, for tools that watch who moves the camera
+#endif
 	Bool m_isUserControlled;																		///< True if the user moved the camera last, false if the scripted camera moved the camera last
 
 	Coord3D m_pos;																							///< Pivot of the camera, in world coordinates
@@ -389,7 +406,11 @@ public:
 		m_pos = pos;
 		m_angle = angle;
 		m_pitch = pitch;
+#if defined(GENONLINE)
+		m_zoom = std::clamp(zoom, 0.f, 1.f);
+#else
 		m_zoom = zoom;
+#endif
 	}
 
 private:

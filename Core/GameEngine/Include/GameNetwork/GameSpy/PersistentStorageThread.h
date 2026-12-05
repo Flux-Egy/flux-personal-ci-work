@@ -1,3 +1,4 @@
+#if !defined(GENONLINE)
 /*
 **	Command & Conquer Generals Zero Hour(tm)
 **	Copyright 2025 Electronic Arts Inc.
@@ -26,7 +27,12 @@
 // Generals GameSpy Persistent Storage thread class interface
 // Author: Matthew D. Campbell, July 2002
 
+#endif
 #pragma once
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineStats.h"
+typedef IOnlineStats GameSpyPSMessageQueueInterface;
+#else
 
 #include "gamespy/gstats/gpersist.h"
 // GeneralsX @feature Android port 10/07/2026 ported from SuperHackers_GO's
@@ -189,3 +195,4 @@ public:
 };
 
 extern GameSpyPSMessageQueueInterface *TheGameSpyPSMessageQueue;
+#endif

@@ -1,25 +1,21 @@
-# GeneralsX @build Android port 12/07/2026 Overlay port: byte-for-byte copy of
-# vcpkg's gamenetworkingsockets 1.6.0 port (from the CI's pinned vcpkg commit
-# 42e4e33e) plus the two Android patches below. Upstream
-# GNS 1.6.0's CMake aborts with "Could not identify your target operating
-# system" for CMAKE_SYSTEM_NAME=Android; the patch teaches it to treat Android
-# as the Linux it is. The second lets GetLocalAddresses() enumerate interfaces
-# on Android instead of asserting -- without it ICE gathers no candidates at
-# all and no peer connection can ever form. The third stops the ICE STUN
-# request chain from spinning the thinker loop, which that second patch exposed
-# by letting devices offer interfaces they cannot actually send from. Drop this
-# overlay once a vcpkg pin ships a port/GNS release that recognizes Android
-# natively.
+# GeneralsX @build Flux Build 05/12/2026 Overlay port: GeneralsOnline's GNS fork
+# (community-outpost/genonline-networkingsockets v1.6.1-1, the version the PC GO client
+# ships; its port is GenOnline/cmake/ports/gamenetworkingsockets in genonline-client)
+# plus two Android patches. The fork already builds for Android, de-duplicates the
+# STUN/TURN server lists and no longer re-queues an unsendable STUN request, so the
+# old android-os-check and most of android-ice-stun-spin are gone. Kept:
+# android-getlocaladdresses (getifaddrs() on Android, or ICE gathers no candidates) and
+# android-stun-udp-only (resolve STUN/TURN hosts for UDP only).
+# Earlier history: GeneralsX @build Android port 12/07/2026 overlay of vcpkg's 1.6.0 port.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
-    REPO ValveSoftware/GameNetworkingSockets
-    REF "2cb93a06350bb065db53abdb0d87cf297e0bfd34" # v1.6.0
-    SHA512 c2deaa3aab42cd840dd13560ca4da40faa375ab846ea15af38d55eb7acc48cfe8cbdbe0c76b9c3484d26f9e1163e36ac1eb73a317e5c19cefe60d0b861d19e06
-    HEAD_REF master
+    REPO community-outpost/genonline-networkingsockets
+    REF "v1.6.1-1"
+    SHA512 4bdb38aa55e37106245ee9892cde44edcbe03b45abfce3b269bce2b4ef6c68286e147d630c188adb94ac5b735fba537edc51d956696684179b606e0260b2f7bd
+    HEAD_REF main
     PATCHES
-        android-os-check.patch
         android-getlocaladdresses.patch
-        android-ice-stun-spin.patch
+        android-stun-udp-only.patch
 )
 
 vcpkg_check_features(

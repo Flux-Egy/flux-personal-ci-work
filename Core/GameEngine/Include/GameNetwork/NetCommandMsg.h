@@ -28,13 +28,67 @@
 
 #pragma once
 
-#include "Lib/BaseType.h"
 #include "GameNetwork/NetworkDefs.h"
 #include "GameNetwork/NetPacketStructs.h"
 #include "Common/UnicodeString.h"
 
 class GameMessageArgument;
 class NetCommandRef;
+
+//-----------------------------------------------------------------------------
+class NetCommandDataChunk
+{
+	NetCommandDataChunk(const NetCommandDataChunk&) FUNCTION_DELETE;
+	void operator=(const NetCommandDataChunk&) FUNCTION_DELETE;
+
+public:
+	NetCommandDataChunk(Byte *data, UnsignedInt size)
+		: m_data(reinterpret_cast<UnsignedByte *>(data))
+		, m_size(size)
+	{}
+
+	NetCommandDataChunk(UnsignedByte *data, UnsignedInt size)
+		: m_data(data)
+		, m_size(size)
+	{}
+
+	NetCommandDataChunk(UnsignedInt size)
+		: m_data(NEW UnsignedByte[size])
+		, m_size(size)
+	{}
+
+	~NetCommandDataChunk()
+	{
+		delete[] m_data;
+	}
+
+	const UnsignedByte *data() const
+	{
+		return m_data;
+	}
+
+	UnsignedByte *data()
+	{
+		return m_data;
+	}
+
+	UnsignedInt size() const
+	{
+		return m_size;
+	}
+
+	UnsignedByte *release()
+	{
+		UnsignedByte *ret = m_data;
+		m_data = nullptr;
+		m_size = 0;
+		return ret;
+	}
+
+private:
+	UnsignedByte *m_data;
+	UnsignedInt m_size;
+};
 
 //-----------------------------------------------------------------------------
 class NetCommandMsg : public MemoryPoolObject
@@ -61,6 +115,7 @@ public:
 	virtual size_t getSizeForSmallNetPacket(const Select* select = nullptr) const = 0;
 	virtual size_t copyBytesForSmallNetPacket(UnsignedByte* buffer, const NetCommandRef& ref, const Select* select = nullptr) const = 0;
 	virtual Select getSmallNetPacketSelect() const = 0;
+	virtual size_t readMessageData(NetCommandRef& ref, NetPacketBuf buf) const = 0;
 	void attach();
 	void detach();
 
@@ -78,24 +133,34 @@ protected:
 template<typename NetPacketType, typename SmallNetPacketType>
 class NetCommandMsgT : public NetCommandMsg
 {
-	virtual size_t getSizeForNetPacket() const override
+public:
+	virtual size_t getSizeForNetPacket() const final
 	{
 		return NetPacketType::getSize(*this);
 	}
 
-	virtual size_t copyBytesForNetPacket(UnsignedByte* buffer, const NetCommandRef& ref) const override
+	virtual size_t copyBytesForNetPacket(UnsignedByte* buffer, const NetCommandRef& ref) const final
 	{
 		return NetPacketType::copyBytes(buffer, ref);
 	}
 
-	virtual size_t getSizeForSmallNetPacket(const Select* select = nullptr) const override
+	virtual size_t getSizeForSmallNetPacket(const Select* select = nullptr) const final
 	{
 		return SmallNetPacketType::getSize(*this, select);
 	}
 
-	virtual size_t copyBytesForSmallNetPacket(UnsignedByte* buffer, const NetCommandRef& ref, const Select* select = nullptr) const override
+	virtual size_t copyBytesForSmallNetPacket(UnsignedByte* buffer, const NetCommandRef& ref, const Select* select = nullptr) const final
 	{
 		return SmallNetPacketType::copyBytes(buffer, ref, select);
+	}
+
+#if defined(GENONLINE)
+	virtual size_t readMessageData(NetCommandRef& ref, NetPacketBuf buf) const override
+#else
+	virtual size_t readMessageData(NetCommandRef& ref, NetPacketBuf buf) const final
+#endif
+	{
+		return SmallNetPacketType::CommandData::readMessage(ref, buf);
 	}
 };
 
@@ -114,6 +179,7 @@ public:
 	GameMessage *constructGameMessage() const;
 	void addArgument(const GameMessageArgumentDataType type, GameMessageArgumentType arg);
 	void setGameMessageType(GameMessage::Type type);
+	GameMessage::Type getGameMessageType() const;
 
 	virtual Select getSmallNetPacketSelect() const override;
 
@@ -207,10 +273,23 @@ public:
 	void setCommandCount(UnsignedShort commandCount);
 	UnsignedShort getCommandCount() const;
 
+#if defined(GENONLINE)
+	Bool hasSignature() const { return m_hasSignature; }
+	const UnsignedByte *getSignature() const { return m_signature; }
+	void setSignature(const UnsignedByte *signature);
+
+#endif
 	virtual Select getSmallNetPacketSelect() const override;
+#if defined(GENONLINE)
+	virtual size_t readMessageData(NetCommandRef& ref, NetPacketBuf buf) const override;
+#endif
 
 protected:
 	UnsignedShort m_commandCount;
+#if defined(GENONLINE)
+	Bool m_hasSignature;
+	UnsignedByte m_signature[NET_SIGNATURE_SIZE];
+#endif
 };
 
 //-----------------------------------------------------------------------------
@@ -242,8 +321,10 @@ public:
 	void setAverageLatency(Real avgLat);
 	Int  getAverageFps() const;
 	void setAverageFps(Int fps);
-#if defined(GENERALS_ONLINE)
-	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the netv2 metrics message also carries what the run ahead controller needs
+#if defined(GENONLINE)
+
+#endif
+#if defined(GENONLINE)
 	enum { NO_CUSHION = 32767 };	///< cushion value when the player has no sample of a sender
 
 	Int getCushionMin(Int sender) const { return m_cushionMin[sender]; }
@@ -252,8 +333,6 @@ public:
 	void setLate(Int sender, Int count) { m_late[sender] = count; }
 	Int getStallMs() const { return m_stallMs; }
 	void setStallMs(Int ms) { m_stallMs = ms; }
-	void useV2Layout() { m_commandType = NETCOMMANDTYPE_RUNAHEADMETRICS_V2; }	///< this message goes out with the netv2 layout, as its own command type
-	Bool isV2Layout() const { return m_commandType == NETCOMMANDTYPE_RUNAHEADMETRICS_V2; }
 	Bool getScreenshot() const { return m_screenshot; }
 	void setScreenshot(Bool screenshot) { m_screenshot = screenshot; }
 #endif
@@ -263,11 +342,11 @@ public:
 protected:
 	Real m_averageLatency;
 	Int  m_averageFps;
-#if defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
 	Int m_cushionMin[MAX_SLOTS];	///< per sender, the lowest arrival cushion of the commands issued under the current run ahead since the last report, in frames
-	Int m_late[MAX_SLOTS];			///< per sender, commands that arrived late since the last metrics message
-	Int m_stallMs;					///< ms spent waiting for commands since the last metrics message
-	Bool m_screenshot;				///< bit 15 of the stall field, always FALSE in Flux (no screenshot capture), kept for the GeneralsOnline layout
+	Int m_late[MAX_SLOTS];		///< per sender, commands that arrived late since the last metrics message
+	Int m_stallMs;				///< ms spent waiting for commands since the last metrics message
+	Bool m_screenshot;			///< the player captured a screenshot on its main thread during this report, its stall is not the network's
 #endif
 };
 
@@ -345,11 +424,21 @@ public:
 	UnsignedInt getDisconnectFrame() const;
 	void setDisconnectFrame(UnsignedInt frame);
 
+#if defined(GENONLINE)
+	Bool hasSignature() const { return m_hasSignature; }
+	const UnsignedByte *getSignature() const { return m_signature; }
+	void setSignature(const UnsignedByte *signature);
+
+#endif
 	virtual Select getSmallNetPacketSelect() const override;
 
 protected:
 	UnsignedByte m_disconnectSlot;
 	UnsignedInt m_disconnectFrame;
+#if defined(GENONLINE)
+	Bool m_hasSignature;
+	UnsignedByte m_signature[NET_SIGNATURE_SIZE];
+#endif
 };
 
 //-----------------------------------------------------------------------------
@@ -460,7 +549,7 @@ public:
 
 	const UnsignedByte * getData() const;
 	UnsignedByte * getData();
-	void setData(UnsignedByte *data, UnsignedInt dataLength);
+	void setData(NetCommandDataChunk &dataChunk);
 
 	UnsignedInt getChunkNumber() const;
 	void setChunkNumber(UnsignedInt chunkNumber);
@@ -510,7 +599,7 @@ public:
 
 	const UnsignedByte * getFileData() const;
 	UnsignedByte * getFileData();
-	void setFileData(UnsignedByte *data, UnsignedInt dataLength);
+	void setFileData(NetCommandDataChunk &dataChunk);
 
 	virtual Select getSmallNetPacketSelect() const override;
 
@@ -637,3 +726,48 @@ public:
 
 	virtual Select getSmallNetPacketSelect() const override;
 };
+#if defined(GENONLINE)
+
+//-----------------------------------------------------------------------------
+// The wire form of a frame info with the signature of its author, read back into a NetFrameCommandMsg.
+class NetSignedFrameCommandMsg : public NetCommandMsgT<NetPacketSignedFrameCommand, SmallNetPacketSignedFrameCommand>
+{
+	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(NetSignedFrameCommandMsg, "NetSignedFrameCommandMsg")
+public:
+	NetSignedFrameCommandMsg();
+	NetSignedFrameCommandMsg(const NetFrameCommandMsg *frameMsg);
+
+	UnsignedShort getCommandCount() const { return m_commandCount; }
+	void setCommandCount(UnsignedShort commandCount) { m_commandCount = commandCount; }
+	const UnsignedByte *getSignature() const { return m_signature; }
+	void setSignature(const UnsignedByte *signature);
+
+	virtual Select getSmallNetPacketSelect() const override;
+
+protected:
+	UnsignedShort m_commandCount;
+	UnsignedByte m_signature[NET_SIGNATURE_SIZE];
+};
+
+//-----------------------------------------------------------------------------
+// The signatures of chat that the router relays, frame signatures ride inline in the frame info.
+class NetSignaturesCommandMsg : public NetCommandMsgT<NetPacketSignaturesCommand, SmallNetPacketSignaturesCommand>
+{
+	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(NetSignaturesCommandMsg, "NetSignaturesCommandMsg")
+public:
+	enum { MAX_ENTRIES = 12 };
+	typedef NetPacketSignaturesCommandData::Entry Entry;
+
+	NetSignaturesCommandMsg();
+
+	Int getEntryCount() const { return m_entryCount; }
+	const Entry &getEntry(Int index) const { return m_entries[index]; }
+	Bool addEntry(UnsignedInt frame, UnsignedShort commandID, const UnsignedByte *signature);
+
+	virtual Select getSmallNetPacketSelect() const override;
+
+protected:
+	Int m_entryCount;
+	Entry m_entries[MAX_ENTRIES];
+};
+#endif

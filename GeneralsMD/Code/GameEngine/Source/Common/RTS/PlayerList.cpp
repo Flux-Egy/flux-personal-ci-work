@@ -546,3 +546,17 @@ void PlayerList::loadPostProcess()
 
 }
 
+//-----------------------------------------------------------------------------
+// GeneralsX @feature Flux Build 05/12/2026 GO port: newer TheSuperHackers API that GeneralsOnline calls. TheSuperHackers keeps
+// a reverse table; this scans m_slotIndices instead, so no new state goes into saves or the CRC.
+Player *PlayerList::getPlayerFromSlotIndex(Int slotIndex) const
+{
+	if (slotIndex < 0)
+		return nullptr;
+	for (Int i = 0; i < m_playerCount; ++i)
+	{
+		if (getSlotIndex(i) == slotIndex)
+			return m_players[i];
+	}
+	return nullptr;
+}

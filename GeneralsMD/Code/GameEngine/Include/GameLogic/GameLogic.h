@@ -186,6 +186,12 @@ public:
 
 	void updateLoadProgress( Int progress );
 	void deleteLoadScreen();
+#if defined(GENONLINE)
+	void revealFromLoadScreen(Bool loadingSaveGame); ///< GeneralsX @feature Flux Build 05/12/2026 GO port: fades the load screen out and deletes it
+#endif
+#if defined(GENONLINE)
+	bool IsLoadScreenActive() const { return m_loadScreen != nullptr; } ///< GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline API)
+#endif
 
 	//Kris: Cut setGameLoading() and replaced with setLoadingMap() and setLoadingSave() -- reason: nomenclature
 	//void setGameLoading( Bool loading ) { m_loadingScene = loading; }
@@ -235,6 +241,9 @@ public:
 	UnsignedInt getFrameObjectsChangedTriggerAreas() {return m_frameObjectsChangedTriggerAreas;}
 
 	void exitGame();
+#if defined(GENONLINE)
+	void processPendingGameExit(); ///< GeneralsX @feature Flux Build 05/12/2026 GO port: runs the pending MSG_CLEAR_GAME_DATA once the network game is over
+#endif
 	void quit(Bool toDesktop);
 	void clearGameData(Bool showScoreScreen = TRUE);														///< Clear the game data
 	void closeWindows();

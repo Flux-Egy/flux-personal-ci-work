@@ -17,6 +17,13 @@
 
 #pragma once
 
+// GeneralsX @build Flux Build 05/12/2026 GO port: a GENONLINE build uses GeneralsOnline's own (newer) exporter in
+// Core/GameEngine/Source/Common/StatsExporter.cpp; this file's v1.5 copy is not compiled there. Kills, builds and
+// captures reach GO's exporter through MatchEvents (Object.cpp, Player.cpp), not the v1.5 recording calls.
+#if defined(GENONLINE)
+#include "../../../../../Core/GameEngine/Include/Common/StatsExporter.h"
+#else
+
 class AsciiString;
 class Object;
 class Player;
@@ -42,3 +49,4 @@ void StatsExporterRecordBuild(const Object *producer, const Object *built);
 
 /// Record a capture event (called from Object::onCapture).
 void StatsExporterRecordCapture(const Object *captured, const Player *oldOwner, const Player *newOwner);
+#endif // GENONLINE

@@ -102,6 +102,9 @@
 #include "GXTrace.h"
 #include "GameLogic/Object.h"
 #include "Common/StatsExporter.h"
+#if defined(GENONLINE) // GeneralsX @feature Flux Build 05/12/2026 GO port: kills, losses and captures feed GO's stats export and live pipe
+#include "Common/MatchEvents.h"
+#endif
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/ScriptEngine.h"
@@ -3034,6 +3037,9 @@ void Object::scoreTheKill( const Object *victim )
 	if (victimController)
 	{
 		victimController->getScoreKeeper()->addObjectLost(victim);
+#if defined(GENONLINE) // GeneralsX @feature Flux Build 05/12/2026 GO port
+		MatchEvents::objectLost(victimController->getPlayerIndex(), victim, this);
+#endif
 	}
 
 	Relationship r = getRelationship(victim);
@@ -3052,11 +3058,16 @@ void Object::scoreTheKill( const Object *victim )
 		controller->addSkillPointsForKill(this, victim);
 		controller->doBountyForKill(this, victim);
 
+#if defined(GENONLINE)
+		// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline's exporter records the kill (it gates itself on an active recording).
+		MatchEvents::objectKilled(this, victim);
+#else
 		// GeneralsX @feature Android port 23/09/2026 Replay check event record (StatsExporter.h).
 		{
 			const DamageInfo *damageInfo = victim->getBodyModule() ? victim->getBodyModule()->getLastDamageInfo() : nullptr;
 			StatsExporterRecordKill(this, victim, damageInfo);
 		}
+#endif
 	}
 
 	// Now handle experience, if we can gain any
@@ -4670,7 +4681,11 @@ void Object::onCapture( Player *oldOwner, Player *newOwner )
 
 	// this gets the new owner some points
 	newOwner->getScoreKeeper()->addObjectCaptured(this);
+#if defined(GENONLINE) // GeneralsX @feature Flux Build 05/12/2026 GO port
+	MatchEvents::objectCaptured(this, oldOwner, newOwner);
+#else
 	StatsExporterRecordCapture(this, oldOwner, newOwner);
+#endif
 
 	// rip through the behavior modules and call the onCapture for any modules that care
 	for( BehaviorModule **module = m_behaviors; *module; ++module )

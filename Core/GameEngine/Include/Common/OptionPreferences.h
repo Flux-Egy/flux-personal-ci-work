@@ -137,6 +137,9 @@ public:
 	Real getCameraPitch() const;
 	Real getTerrainDrawDistanceScale() const;
 	Real getGameWindowTransitionSpeedMultiplier() const;
+#if defined(GENONLINE)
+	Int getJpegQuality() const; ///< GeneralsX @feature Flux Build 05/12/2026 GO port
+#endif
 
 	// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer overlay settings (Options menu, INTERFACE and ALERTS tabs), from GeneralsOnline genonline-client v2026.11 (GPL)
 	Int getObserverStatsFontSize() const;

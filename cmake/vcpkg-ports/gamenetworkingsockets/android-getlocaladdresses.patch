@@ -32,9 +32,9 @@ bionic ships <ifaddrs.h> too, and the header was hidden behind the same
 assumption, so the include guard has to go with it or the source above will
 not compile.
 
---- a/src/steamnetworkingsockets/clientlib/steamnetworkingsockets_socketthread.cpp
-+++ b/src/steamnetworkingsockets/clientlib/steamnetworkingsockets_socketthread.cpp
-@@ -4221,7 +4221,7 @@
+--- a/src/steamnetworkingsockets/clientlib/steamnetworkingsockets_socketthread.cpp	2026-12-05 12:02:37.935986806 +0200
++++ b/src/steamnetworkingsockets/clientlib/steamnetworkingsockets_socketthread.cpp	2026-12-05 12:02:37.983986806 +0200
+@@ -4435,7 +4435,7 @@
      free( pAddrInfo );
  	return true;
  
@@ -43,9 +43,8 @@ not compile.
  
  	ifaddrs *pMyAddrInfo = NULL;
  	int r = getifaddrs( &pMyAddrInfo );
-
---- a/src/public/tier0/platform_sockets.h
-+++ b/src/public/tier0/platform_sockets.h
+--- a/src/public/tier0/platform_sockets.h	2026-12-05 12:02:37.935986806 +0200
++++ b/src/public/tier0/platform_sockets.h	2026-12-05 12:02:37.983986806 +0200
 @@ -87,9 +87,7 @@
  	#include <poll.h>
  	#include <errno.h>

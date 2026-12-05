@@ -2013,6 +2013,7 @@ FontCharsClass::FontCharsClass () :
 	::memset( ASCIICharArray, 0, sizeof (ASCIICharArray) );
 #if defined(SAGE_USE_FREETYPE) && !defined(_WIN32)
 	::memset( FTFallbackFaces, 0, sizeof (FTFallbackFaces) );
+	IsUIFont = false;
 #endif
 }
 
@@ -2095,9 +2096,52 @@ FontCharsClass::Get_Char_Data (WCHAR ch)
 //	Get_Char_Width
 //
 ////////////////////////////////////////////////////////////////////////////////////
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline's Sentence_Span_Length (render2dsentence.cpp of the GO client, GPL).
+static bool
+Is_Span_Channel (WCHAR ch)
+{
+	const uint16 c = static_cast<uint16>(ch);
+	return c >= SENTENCE_SPAN_CHANNEL && c <= SENTENCE_SPAN_CHANNEL + 0xFF;
+}
+
+int
+Sentence_Span_Length (const WCHAR *text)
+{
+	if (static_cast<uint16>(text[0]) == SENTENCE_SPAN_RESET) {
+		return 1;
+	}
+	// A marker without its channels is skipped alone and resets the colour and style.
+	if (static_cast<uint16>(text[0]) == SENTENCE_SPAN_STYLE) {
+		return Is_Span_Channel (text[1]) ? 2 : 1;
+	}
+	if (static_cast<uint16>(text[0]) != SENTENCE_SPAN_COLOR) {
+		return 0;
+	}
+	for (int i = 1; i <= 3; ++i) {
+		if (!Is_Span_Channel (text[i])) {
+			return 1;
+		}
+	}
+	return 4;
+}
+
+bool
+Sentence_Is_Span_Char (WCHAR ch)
+{
+	const uint16 c = static_cast<uint16>(ch);
+	return (c >= SENTENCE_SPAN_COLOR && c <= SENTENCE_SPAN_STYLE) || Is_Span_Channel (ch);
+}
+#endif
+
 int
 FontCharsClass::Get_Char_Width (WCHAR ch)
 {
+#if defined(GENONLINE)
+	if (Sentence_Is_Span_Char (ch)) {
+		return 0; // GeneralsX @feature Flux Build 05/12/2026 GO port: span markers take no room
+	}
+#endif
 	const FontCharsClassCharDataStruct	* data = Get_Char_Data( ch );
 	if ( data != nullptr ) {
 		return data->Width;
@@ -2115,6 +2159,11 @@ FontCharsClass::Get_Char_Width (WCHAR ch)
 int
 FontCharsClass::Get_Char_Spacing (WCHAR ch)
 {
+#if defined(GENONLINE)
+	if (Sentence_Is_Span_Char (ch)) {
+		return 0; // GeneralsX @feature Flux Build 05/12/2026 GO port: span markers take no room
+	}
+#endif
 	const FontCharsClassCharDataStruct	* data = Get_Char_Data( ch );
 	if ( data != nullptr ) {
 		// GeneralsX @bugfix Android port 30/07/2026 prefer the real
@@ -2144,6 +2193,11 @@ FontCharsClass::Get_Char_Spacing (WCHAR ch)
 void
 FontCharsClass::Blit_Char (WCHAR ch, void *dest_ptr, int dest_stride, int dest_bytes_per_pixel, int x, int y)
 {
+#if defined(GENONLINE)
+	if (Sentence_Is_Span_Char (ch)) {
+		return; // GeneralsX @feature Flux Build 05/12/2026 GO port: span markers draw nothing
+	}
+#endif
 	const FontCharsClassCharDataStruct	* data = Get_Char_Data( ch );
 	if ( data != nullptr && data->Width != 0 ) {
 
@@ -2613,6 +2667,42 @@ namespace
 	}
 }
 
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 12225 The file of the GeneralsOnline UI face that
+// draws a retail face (Arial, Times New Roman, Generals), or null when the face is not one of them or
+// the font files are missing. Looked up in the game folder's fonts/ first, then in the app's own copy.
+const char *
+FontCharsClass::Locate_UI_Font (const char *font_name)
+{
+	const char *file = nullptr;
+	if ( strcasecmp( font_name, "Arial" ) == 0 || strcasecmp( font_name, "Times New Roman" ) == 0 ) {
+		file = IsBold ? "IBMPlexSans-Bold.ttf" : "IBMPlexSans-Regular.ttf";
+	} else if ( strcasecmp( font_name, "Generals" ) == 0 ) {
+		file = IsBold ? "IBMPlexSans-Bold.ttf" : "IBMPlexSansCondensed-SemiBold.ttf";
+	}
+	if ( file == nullptr ) {
+		return nullptr;
+	}
+	const char *roots[2] = { "fonts", getenv( "GENERALSX_BUNDLED_FONTS_DIR" ) };
+	char candidate[512];
+	for ( size_t r = 0; r < sizeof(roots) / sizeof(roots[0]); ++r ) {
+		if ( roots[r] == nullptr || roots[r][0] == '\0' ) {
+			continue;
+		}
+		snprintf( candidate, sizeof(candidate), "%s/%s", roots[r], file );
+		if ( access( candidate, R_OK ) == 0 ) {
+			FreetypeFontPath = candidate;
+			IsUIFont = true;
+			return FreetypeFontPath;
+		}
+	}
+	static bool s_logged = false;
+	if ( !s_logged ) {
+		s_logged = true;
+		fprintf( stderr, "[font] %s is missing, the retail fonts stay (logged once)\n", file );
+	}
+	return nullptr;
+}
+
 const char *
 FontCharsClass::Locate_Font_FontConfig (const char *font_name)
 {
@@ -2766,6 +2856,17 @@ FontCharsClass::Create_Freetype_Font (const char *font_name)
 		return false;
 	}
 
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 12225 The GeneralsOnline UI font, as its PC client
+	// does it (GenOnline UIFontSubstitutes, render2dsentence.cpp): Arial and Times New Roman draw with
+	// IBM Plex Sans, Generals with IBM Plex Sans Condensed SemiBold, and every bold request with IBM
+	// Plex Sans Bold. When the font files are missing the retail faces stay.
+	IsUIFont = false;
+#if (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__ANDROID__)
+	const char *ui_font_path = Locate_UI_Font( font_name );
+#else
+	const char *ui_font_path = nullptr;
+#endif
+
 	//
 	//	Handle "Generals" font mapping to Arial
 	//
@@ -2784,7 +2885,7 @@ FontCharsClass::Create_Freetype_Font (const char *font_name)
 	//
 	//	Locate the font file using Fontconfig
 	//
-	const char *font_path = Locate_Font_FontConfig( font_name );
+	const char *font_path = ui_font_path != nullptr ? ui_font_path : Locate_Font_FontConfig( font_name );
 	if ( font_path == nullptr ) {
 		FT_Done_FreeType( FTLibrary );
 		FTLibrary = nullptr;
@@ -2943,7 +3044,9 @@ FontCharsClass::Store_Freetype_Char (WCHAR ch)
 	//	Calculate X position (special case for 'W')
 	//
 	int x_pos = 0;
-	if ( ch == 'W' ) {
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 12225 The 'W' nudge is for the retail faces only
+	// (GenOnline skips it for its UI font too).
+	if ( ch == 'W' && !IsUIFont ) {
 		x_pos = 1;
 	}
 
@@ -3155,6 +3258,23 @@ FontCharsClass::Load_Freetype_Fallback_Faces (void)
 			path, face_index, face->family_name ? face->family_name : "<null>", face->num_glyphs, GDIFontName.str());
 		FTFallbackFaces[FTFallbackFaceCount++] = face;
 	};
+
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 12225 IBM Plex Sans has Latin only: under it the
+	// retail face (Arial) comes first, so Cyrillic, Greek and the rest keep the look they had.
+	if ( IsUIFont ) {
+		const char *roots[2] = { "fonts", getenv( "GENERALSX_BUNDLED_FONTS_DIR" ) };
+		for ( size_t r = 0; r < sizeof(roots) / sizeof(roots[0]); ++r ) {
+			if ( roots[r] == nullptr || roots[r][0] == '\0' ) {
+				continue;
+			}
+			char arial[512];
+			snprintf( arial, sizeof(arial), "%s/%s", roots[r], IsBold ? "arialbold.ttf" : "arial.ttf" );
+			if ( access( arial, R_OK ) == 0 ) {
+				add_face( arial, 0 );
+				break;
+			}
+		}
+	}
 
 	for ( const FallbackFontFile &file : kBundledFallbackFiles ) {
 		if ( access( file.path, R_OK ) == 0 ) {

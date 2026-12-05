@@ -1,3 +1,4 @@
+#if !defined(GENONLINE)
 /*
 **	Command & Conquer Generals Zero Hour(tm)
 **	Copyright 2025 Electronic Arts Inc.
@@ -26,7 +27,12 @@
 // Generals GameSpy Peer (chat) definitions
 // Author: Matthew D. Campbell, June 2002
 
+#endif
 #pragma once
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineLobbyState.h"
+typedef IOnlineLobbyState GameSpyInfoInterface;
+#else
 
 #include "gamespy/peer/peer.h"
 #include "gamespy/gp/gp.h"
@@ -308,3 +314,4 @@ extern Int GetAdditionalDisconnectsFromUserFile(Int playerID);
 
 void SetUpGameSpy( const char *motdBuffer, const char *configBuffer );
 void TearDownGameSpy();
+#endif

@@ -1207,6 +1207,7 @@ set(GAMEENGINE_SRC
 #    Source/GameNetwork/WOLBrowser/WebBrowser.cpp
     Source/Precompiled/PreRTS.cpp
 )
+include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/zerohour-gameengine.cmake)
 
 # GeneralsX @bugfix Android port 16/09/2026 GameNetworkingSockets (Valve) is only
 # ever vcpkg-wired and linked under if(ANDROID) below; these two files are the
@@ -1291,8 +1292,12 @@ if(ANDROID)
     find_package(OpenSSL REQUIRED)
     target_link_libraries(z_gameengine PUBLIC OpenSSL::Crypto)
     # GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2: MatchKeys (Ed25519 peer keys of GeneralsOnline) needs it
-    target_sources(z_gameengine PRIVATE Source/GameNetwork/MatchKeys.cpp Include/GameNetwork/MatchKeys.h)
-    target_compile_definitions(z_gameengine PUBLIC GX_MATCHKEYS=1)
+    # GeneralsX @build Flux Build 05/12/2026 GO port: a FLUX_GENONLINE build compiles GO's own MatchKeys
+    # (Core/GameEngine/Source/GameNetwork/GenOnline/MatchKeys.cpp) through GenOnline/cmake instead.
+    if(NOT FLUX_GENONLINE)
+        target_sources(z_gameengine PRIVATE Source/GameNetwork/MatchKeys.cpp Include/GameNetwork/MatchKeys.h)
+        target_compile_definitions(z_gameengine PUBLIC GX_MATCHKEYS=1)
+    endif()
 endif()
 
 # GeneralsX @feature Android port 12/07/2026 Valve GameNetworkingSockets for
@@ -1339,7 +1344,11 @@ target_precompile_headers(z_gameengine PRIVATE
 # headers that #define it (as a fallback) get included, so without this, that check can silently
 # resolve to the wrong branch depending on each file's own #include order (e.g. SetLookAtPlayer's
 # declaration in PersistentStorageDefs.h picking the non-GeneralsOnline AsciiString overload).
-add_compile_definitions(GENERALS_ONLINE)
+# GeneralsX @build Flux Build 05/12/2026 GO port: a FLUX_GENONLINE build defines GENONLINE instead (see
+# GenOnline/cmake/zerohour-gameengine.cmake) and leaves the old port's GENERALS_ONLINE code paths off.
+if(NOT FLUX_GENONLINE)
+    add_compile_definitions(GENERALS_ONLINE)
+endif()
 
 # GeneralsX @feature Android port 12/07/2026 activates the P2P match-transport
 # call sites that were ported behind this guard while the NetworkMesh/

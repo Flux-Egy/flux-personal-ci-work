@@ -27,6 +27,9 @@
 // Author: Matthew D. Campbell, August 2002
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+// GeneralsX @build Flux Build 05/12/2026 GO port: a GENONLINE build compiles GeneralsOnline's copy of this file
+// (Core/GameEngine/Source/GameNetwork/Online/GameSpy), so this one is empty there.
+#if !defined(GENONLINE)
 
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/GameSpy/LadderDefs.h"
@@ -529,3 +532,4 @@ void LadderList::checkLadder( AsciiString fname, Int index )
 	DEBUG_LOG(("Adding local ladder %ls", li->name.str()));
 	m_localLadders.push_back(li);
 }
+#endif // !GENONLINE

@@ -764,6 +764,14 @@ void ControlBarScheme::update()
 
 }
 
+#if defined(GENONLINE)
+// An edge on the last pixel of the creation resolution maps to the screen edge.
+static Real schemeEdge( Int edge, Int creationRes, Real multi, Int offset )
+{
+	return (edge == creationRes - 1 ? creationRes : edge) * multi + offset;
+}
+
+#endif
 //
 // Loop through the proper lists and draw everything for the foreground
 //-----------------------------------------------------------------------------
@@ -792,8 +800,13 @@ void ControlBarScheme::drawForeground( Coord2D multi, ICoord2D offset )
 			// draw the image
 			TheDisplay->drawImage(schemeImage->m_image, schemeImage->m_position.x * multi.x + offset.x,
 														schemeImage->m_position.y * multi.y + offset.y,
+#if defined(GENONLINE)
+														schemeEdge(schemeImage->m_position.x + schemeImage->m_size.x, m_ScreenCreationRes.x, multi.x, offset.x),
+														schemeEdge(schemeImage->m_position.y + schemeImage->m_size.y, m_ScreenCreationRes.y, multi.y, offset.y));
+#else
 														(schemeImage->m_position.x + schemeImage->m_size.x) * multi.x + offset.x,
 														(schemeImage->m_position.y + schemeImage->m_size.y) * multi.y + offset.y);
+#endif
 
 			it ++;
 		}
@@ -829,8 +842,13 @@ void ControlBarScheme::drawBackground( Coord2D multi, ICoord2D offset )
 			// draw it
 			TheDisplay->drawImage(schemeImage->m_image, schemeImage->m_position.x * multi.x + offset.x,
 														schemeImage->m_position.y * multi.y + offset.y,
+#if defined(GENONLINE)
+														schemeEdge(schemeImage->m_position.x + schemeImage->m_size.x, m_ScreenCreationRes.x, multi.x, offset.x),
+														schemeEdge(schemeImage->m_position.y + schemeImage->m_size.y, m_ScreenCreationRes.y, multi.y, offset.y));
+#else
 														(schemeImage->m_position.x + schemeImage->m_size.x) * multi.x + offset.x,
 														(schemeImage->m_position.y + schemeImage->m_size.y) * multi.y + offset.y);
+#endif
 
 			it ++;
 		}
@@ -1043,7 +1061,11 @@ void ControlBarSchemeManager::init()
 //	AsciiString userDataPath;
 //	if(TheGlobalData)
 //	{
+#if defined(GENONLINE)
+//		userDataPath.format("%sINI\\ControlBarScheme.ini",TheGlobalData->getPath_UserData().str());
+#else
 //		userDataPath.format("%sINI\\ControlBarScheme",TheGlobalData->getPath_UserData().str());
+#endif
 //		if	(FindFirstFile(userDataPath.str(), &findData) !=INVALID_HANDLE_VALUE)
 //			ini.loadFileDirectory(userDataPath,  INI_LOAD_OVERWRITE, nullptr );
 //	}

@@ -120,8 +120,11 @@ GameFont *GXUIFont(Int pointSize, Bool bold)
 	// GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 text grows with the same scale as the boxes it sits in (the layout's
 	// unit). adjustFontSize() grew it by the screen's width (x2.1 at 2338x1080 against boxes at x1.67): the welcome
 	// dashboard's numbers ran into their labels.
-	const Real unit = TheDisplay != nullptr ? gxUiTransform().unitY : 0.0f;
-	Int adjusted = unit > 0.0f ? (Int)floorf(pointSize * unit + 0.5f) : (TheGlobalLanguageData ? TheGlobalLanguageData->adjustFontSize(pointSize) : pointSize);
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 12225 the GeneralsOnline PC client's text size for code-drawn panels:
+	// its header templates take the layout font scale (winScaleLayoutFontSize), which the shell transform's fontK is.
+	const GXUiScale::Transform &t = gxUiTransform();
+	const Real k = TheDisplay != nullptr && t.unitY > 0.0f ? t.fontK : 0.0f;
+	Int adjusted = k > 0.0f ? (Int)floorf(pointSize * k + 0.5f) : (TheGlobalLanguageData ? TheGlobalLanguageData->adjustFontSize(pointSize) : pointSize);
 	if (adjusted < pointSize)
 		adjusted = pointSize;
 	return TheWindowManager->winFindFont("Arial", adjusted, bold);

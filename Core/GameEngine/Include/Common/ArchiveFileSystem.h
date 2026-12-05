@@ -156,6 +156,19 @@ public:
 
 	ArchivedDirectoryInfo* friend_getArchivedDirectoryInfo(const Char* directory);
 
+#if defined(GENONLINE)
+	/// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline's sign-in reports the names of the BIG
+	/// archives the game mounted (AuthSessionRequest.data_archives). GO's ArchiveFileSystem keeps that list while
+	/// it mounts the game folders; Flux keeps its own mounting and reports every mounted archive, mods included.
+	std::vector<AsciiString> getGameFolderArchives() const
+	{
+		std::vector<AsciiString> paths;
+		for (ArchiveFileMap::const_iterator it = m_archiveFileMap.begin(); it != m_archiveFileMap.end(); ++it)
+			paths.push_back(it->first);
+		return paths;
+	}
+#endif
+
 protected:
 	struct ArchivedDirectoryInfoResult
 	{

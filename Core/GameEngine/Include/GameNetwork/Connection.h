@@ -39,13 +39,15 @@
 #include "GameNetwork/User.h"
 #include "GameNetwork/Transport.h"
 #include "GameNetwork/NetPacket.h"
-#include "GameNetwork/ConnectionStats.h" // GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 2 (measurement only)
-#if defined(GENERALS_ONLINE)
-#include "GameNetwork/NetworkSettings.h" // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
-#include "GameNetwork/PacketFeedback.h"
-#endif
+#if defined(GENONLINE)
+#include "GameNetwork/ConnectionStats.h"
+#else
 
 #define CONNECTION_LATENCY_HISTORY_LENGTH 200
+#endif
+#if defined(GENONLINE)
+#include "GameNetwork/NetworkSettings.h"
+#endif
 
 class Connection : public MemoryPoolObject
 {
@@ -67,20 +69,14 @@ public:
 	void setUser(User *user);
 	User *getUser();
 	void setFrameGrouping(time_t frameGrouping);
-#if defined(GENERALS_ONLINE)
-	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): adaptive command redundancy. Only active on a netv2 internet match (setNetV2), otherwise the
-	// connection behaves exactly as retail.
-	typedef Bool (*LossProvider)(Int slot, Bool outgoing, Int windowMs, PacketFeedback::Summary &summary);	///< the packet feedback of the link to a slot, set by the online mesh
-	static void setLossProvider(LossProvider provider);
-	typedef Bool (*PeerV2Provider)(Int slot);	///< true when the mesh got a HELLO with protocol >= 2 from the peer of this slot
-	static void setPeerV2Provider(PeerV2Provider provider);
-	static Bool isPeerV2(Int slot);
-	void setNetV2(Bool on, const NetworkSettings &settings, Bool unreliableTransport);
-	Bool isNetV2() const { return m_netV2; }
+#if defined(GENONLINE)
+	void setNetworkSettings(const NetworkSettings &settings, Bool unreliableTransport) { m_networkSettings = settings; m_unreliableTransport = unreliableTransport; }
+#endif
+#if defined(GENONLINE)
 	void setSlot(Int slot) { m_slot = slot; }
+	void setShortGrouping(Bool shortGrouping);	///< Send at one frame while the run ahead is close to its floor.
 	Int getRedundancyDepth() const { return m_redundancyDepth; }
-	time_t getFrameGrouping() const { return m_frameGrouping; }	///< the send interval in use, shorter than the configured one while redundancy is on
-	const ConnectionStats& getStats() const { return m_stats; }
+	time_t getFrameGrouping() const { return m_frameGrouping; }	///< The send interval in use, shorter than the configured one while redundancy is on.
 #endif
 
 	void sendNetCommandMsg(NetCommandMsg *msg, UnsignedByte relay);
@@ -96,33 +92,32 @@ public:
 	void setQuitting();
 	Bool isQuitting() { return m_isQuitting; }
 
+#if defined(GENONLINE)
+	const ConnectionStats& getStats() const { return m_stats; }
+
+#endif
 #if defined(RTS_DEBUG)
 	void debugPrintCommands();
 #endif
 
 protected:
-	void doRetryMetrics();
-#if defined(GENERALS_ONLINE)
-	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+#if defined(GENONLINE)
 	NetworkSettings m_networkSettings;
-	Bool m_netV2;
 	Bool m_unreliableTransport;
-	Int m_slot;
-	Int m_redundancyDepth;				///< how many later packets each un-acked command is repeated in, 0 on a clean connection
-	Int m_redundancyCap;					///< the deepest depth, from the longest burst to repair and the send interval
-	time_t m_lastLossEventTime;		///< what the decay counts from
-	time_t m_lastDepthChangeTime;	///< a burst needs a round trip to show whether the new depth helped
-	Bool m_queueSuspected;				///< a full queue on the path, redundancy steps down instead of up
-	time_t m_configuredFrameGrouping;
+#endif
+#if defined(GENONLINE)
+
 	void resetRedundancy();
 	void updateRedundancy(time_t curtime, Bool &active, time_t &window, Int &depth);
-	Bool hasLossEvidence();
-	Bool getOutgoingLoss(float &lossPercent, Int &longestRun);
+	Bool hasLossEvidence();	///< A packet was lost in either direction lately, or nothing says otherwise
+	Bool getOutgoingLoss(float &lossPercent, Int &longestRun);	///< FALSE when the peer sent no packet feedback
 	void noteLossEvent(time_t now, Bool burst);
 	void setRedundancyDepth(Int depth, Int cap, time_t now);
-	Bool isQueueBuilding(time_t now);
+	Bool isQueueBuilding(time_t now);	///< Round trip at 2x its low while packets are lost: a full queue
 	void applyFrameGrouping();
 	void addRedundantCommands(NetPacket *packet, time_t curtime, time_t window, Int depth);
+#else
+	void doRetryMetrics();
 #endif
 
 	Bool m_isQuitting;
@@ -133,17 +128,28 @@ protected:
 
 	NetCommandList *m_netCommandList;
 	time_t m_retryTime;						///< The time between sending retry packets for this connection.  Time is in milliseconds.
+#if defined(GENONLINE)
+	ConnectionStats m_stats;			///< Latency, jitter and loss of this connection.
+
+	Int m_redundancyDepth;					///< How many later packets each un-acked command is repeated in, 0 on a clean connection.
+	Int m_redundancyCap;						///< The deepest depth, from the longest burst to repair and the send interval.
+	time_t m_lastLossEventTime;			///< What the decay counts from.
+	time_t m_lastDepthChangeTime;		///< A burst needs a round trip to show whether the new depth helped.
+	Bool m_queueSuspected;				///< A full queue on the path, redundancy steps down instead of up.
+	Int m_slot;
+#else
 	Real m_averageLatency;			///< The average time between sending a command and receiving an ACK.
 	Real m_latencies[CONNECTION_LATENCY_HISTORY_LENGTH];	///< List of the last 100 latencies.
+#endif
 
+#if defined(GENONLINE)
+	Bool m_shortGrouping;
+	time_t m_configuredFrameGrouping;
+#endif
 	time_t m_frameGrouping;				///< The minimum time between packet sends.
 	time_t m_lastTimeSent;				///< The time of the last packet send.
+#if !defined(GENONLINE)
 	Int m_numRetries;							///< The number of retries for the last second.
 	time_t m_retryMetricsTime;		///< The start time of the current retry metrics thing.
-
-	// GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 2 (measurement only): GeneralsOnline's per-link statistics, fed from the sends and acks below;
-	// logged as [GX-NETSTATS] every 5 s. Nothing reads them to decide anything yet.
-	ConnectionStats m_stats;
-	time_t m_statsLogTime;
-	void logStats(time_t now);
+#endif
 };

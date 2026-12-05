@@ -36,6 +36,7 @@ static void drawFramerateBar();
 // SYSTEM INCLUDES ////////////////////////////////////////////////////////////
 #include <chrono>
 #include <numeric>
+#include <algorithm> // GeneralsX @build Flux Build 05/12/2026 GO port: std::sort for the 1% low FPS
 #include <stdlib.h>
 #include <windows.h>
 // GeneralsX @build Android port GLES experiment - see gxTraceDisplayDrawPhase
@@ -1304,6 +1305,15 @@ void W3DDisplay::reset()
 
 const UnsignedInt START_CUMU_FRAME = LOGICFRAMES_PER_SECOND / 2;	// skip first half-sec
 
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port: frame rates of the last 256 frames for the 1% low that
+// GeneralsOnline's network overlay shows. Rendering only; nothing here reaches the game logic.
+static constexpr Int GX_LOW_FPS_HISTORY_SIZE = 256;
+static Real s_gxLowFpsHistory[GX_LOW_FPS_HISTORY_SIZE];
+static Int s_gxLowFpsCount = 0;
+static Int s_gxLowFpsOffset = 0;
+#endif
+
 void W3DDisplay::updateAverageFPS()
 {
 	constexpr const Int FPS_HISTORY_SIZE = 30;
@@ -1333,6 +1343,12 @@ void W3DDisplay::updateAverageFPS()
 
 	m_currentFPS = 1.0f/elapsedSeconds;
 	fpsHistory[historyOffset++] = m_currentFPS;
+#if defined(GENONLINE)
+	s_gxLowFpsHistory[s_gxLowFpsOffset] = m_currentFPS;
+	s_gxLowFpsOffset = (s_gxLowFpsOffset + 1) % GX_LOW_FPS_HISTORY_SIZE;
+	if (s_gxLowFpsCount < GX_LOW_FPS_HISTORY_SIZE)
+		++s_gxLowFpsCount;
+#endif
 
 	// determine average frame rate over our past history.
 	const Real sum = std::accumulate(fpsHistory, fpsHistory + FPS_HISTORY_SIZE, 0.0f);
@@ -2064,6 +2080,31 @@ Real W3DDisplay::getAverageFPS()
 {
 	return m_averageFPS;
 }
+
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port: the mean of the slowest 1% of recent frames (at least one), refreshed
+// once a second as GeneralsOnline does, so the overlay number does not flicker.
+Real W3DDisplay::getLow1PercentFPS()
+{
+	static Real low = 0.0f;
+	static UnsignedInt lastUpdateMs = 0;
+	const UnsignedInt now = timeGetTime();
+	if (s_gxLowFpsCount == 0)
+		return m_averageFPS;
+	if (lastUpdateMs == 0 || now - lastUpdateMs >= 1000)
+	{
+		Real sorted[GX_LOW_FPS_HISTORY_SIZE];
+		std::copy(s_gxLowFpsHistory, s_gxLowFpsHistory + s_gxLowFpsCount, sorted);
+		std::sort(sorted, sorted + s_gxLowFpsCount);
+		Int n = s_gxLowFpsCount / 100;
+		if (n < 1)
+			n = 1;
+		low = std::accumulate(sorted, sorted + n, 0.0f) / (Real)n;
+		lastUpdateMs = now;
+	}
+	return low;
+}
+#endif
 
 Real W3DDisplay::getCurrentFPS()
 {

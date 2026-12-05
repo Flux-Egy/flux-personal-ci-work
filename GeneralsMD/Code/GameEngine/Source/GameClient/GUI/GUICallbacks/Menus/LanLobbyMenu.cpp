@@ -362,8 +362,26 @@ static void playerTooltip(GameWindow *window,
 //-------------------------------------------------------------------------------------------------
 /** Initialize the Lan Lobby Menu */
 //-------------------------------------------------------------------------------------------------
+#if defined(GENONLINE)
+static Bool s_lanLobbyMenuOpen = FALSE;
+
+// The LAN lobby has no commands, so a trimmed non-empty line is sent.
+Bool LanLobbyMenuSubmitChatLine( UnicodeString text )
+{
+	text.trim();
+	if (!s_lanLobbyMenuOpen || TheLAN == nullptr || text.isEmpty())
+		return FALSE;
+
+	TheLAN->RequestChat(text, LANAPIInterface::LANCHAT_NORMAL);
+	return TRUE;
+}
+
+#endif
 void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 {
+#if defined(GENONLINE)
+	s_lanLobbyMenuOpen = TRUE;
+#endif
 	// GeneralsX @feature Flux Build 13/11/2026 v1.4.5 Per-file INI list in the log, once per session: LAN
 	// (Zero Hour) never refuses a join over different files, the game desyncs later instead, so both
 	// players' logs must already hold the list to compare (GXIniManifest.h).
@@ -553,6 +571,9 @@ static void shutdownComplete( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void LanLobbyMenuShutdown( WindowLayout *layout, void *userData )
 {
+#if defined(GENONLINE)
+	s_lanLobbyMenuOpen = FALSE;
+#endif
 	LANPreferences prefs;
 	prefs["UserName"] = UnicodeStringToQuotedPrintable(GadgetTextEntryGetText( textEntryPlayerName ));
 	prefs.write();

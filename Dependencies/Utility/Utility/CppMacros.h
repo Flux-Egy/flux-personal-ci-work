@@ -23,12 +23,15 @@
 
 #if __cplusplus >= 201103L
 #include <utility>
+#include <string> // GeneralsX @build Flux Build 05/12/2026 GO port: stl::wstring below
 #endif
 
 #if __cplusplus >= 201103L
 #define CPP_11(code) code
+#define FUNCTION_DELETE = delete // GeneralsX @build Flux Build 05/12/2026 GO port (GeneralsOnline uses TheSuperHackers' newer CppMacros)
 #else
 #define CPP_11(code)
+#define FUNCTION_DELETE
 #define static_assert(expr, msg)
 #define constexpr
 #define noexcept
@@ -81,5 +84,25 @@ inline void move_or_swap(T& dest, T& src)
 #endif
 }
 
+// GeneralsX @build Flux Build 05/12/2026 GO port: newer TheSuperHackers alias (Utility/string_adapter.h) that GeneralsOnline uses.
+typedef std::wstring wstring;
+
 } // namespace stl
+#endif
+
+// GeneralsX @build Flux Build 05/12/2026 GO port: libc++ (Android NDK) has no std::chrono::utc_clock, which the
+// GeneralsOnline client uses for elapsed times and timestamps. Same stand-in as GO's own POSIX shim
+// (genonline-client Core/Libraries/Source/WWVegas/compat/win32_shims/windows.h): the system clock, which runs
+// without leap seconds (about 27 seconds behind utc_clock), i.e. Unix time like the GO service uses.
+#if defined(GENONLINE) && defined(__cplusplus)
+#include <chrono>
+#if !defined(__cpp_lib_chrono) || __cpp_lib_chrono < 201907L
+namespace std
+{
+namespace chrono
+{
+typedef system_clock utc_clock;
+}
+}
+#endif
 #endif

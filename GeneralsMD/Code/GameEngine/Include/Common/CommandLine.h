@@ -28,10 +28,20 @@
 
 #pragma once
 
+#if defined(GENONLINE)
+#include <string>
+#include <vector>
+
+#endif
 class CommandLine
 {
 public:
 
 	static void parseCommandLineForStartup();
 	static void parseCommandLineForEngineInit();
+#if defined(GENONLINE)
+
+	// -settings <file or JSON>, repeatable: overlays on settings.client.json in the order given, later ones win.
+	static const std::vector<std::string>& getSettingsOverlays();
+#endif
 };

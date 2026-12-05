@@ -36,6 +36,9 @@
 #include "Common/GameLOD.h"
 #include "Common/GlobalData.h"
 #include "Common/OptionPreferences.h"
+#if defined(GENONLINE)
+#include "GameClient/Display.h" // GeneralsX @feature Flux Build 05/12/2026 GO port: DEFAULT_JPEG_QUALITY
+#endif
 
 #include "GameClient/ClientInstance.h"
 #include "GameClient/LookAtXlat.h"
@@ -238,6 +241,21 @@ Bool OptionPreferences::getDoubleClickAttackMoveEnabled()
 
 	return FALSE;
 }
+
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port: TheSuperHackers' getter (bobtista 14/07/2026) GeneralsOnline's menus use.
+Int OptionPreferences::getJpegQuality() const
+{
+	OptionPreferences::const_iterator it = find("JpegQuality");
+	if (it == end())
+		return DEFAULT_JPEG_QUALITY;
+
+	// Clamp the quality to 50-95: above 95 the file size increases significantly with no visible benefit,
+	// below 50 the image degrades visibly.
+	const Int quality = atoi(it->second.str());
+	return clamp(50, quality, 95);
+}
+#endif
 
 Real OptionPreferences::getScrollFactor()
 {
@@ -965,7 +983,11 @@ Real OptionPreferences::getGameWindowTransitionSpeedMultiplier() const
 {
 	OptionPreferences::const_iterator it = find("GameWindowTransitionSpeedMultiplier");
 	if (it == end())
+#if defined(GENONLINE)
+		return 2.5f;
+#else
 		return 1.0f;
+#endif
 
 	Real speed = (Real) atof(it->second.str());
 	return clamp(1.0f, speed, 1000.0f);

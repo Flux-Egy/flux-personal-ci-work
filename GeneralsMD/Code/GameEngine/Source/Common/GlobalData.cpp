@@ -39,6 +39,12 @@
 #include "texturefilter.h"
 
 #include "Common/GlobalData.h"
+#if defined(GENONLINE)
+#include "GameClient/Display.h" // GeneralsX @feature Flux Build 05/12/2026 GO port: DEFAULT_JPEG_QUALITY
+#endif
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineInit.h"
+#endif
 
 #define DEFINE_TERRAIN_LOD_NAMES
 #define DEFINE_TIME_OF_DAY_NAMES
@@ -654,8 +660,15 @@ GlobalData::GlobalData()
 	m_useFpsLimit = FALSE;
 	m_dumpAssetUsage = FALSE;
 	m_framesPerSecondLimit = 0;
+#if defined(GENONLINE)
+	m_jpegQuality = DEFAULT_JPEG_QUALITY; // GeneralsX @feature Flux Build 05/12/2026 GO port
+#endif
 	m_chipSetType = 0;
 	m_headless = FALSE;
+#if defined(GENONLINE)
+	m_adaptiveQualityLevel = 0;
+	m_exportStats = FALSE;
+#endif
 	m_checkForUpdates = TRUE;
 	m_windowed = 0;
 	m_xResolution = DEFAULT_DISPLAY_WIDTH;
@@ -1014,7 +1027,11 @@ GlobalData::GlobalData()
 	// just above the command buttons (owner report). Options.ini ShowSpendingBoxFunds = yes still turns it on.
 	m_showSpendingBoxFunds = FALSE;
 
+#if defined(GENONLINE)
+	m_gameWindowTransitionSpeedMultiplier = 2.5f; // GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline genonline-client v2026.11.0-rc.4): GO's menu transition speed
+#else
 	m_gameWindowTransitionSpeedMultiplier = 1.0f;
+#endif
 
 	// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer overlay defaults, from GeneralsOnline genonline-client v2026.11 (GPL)
 	m_observerStatsFontSize = 7;
@@ -1107,6 +1124,11 @@ GlobalData::GlobalData()
 	m_forceBenchmark = FALSE;	///<forces running of CPU detection benchmark, even on known cpu's.
 
 	m_keyboardCameraRotateSpeed = 0.1f;
+#if defined(GENONLINE)
+	m_cameraRotateFactor = 0.5f;
+	m_cameraPitchFactor = 0.5f;
+	m_cameraZoomFactor = 0.5f;
+#endif
 
 	// GeneralsX @feature Bender 01/04/2026 Cross-platform user data directory (Registry-based)
 	// Adopts upstream refactoring with extended cross-platform support
@@ -1479,6 +1501,9 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_useRightMouseScrollWithAlternateMouse = optionPref.getRightMouseScrollWithAlternateMouseEnabled();
 	TheWritableGlobalData->m_clientRetaliationModeEnabled = optionPref.getRetaliationModeEnabled();
 	TheWritableGlobalData->m_doubleClickAttackMove = optionPref.getDoubleClickAttackMoveEnabled();
+#if defined(GENONLINE)
+	TheWritableGlobalData->m_jpegQuality = optionPref.getJpegQuality(); // GeneralsX @feature Flux Build 05/12/2026 GO port
+#endif
 	TheWritableGlobalData->m_keyboardScrollFactor = optionPref.getScrollFactor();
 	// GeneralsX @bugfix Android port 19/10/2026 The camera values saved by the Extras menu, which
 	// until now took effect only when Apply was pressed and were lost at the next start. View only:
@@ -1514,6 +1539,10 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_observerNotificationSpecialPowerPurchase = optionPref.getObserverNotificationSpecialPowerPurchase();
 	TheWritableGlobalData->m_observerNotificationMilestone = optionPref.getObserverNotificationMilestone();
 	TheWritableGlobalData->m_observerProductionQueue = optionPref.getObserverProductionQueue();
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline genonline-client v2026.11.0-rc.4): GO's Options menu saves the camera factors and the observer overlay in settings.client.json.
+	TheWritableGlobalData->applyGenOnlineClientSettings();
+#endif
 
 	TheWritableGlobalData->m_antiAliasLevel = optionPref.getAntiAliasing();
 	TheWritableGlobalData->m_textureFilteringMode = optionPref.getTextureFilterMode();
@@ -1547,6 +1576,23 @@ void GlobalData::parseCustomDefinition()
 		m_viewportHeightScale = 1.0f;
 	}
 }
+
+#if defined(GENONLINE)
+//-------------------------------------------------------------------------------------------------
+// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline genonline-client v2026.11.0-rc.4): the display mode line of GO is left out (no windowed mode on a phone).
+void GlobalData::applyGenOnlineClientSettings()
+{
+	const GenOnlineSettings& genOnlineSettings = GenOnlineServicesManager::Settings;
+	m_cameraRotateFactor = genOnlineSettings.Camera_GetRotateFactor();
+	m_cameraPitchFactor = genOnlineSettings.Camera_GetPitchFactor();
+	m_cameraZoomFactor = genOnlineSettings.Camera_GetZoomFactor();
+	m_observerStatsFontSize = genOnlineSettings.Observer_GetStatsFontSize();
+	m_observerNotificationFontSize = genOnlineSettings.Observer_GetNotificationFontSize();
+	m_observerNotificationSpecialPowerUsage = genOnlineSettings.Observer_NotificationSpecialPowerUsage();
+	m_observerNotificationSpecialPowerPurchase = genOnlineSettings.Observer_NotificationSpecialPowerPurchase();
+	m_observerNotificationMilestone = genOnlineSettings.Observer_NotificationMilestone();
+}
+#endif
 
 UnsignedInt GlobalData::generateExeCRC()
 {

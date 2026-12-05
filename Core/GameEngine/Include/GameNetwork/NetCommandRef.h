@@ -61,25 +61,31 @@ public:
 
 	time_t getTimeLastSent() const;
 	void setTimeLastSent(time_t timeLastSent);
-	time_t getTimeFirstSent() const { return m_timeFirstSent; }	// GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 2 (measurement only): round trips from the first send
-	Bool isRetried() const { return m_retried; }				///< sent more than once: its ack is ambiguous (Karn)
-	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): adaptive redundancy. A redundant copy repeats the command in a packet that goes out anyway; it is not a retry.
-	Int getRedundantCopies() const { return m_redundantCopies; }
-	time_t getTimeFirstRedundant() const { return m_timeFirstRedundant; }
-	void noteRedundantCopy(time_t now);	///< One more redundant copy went out, the first one is timestamped.
-	void setTimeLastSentNoRetry(time_t timeLastSent) { m_timeLastSent = timeLastSent; }	///< A redundant copy: the round trip still counts from the first send.
-	void setRetried(Bool retried) { m_retried = retried; }
 
+#if defined(GENONLINE)
+	time_t getTimeFirstSent() const;
+	void setTimeFirstSent(time_t timeFirstSent);
+
+	Int getRedundantCopies() const;
+	time_t getTimeFirstRedundant() const;
+	void noteRedundantCopy(time_t now);	///< One more redundant copy went out, the first one is timestamped.
+
+	Bool isRetried() const;
+	void setRetried(Bool retried);
+
+#endif
 protected:
 	NetCommandMsg *m_msg;
 	NetCommandRef *m_next;
 	NetCommandRef *m_prev;
 	UnsignedByte m_relay; ///< Need this in the command reference since the relay value will be different depending on where this particular reference is being sent.
 	time_t m_timeLastSent;
-	time_t m_timeFirstSent;	// GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 2 (measurement only)
-	Bool m_retried;
-	Int m_redundantCopies;	// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
+#if defined(GENONLINE)
+	Int m_redundantCopies;
 	time_t m_timeFirstRedundant;
+	time_t m_timeFirstSent; ///< Stays put on resends, round trips are measured from it
+	Bool m_retried; ///< Sent again after the redundancy window: no round trip sample
+#endif
 
 #ifdef DEBUG_NETCOMMANDREF
 	UnsignedInt m_id;
@@ -147,21 +153,53 @@ inline time_t NetCommandRef::getTimeLastSent() const
  */
 inline void NetCommandRef::setTimeLastSent(time_t timeLastSent)
 {
-	// GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 2 (measurement only): the first send keeps its time, any later one marks a retry.
-	if (m_timeFirstSent == -1)
-		m_timeFirstSent = timeLastSent;
-	else
-		m_retried = TRUE;
+	// GeneralsX @bugfix Flux Build 05/12/2026 GO port: GO's body. Flux's v2-network-overhaul body set the first-send time here and
+	// marked every later send a retry; GO's Connection sets both itself (setTimeFirstSent / setRetried) and sends redundant
+	// copies through here, which must not count as retries. The members it used exist only in a GENONLINE build (Generals broke).
 	m_timeLastSent = timeLastSent;
+}
+
+#if defined(GENONLINE)
+inline time_t NetCommandRef::getTimeFirstSent() const
+{
+	return m_timeFirstSent;
+}
+
+inline void NetCommandRef::setTimeFirstSent(time_t timeFirstSent)
+{
+	m_timeFirstSent = timeFirstSent;
+}
+
+inline Int NetCommandRef::getRedundantCopies() const
+{
+	return m_redundantCopies;
+}
+
+inline time_t NetCommandRef::getTimeFirstRedundant() const
+{
+	return m_timeFirstRedundant;
 }
 
 inline void NetCommandRef::noteRedundantCopy(time_t now)
 {
 	if (m_redundantCopies == 0)
+	{
 		m_timeFirstRedundant = now;
+	}
 	++m_redundantCopies;
 }
 
+inline Bool NetCommandRef::isRetried() const
+{
+	return m_retried;
+}
+
+inline void NetCommandRef::setRetried(Bool retried)
+{
+	m_retried = retried;
+}
+
+#endif
 /**
  * Set the send relay for this reference of the command.
  */

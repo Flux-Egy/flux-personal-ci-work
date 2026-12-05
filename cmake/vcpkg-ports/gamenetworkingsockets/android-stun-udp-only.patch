@@ -1,0 +1,23 @@
+GeneralsX @bugfix Android port 13/09/2026 (rebased on GO fork v1.6.1-1, Flux Build 05/12/2026)
+
+Ask getaddrinfo for UDP only, so a STUN/TURN hostname is not returned once per
+socket type. The fork already de-duplicates the server lists and no longer
+re-queues an unsendable STUN request, which were the rest of this fix.
+
+--- a/src/steamnetworkingsockets/clientlib/steamnetworkingsockets_socketthread.cpp	2026-12-05 12:02:37.983986806 +0200
++++ b/src/steamnetworkingsockets/clientlib/steamnetworkingsockets_socketthread.cpp	2026-12-05 12:02:38.055986806 +0200
+@@ -4015,7 +4015,13 @@
+ 	hints.ai_flags = AI_ADDRCONFIG;
+ #endif
+ 	hints.ai_family = AF_UNSPEC;
+-	hints.ai_socktype = 0;
++	// GeneralsX @bugfix Android port 13/09/2026 Ask for UDP specifically. With 0,
++	// getaddrinfo returns one entry per socket type, so every resolved address is
++	// appended three times. Both callers resolve STUN/TURN servers, which ICE only
++	// ever speaks UDP to. This is hygiene, not the fix -- separate hostnames can
++	// still share an address -- so it goes with the de-duplication above, not
++	// instead of it.
++	hints.ai_socktype = SOCK_DGRAM;
+ 	hints.ai_protocol = 0;
+ 
+ 	addrinfo *result = NULL;

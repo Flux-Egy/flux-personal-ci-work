@@ -1,6 +1,4 @@
-// GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 1: ported unchanged from GeneralsOnline
-// (community-outpost/genonline-client, branch release/2026.11, commit befb25f5f), GPL-3.0-or-later like this project.
-// Flux changes, if any, are marked "Flux:".
+// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline genonline-client v2026.11.0-rc.4 (e0909b4) + POSIX PRs #3-#13, GPL-3.0-or-later like this project.
 #include "GameNetwork/PeerTransport/GnsPeerNetwork.h"
 #include "GameNetwork/PeerTransport/PeerTransport.h"
 
@@ -298,9 +296,7 @@ class GnsSignalingClient
 			(void)hConn;
 
 			std::vector<uint8_t> vecPayload(cbMsg);
-			// Flux: memcpy_s is MSVC-only; the vector is exactly cbMsg bytes, so memcpy is the same copy.
-			if (cbMsg > 0)
-				memcpy(vecPayload.data(), pMsg, (size_t)cbMsg);
+			memcpy(vecPayload.data(), pMsg, cbMsg); // GeneralsX @bugfix Flux Build 05/12/2026 memcpy_s is MSVC-only; vecPayload was sized to cbMsg just above
 
 			m_pOwner->Send(m_targetUserID, vecPayload);
 			return true;

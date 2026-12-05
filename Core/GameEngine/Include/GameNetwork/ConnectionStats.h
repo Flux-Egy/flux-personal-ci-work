@@ -1,3 +1,4 @@
+// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline genonline-client v2026.11.0-rc.4 (e0909b4) + POSIX PRs #3-#13, GPL-3.0-or-later like this project.
 /*
 **	Command & Conquer Generals Zero Hour(tm)
 **	Copyright 2025 Electronic Arts Inc.
@@ -15,10 +16,6 @@
 **	You should have received a copy of the GNU General Public License
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
-
-// GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 2 (measurement only): ported unchanged from
-// GeneralsOnline (community-outpost/genonline-client, release/2026.11, commit befb25f5f), GPL-3.0-or-later.
-
 
 #pragma once
 

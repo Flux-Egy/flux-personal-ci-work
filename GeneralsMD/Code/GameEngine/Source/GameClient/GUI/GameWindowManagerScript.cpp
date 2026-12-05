@@ -55,6 +55,9 @@
 #include "Common/GameMemory.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/FunctionLexicon.h"
+#if defined(GENONLINE)
+#include "Common/GOUIColors.h"
+#endif
 #include "GameClient/Display.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/Gadget.h"
@@ -263,7 +266,11 @@ static void readUntilSemicolon( File *fp, char *buffer, int maxBufLen )
 		fp->read(buffer + i, 1);
 
 		// make all whitespace characters spaces
+#if defined(GENONLINE)
+		if( isspace( (unsigned char)buffer[ i ] ) )
+#else
 		if( isspace( buffer[ i ] ) )
+#endif
 		{
 
 			if( start == FALSE )
@@ -527,12 +534,26 @@ static Bool parseScreenRect( const char *token, char *buffer,
 	// shrink or expand the screen region by the ratio of the current
 	// resolution divided by the creation resolution
 	//
+#if defined(GENONLINE)
+	// Away from the creation resolution an edge on its last pixel maps to the screen edge.
+	const Bool remapLastPixel = (Int)TheDisplay->getWidth() != createRes.x || (Int)TheDisplay->getHeight() != createRes.y;
+	const Int hiX = (remapLastPixel && screenRegion.hi.x == createRes.x - 1) ? createRes.x : screenRegion.hi.x;
+	const Int hiY = (remapLastPixel && screenRegion.hi.y == createRes.y - 1) ? createRes.y : screenRegion.hi.y;
+	// GenOnline @bugfix arcticdolphin 08/11/2026 Round the origin and scale the size as a whole, so equal layout sizes give equal pixel sizes.
+	const Int layoutWidth = hiX - screenRegion.lo.x;
+	const Int layoutHeight = hiY - screenRegion.lo.y;
+	screenRegion.lo.x = GameWindowManager::winScaleRounded( screenRegion.lo.x, TheDisplay->getWidth(), createRes.x );
+	screenRegion.lo.y = GameWindowManager::winScaleRounded( screenRegion.lo.y, TheDisplay->getHeight(), createRes.y );
+	screenRegion.hi.x = screenRegion.lo.x + GameWindowManager::winScaleRounded( layoutWidth, TheDisplay->getWidth(), createRes.x );
+	screenRegion.hi.y = screenRegion.lo.y + GameWindowManager::winScaleRounded( layoutHeight, TheDisplay->getHeight(), createRes.y );
+#else
 	Real xScale = (Real)TheDisplay->getWidth() / (Real)createRes.x;
 	Real yScale = (Real)TheDisplay->getHeight() / (Real)createRes.y;
 	screenRegion.lo.x = (Int)((Real)screenRegion.lo.x * xScale);
 	screenRegion.lo.y = (Int)((Real)screenRegion.lo.y * yScale);
 	screenRegion.hi.x = (Int)((Real)screenRegion.hi.x * xScale);
 	screenRegion.hi.y = (Int)((Real)screenRegion.hi.y * yScale);
+#endif
 	// GeneralsX @feature Android port 01/10/2026 The launcher's interface scale, for the layouts it
 	// applies to (GXUiScale.h). Before the parent-relative conversion below, which then sees the
 	// parent where it was actually put.
@@ -626,6 +647,12 @@ static Bool parseFont( const char *token, WinInstanceData *instData,
 	// GeneralsX @feature Android port 01/10/2026 Text grows with a scaled layout (GXUiScale.h).
 	fontSize = GXUiScale::scaleFontSize( fontSize );
 
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 08/11/2026 Layout text scales with the screen height like the layout rows.
+	if( GameWindowManager::winUseLegacyLayoutFonts() == FALSE )
+		fontSize = GameWindowManager::winScaleLayoutFontSize( fontSize );
+
+#endif
 	if( TheFontLibrary )
 	{
 		GameFont *font = TheFontLibrary->getFont( AsciiString(fontName), fontSize, fontBold );
@@ -997,6 +1024,11 @@ static Bool parseTooltipText( const char *token, WinInstanceData *instData,
 	if(strlen( ptr ) == 1 )
 		return TRUE;
 	c = strtok( ptr, stringSeps );  // value
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 24/11/2026 An empty string leaves no token and crashed the layout parser.
+	if( c == nullptr )
+		return TRUE;
+#endif
 	if( strlen( c ) >= MAX_TEXT_LABEL )
 	{
 
@@ -1125,6 +1157,13 @@ static Bool parseTextColor( const char *token, WinInstanceData *instData,
 		c = strtok( nullptr, seps );  // value
 		scanUnsignedInt( c, a );
 		textData->color = GameMakeColor( r, g, b, a );
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 27/11/2026 The hover green and the disabled grey of the layouts show as those colours of the theme.
+		if( i == 2 && r == 186 && g == 255 && b == 12 )
+			textData->color = GOUIColor( GOUICOLOR_HILITE, textData->color );
+		else if( i == 1 && r == 133 && g == 137 && b == 197 )
+			textData->color = GOUIColor( GOUICOLOR_DISABLED, textData->color );
+#endif
 
 		// border color
 		c = strtok( nullptr, seps );  // label
@@ -1163,8 +1202,14 @@ static Bool parseStaticTextData( const char *token, WinInstanceData *instData,
 	// These are initialized here because any TextData constructor would never get called.
 	// The behavior with these defaults is the same as it was before these members were added.
 	textData->centeredVertically = TRUE;
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 08/11/2026 Text margins scale with the screen height.
+	textData->leftMargin = GameWindowManager::winScaleLayoutSize( 7 );
+	textData->topMargin = GameWindowManager::winScaleLayoutSize( 7 );
+#else
 	textData->leftMargin = 7;
 	textData->topMargin = 7;
+#endif
 
 	return TRUE;
 
@@ -1350,6 +1395,11 @@ static Bool parseDrawData( const char *token, WinInstanceData *instData,
 			drawData->image = TheMappedImageCollection->findImageByName( AsciiString( c ) );
 		else
 			drawData->image = nullptr;
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 27/11/2026 A hover image the installed art lacks falls back to the enabled image of its slot, so the control stays visible under the mouse.
+		if( drawData->image == nullptr && strcmp( c, "NoImage" ) != 0 && drawData == &instData->m_hiliteDrawData[ i ] )
+			drawData->image = instData->m_enabledDrawData[ i ].image;
+#endif
 		// COLOR: R G B A
 		c = strtok( nullptr, seps );  // label
 		c = strtok( nullptr, seps );  // value

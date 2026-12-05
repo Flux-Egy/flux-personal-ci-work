@@ -1079,7 +1079,12 @@ static void StartPressed()
 	}
 	else
 	{
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/11/2026 The map name hides the folders of the user.
+		mapDisplayName = getMapNameFromPath(myGame->getMap());
+#else
 		mapDisplayName.format(L"%hs", myGame->getMap().str());
+#endif
 		willTransfer = WouldMapTransfer(myGame->getMap());
 	}
 	for( int i = 0; i < MAX_SLOTS; i++ )
@@ -2251,6 +2256,10 @@ void WOLGameSetupMenuInit( WindowLayout *layout, void *userData )
 	//TheGameSpyInfo->registerTextWindow(listboxGameSetupChat);
 
 	//The dialog needs to react differently depending on whether it's the host or not.
+#if defined(GENONLINE)
+	// TODO_GENONLINE
+	//TheGameSpyInfo->registerTextWindow(listboxGameSetupChat);
+#endif
 	TheMapCache->updateCache();
 
 	// TODO_NGMP
@@ -3340,7 +3349,12 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 										}
 										else
 										{
+#if defined(GENONLINE)
+											// GenOnline @bugfix arcticdolphin 09/11/2026 The map name hides the folders of the user.
+											mapDisplayName = getMapNameFromPath(game->getMap());
+#else
 											mapDisplayName.format(L"%hs", TheGameState->getMapLeafName(game->getMap()).str());
+#endif
 											willTransfer = WouldMapTransfer(game->getMap());
 										}
 										if (willTransfer)
@@ -3498,7 +3512,12 @@ void WOLGameSetupMenuUpdate( WindowLayout * layout, void *userData)
 									}
 									else
 									{
+#if defined(GENONLINE)
+										// GenOnline @bugfix arcticdolphin 09/11/2026 The map name hides the folders of the user.
+										mapDisplayName = getMapNameFromPath(game->getMap());
+#else
 										mapDisplayName.format(L"%hs", game->getMap().str());
+#endif
 										willTransfer = WouldMapTransfer(game->getMap());
 									}
 									UnicodeString text;

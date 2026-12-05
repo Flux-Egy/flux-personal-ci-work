@@ -1161,6 +1161,7 @@ set(GAMEENGINE_SRC
     Source/GameNetwork/WOLBrowser/WebBrowser.cpp
 #    Source/Precompiled/PreRTS.cpp
 )
+include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/core-gameengine.cmake)
 
 if(RTS_GAMEMEMORY_ENABLE)
     # Uses the original Game Memory implementation.

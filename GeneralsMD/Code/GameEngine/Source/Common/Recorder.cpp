@@ -69,7 +69,14 @@ extern NGMPGame* TheNGMPGame;
 #include "Common/RandomValue.h"
 #include "Common/CRCDebug.h"
 #include "Common/OptionPreferences.h"
+#if defined(GENONLINE)
+#include "Common/LocalApiLive.h"
+#include "Common/StatsExporter.h"
+#endif
 #include "Common/version.h"
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineGameHooks.h"
+#endif
 
 // TheSuperHackers @build fighter19 11/02/2026 POSIX CopyFile implementation for Linux
 #ifndef _WIN32
@@ -489,12 +496,22 @@ void RecorderClass::updatePlayback() {
  * reaching the end of the playback file.
  */
 void RecorderClass::stopPlayback() {
+#if defined(GENONLINE)
+	// playback files live in the replay dir and m_currentReplayFilename is a bare name
+	AsciiString finishedReplayPath = getReplayDir();
+	finishedReplayPath.concat(m_currentReplayFilename);
+
+#endif
 	if (m_file != nullptr) {
 		m_file->close();
 		m_file = nullptr;
 	}
 	m_fileName.clear();
 
+#if defined(GENONLINE)
+	LocalApiLiveMatchEnded(finishedReplayPath, TRUE);
+
+#endif
 	if (!m_doingAnalysis)
 	{
 		TheGameLogic->exitGame();
@@ -537,6 +554,10 @@ void RecorderClass::updateRecord()
 				stopRecording();
 				needFlush = FALSE;
 			}
+#if defined(GENONLINE)
+			// Single player is never recorded, and this is a no-op if stopRecording() already sent ENDED
+			LocalApiLiveMatchEnded(AsciiString::TheEmptyString, FALSE);
+#endif
 			m_fileName.clear();
 		} else {
 			if (m_file != nullptr) {
@@ -576,11 +597,32 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 	m_fileName = getLastReplayFileName();
 	m_fileName.concat(getReplayExtention());
 	filepath.concat(m_fileName);
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 21/11/2026 Lock the replay while it is written, a second instance on the same profile then records nothing
+	m_file = TheFileSystem->openFile(filepath.str(), File::WRITE | File::BINARY | File::EXCLUSIVE);
+#else
 	m_file = TheFileSystem->openFile(filepath.str(), File::WRITE | File::BINARY);
+#endif
 	if (m_file == nullptr) {
 		DEBUG_ASSERTCRASH(m_file != nullptr, ("Failed to create replay file"));
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 21/11/2026 The game carries on without recording when the replay file is locked or cannot be created
+		DEBUG_LOG(("RecorderClass::startRecording: Cannot open %s, this game is not recorded", filepath.str()));
+#endif
 		return;
 	}
+#if defined(GENONLINE)
+
+	// GenOnline @feature arcticdolphin 21/11/2026 The replay file belongs to this game now, so a stats file of the previous game is stale, and this game records its stats
+	{
+		AsciiString staleStatsPath;
+		StatsExporterGetStatsPathForReplay(staleStatsPath, filepath);
+		DeleteFile(staleStatsPath.str());
+		if (StatsExporterLiveRecordingEnabled())
+			StatsExporterBeginRecording();
+	}
+
+#endif
 	// TheSuperHackers @info the null terminator needs to be ignored to maintain retail replay file layout
 	m_file->writeFormat("%s", s_genrep);
 
@@ -662,7 +704,16 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 			// dereference crashed the instant a P2P match actually started
 			// (TheNetwork non-null, TheLAN null -> this branch), right as
 			// GameLogic::update() kicked off recording for the new match.
-#if defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
+			// GeneralsX @feature Flux Build 05/12/2026 GO port: the live online game comes from GO's hooks.
+			GameInfo *onlineGame = GetOnlineGameHooks()->getGameInfo();
+			if (onlineGame)
+			{
+				theSlotList = GameInfoToAsciiString(onlineGame);
+				localIndex = onlineGame->getLocalSlotNum();
+			}
+			else
+#elif defined(GENERALS_ONLINE)
 			if (TheNGMPGame)
 			{
 				theSlotList = GameInfoToAsciiString(TheNGMPGame);
@@ -764,11 +815,28 @@ void RecorderClass::stopRecording() {
 		}
 	}
 	if (m_file != nullptr) {
+#if defined(GENONLINE)
+		AsciiString finishedReplayPath = getReplayDir();
+		finishedReplayPath.concat(m_fileName);
+
+#endif
 		m_file->close();
 		m_file = nullptr;
 
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 21/11/2026 Write the stats file next to the finished replay before it is archived and before the replay upload hook
+		if (StatsExporterIsActive())
+			ExportGameStatsJSON(getReplayDir(), m_fileName);
+
+#endif
 		if (m_archiveReplays)
 			archiveReplay(m_fileName);
+#if defined(GENONLINE)
+		// upload
+		GetOnlineGameHooks()->onReplayWritten(finishedReplayPath);
+
+		LocalApiLiveMatchEnded(finishedReplayPath, FALSE);
+#endif
 
 #if defined(GENERALS_ONLINE)
 		// GeneralsX @feature Android port 02/10/2026 An online match's replay goes to the
@@ -811,6 +879,17 @@ void RecorderClass::archiveReplay(AsciiString fileName)
 
 	if (!CopyFile(sourcePath.str(), destPath.str(), FALSE))
 		DEBUG_LOG(("RecorderClass::archiveReplay: Failed to copy %s to %s", sourcePath.str(), destPath.str()));
+#if defined(GENONLINE)
+
+	// GenOnline @feature arcticdolphin 21/11/2026 The stats file travels with its replay, a missing one is fine
+	{
+		AsciiString sourceStatsPath;
+		AsciiString destStatsPath;
+		StatsExporterGetStatsPathForReplay(sourceStatsPath, sourcePath);
+		StatsExporterGetStatsPathForReplay(destStatsPath, destPath);
+		CopyFile(sourceStatsPath.str(), destStatsPath.str(), FALSE);
+	}
+#endif
 }
 
 /**
@@ -2005,8 +2084,13 @@ AsciiString RecorderClass::getLastReplayFileName()
 		GameInfo *game = nullptr;
 		if (TheLAN)
 			game = TheLAN->GetMyGame();
+#if defined(GENONLINE)
+		else if (GetOnlineGameHooks()->isLoggedIn())
+			game = GetOnlineGameHooks()->getGameInfo();
+#else
 		else if (TheGameSpyInfo)
 			game = TheGameSpyGame;
+#endif
 		if (game)
 		{
 			AsciiString players;

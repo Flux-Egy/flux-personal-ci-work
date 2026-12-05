@@ -1,6 +1,4 @@
-// GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul phase 1: ported unchanged from GeneralsOnline
-// (community-outpost/genonline-client, branch release/2026.11, commit befb25f5f), GPL-3.0-or-later like this project.
-// Flux changes, if any, are marked "Flux:".
+// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline genonline-client v2026.11.0-rc.4 (e0909b4) + POSIX PRs #3-#13, GPL-3.0-or-later like this project.
 #pragma once
 
 #include <cstddef>
@@ -61,6 +59,8 @@ public:
 	/// Sends a packet that starts with its channel byte, returns k_peerSendOK on success.
 	virtual int SendFramed(const uint8_t* data, size_t len, int sendFlags) = 0;
 	virtual void Flush() = 0;
+	/// The reliable bytes that wait to be sent or acknowledged, negative when the transport cannot count them.
+	virtual int GetPendingReliableBytes() const { return -1; }
 
 	/// False when the packets of the transport arrive through one queue that all its connections share.
 	virtual bool ReceivesPerConnection() const = 0;

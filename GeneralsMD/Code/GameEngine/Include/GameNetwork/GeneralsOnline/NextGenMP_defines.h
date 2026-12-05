@@ -1,6 +1,8 @@
 #pragma once
 
-#if !defined(GENERALS_ONLINE)
+// GeneralsX @build Flux Build 05/12/2026 GO port: GENONLINE builds keep the macros below (display, widescreen,
+// gameplay switches) but not GENERALS_ONLINE itself, which selects the old port's network code.
+#if !defined(GENERALS_ONLINE) && !defined(GENONLINE)
 #define GENERALS_ONLINE
 #endif
 
@@ -76,7 +78,10 @@ void showNotificationBox(AsciiString nick, UnicodeString message, bool bPlaySoun
 // GENERALS_ONLINE_HIGH_FPS_LIMIT, _FRAME_MULTIPLIER and _RENDER also come from the build
 // system, for the same reason as _SERVER: Core uses them and cannot include this header.
 
-#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
+#if defined(GENONLINE)
+// GeneralsX @build Flux Build 05/12/2026 GO port: GeneralsOnline owns FRAME_GROUPING_CAP (GenOnlineDefines.h, set from the
+// service's network settings in ConnectionManager.cpp).
+#elif defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
 static int FRAME_GROUPING_CAP = 32;
 #else
 static int FRAME_GROUPING_CAP = 64;

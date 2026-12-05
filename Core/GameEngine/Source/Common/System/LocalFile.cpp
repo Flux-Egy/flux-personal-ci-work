@@ -55,6 +55,10 @@
 #include <unistd.h>
 #endif
 #include <sys/stat.h>
+#if defined(GENONLINE) && defined(_WIN32)
+// GenOnline @fix bobtista 03/12/2026 share.h and _fsopen exist only in the Windows runtime.
+#include <share.h>
+#endif
 #include <stdlib.h>
 #include <ctype.h>
 
@@ -196,6 +200,12 @@ Bool LocalFile::open( const Char *filename, Int access, size_t bufferSize )
 		mode = binary ? "rb" : "r";
 	}
 
+#if defined(GENONLINE) && defined(_WIN32)
+	// GenOnline @feature arcticdolphin 21/11/2026 The replay is locked while the game writes it
+	if (m_access & EXCLUSIVE)
+		m_file = _fsopen(filename, mode, _SH_DENYRW);
+	else
+#endif
 	m_file = fopen(filename, mode);
 	if (m_file == nullptr)
 	{
@@ -753,9 +763,22 @@ char* LocalFile::readEntireAndClose()
 	UnsignedInt fileSize = size();
 	char* buffer = NEW char[fileSize];
 
+#if defined(GENONLINE)
+	const Int bytesRead = read(buffer, fileSize);
+#else
 	read(buffer, fileSize);
+#endif
 
 	close();
 
+#if defined(GENONLINE)
+	// a short read leaves uninitialized bytes in the buffer, which callers would parse as file content
+	if (bytesRead < 0 || (UnsignedInt)bytesRead != fileSize)
+	{
+		delete[] buffer;
+		return nullptr;
+	}
+
+#endif
 	return buffer;
 }

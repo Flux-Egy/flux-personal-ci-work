@@ -33,6 +33,19 @@
 #include "GameClient/GameFont.h"
 #include "GameClient/View.h"
 
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port: TheSuperHackers' screenshot formats and JPEG quality, which GeneralsOnline's menus use.
+enum ScreenshotFormat
+{
+	SCREENSHOT_JPEG,
+	SCREENSHOT_PNG,
+
+	SCREENSHOT_FORMAT_COUNT
+};
+
+constexpr const Int DEFAULT_JPEG_QUALITY = 80;
+#endif
+
 struct ShroudLevel
 {
 	Short m_currentShroud;		///< A Value of 1 means shrouded.  0 is not.  Negative is the count of people looking.
@@ -97,6 +110,11 @@ public:
 #endif
 
 	//---------------------------------------------------------------------------------------
+	// Display scaling methods
+	Real getWidthScale();
+	Real getHeightScale();
+
+	//---------------------------------------------------------------------------------------
 	// View management
 	virtual void attachView( View *view );												///< Attach the given view to the world
 	virtual View *getFirstView() { return m_viewList; }				///< Return the first view of the world
@@ -117,7 +135,13 @@ public:
 	// Drawing management
 	virtual void setClipRegion( IRegion2D *region ) = 0;	///< Set clip rectangle for 2D draw operations.
 	virtual	Bool isClippingEnabled() = 0;
+#if defined(GENONLINE)
+	virtual	void enableClipping(Bool onoff) = 0;
+	// GenOnline @feature arcticdolphin 08/11/2026 Read back the clip rectangle so a draw can restore it.
+	virtual Bool getClipRegion(IRegion2D* /*region*/) { return FALSE; }	///< Fill the clip rectangle, FALSE when the display does not track one.
+#else
 	virtual	void enableClipping( Bool onoff ) = 0;
+#endif
 
 	// TheSuperHackers @performance Batching 2D draw operations to reduce state changes and draw call overhead.
 	virtual void beginBatch(); 									///< start batching 2D draw operations.
@@ -179,6 +203,10 @@ public:
 	virtual void preloadTextureAssets( AsciiString texture ) = 0;	///< preload texture asset
 
 	virtual void takeScreenShot() = 0;										///< saves screenshot to a file
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port: Flux saves its own screenshot format for now; format and quality are taken for GO's menus.
+	virtual void takeScreenShot(ScreenshotFormat format, Int jpegQuality = DEFAULT_JPEG_QUALITY) { (void)format; (void)jpegQuality; takeScreenShot(); }
+#endif
 	virtual void toggleMovieCapture() = 0;							///< starts saving frames to an avi or frame sequence
 	virtual void toggleLetterBox() = 0;										///< enabled letter-boxed display
 	virtual void enableLetterBox(Bool enable) = 0;						///< forces letter-boxed display on/off
@@ -190,6 +218,10 @@ public:
 	virtual void setCinematicTextFrames( Int frames ) { m_cinematicTextFrames = frames; }
 
 	virtual Real getAverageFPS() = 0;	///< returns the average FPS.
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port: the 1% low FPS GeneralsOnline's network overlay shows; the average where a display does not track it.
+	virtual Real getLow1PercentFPS() { return getAverageFPS(); }
+#endif
 	virtual Real getCurrentFPS() = 0;	///< returns the current FPS.
 	virtual Int getLastFrameDrawCalls() = 0;  ///< returns the number of draw calls issued in the previous frame
 

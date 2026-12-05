@@ -44,9 +44,16 @@ public:
 	CustomMatchPreferences();
 	virtual ~CustomMatchPreferences() override;
 
+#if !defined(GENONLINE) // GeneralsX @build Flux Build 05/12/2026 GO port: GeneralsOnline keeps the lobby name as Unicode only
 	AsciiString getLastLobbyName() const;
 	void setLastLobbyName(const AsciiString& name);
+#endif
 
+#if defined(GENONLINE)
+	UnicodeString getLastLobbyName() const;
+	void setLastLobbyName(const UnicodeString& name);
+
+#endif
 	void setLastLadder(const AsciiString& addr, UnsignedShort port);
 	AsciiString getLastLadderAddr();
 	UnsignedShort getLastLadderPort();

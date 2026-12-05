@@ -396,6 +396,11 @@ public:  // ********************************************************************
 	virtual void messageColor( const RGBColor *rgbColor, UnicodeString format, ... );	///< display a colored message to the user
 	virtual void messageNoFormat( const UnicodeString& message ); ///< display a message to the user
 	virtual void messageNoFormat( const RGBColor *rgbColor, const UnicodeString& message ); ///< display a colored message to the user
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port: GO's chat line without a varargs format (ARM64-safe, see ConnectionManager::processChat).
+	// The chat flag styles the line once GO's in-game chat display is ported (phase 6); until then it is a plain coloured line.
+	virtual void messageNoFormat( bool bIsChatMsg, const RGBColor *rgbColor, const UnicodeString& message );
+#endif
 	virtual void message( UnicodeString format, ... );				  ///< display a message to the user
 	virtual void message( AsciiString stringManagerLabel, ... );///< display a message to the user
 	virtual void toggleMessages() { m_messagesOn = 1 - m_messagesOn; }	///< toggle messages on/off
@@ -621,6 +626,17 @@ public:  // ********************************************************************
 
 	void setDrawRMBScrollAnchor(Bool b) { m_drawRMBScrollAnchor = b; }
 	void setMoveRMBScrollAnchor(Bool b) { m_moveRMBScrollAnchor = b; }
+
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline's unit information scale (health bars, pips and icons follow the resolution and the camera height).
+	Real m_unitInfoResolutionScaleFactor;
+	Real m_healthResolutionScaleFactor;
+
+	void calcUnitInfoScaleFactor();
+
+	Real getUnitInfoScaleFactor();
+	Real getUnitHealthbarScaleFactor();
+#endif
 
 private:
 	virtual Int getIdleWorkerCount();

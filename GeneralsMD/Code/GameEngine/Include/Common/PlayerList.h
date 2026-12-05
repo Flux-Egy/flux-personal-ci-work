@@ -165,6 +165,7 @@ public:
 		asking the network about a player has to come through here first.
 	*/
 	Int getSlotIndex(Int playerIndex) const;
+	Player *getPlayerFromSlotIndex(Int slotIndex) const; ///< GeneralsX @feature Flux Build 05/12/2026 GO port (newer TheSuperHackers API that GeneralsOnline calls)
 
 protected:
 

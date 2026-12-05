@@ -24,6 +24,7 @@
 #include "GameClient/GXUiScale.h"
 #include "GameClient/Display.h"
 #include "Common/GXSafeArea.h"
+#include "GameClient/GlobalLanguage.h"	// GeneralsX @feature Flux Build 05/12/2026 v1.5 12225 ResolutionFontAdjustment
 #include "Common/FileSystem.h"
 #include "Common/file.h"
 
@@ -307,7 +308,9 @@ static const char *const kShellLayouts[] =
 	"WOLQuickMatchMenu.wnd", "WOLLoginMenu.wnd", "PopupHostGame.wnd", "PopupJoinGame.wnd", "PopupPlayerInfo.wnd",
 	"WOLBuddyOverlay.wnd", "WOLLadderScreen.wnd", "WOLMessageWindow.wnd", "WOLStatusMenu.wnd", "PopupGameSpyCreateGame.wnd",
 	"PopupLadderSelect.wnd", "PopupLocaleSelect.wnd", "PopupLadderDetails.wnd", "WOLQMScoreScreen.wnd",
-	"WOLCustomScoreScreen.wnd", nullptr
+	"WOLCustomScoreScreen.wnd",
+	// GeneralsX @feature Flux Build 05/12/2026 v1.5 12225 the PC client's Options window and message boxes, 1:1
+	"OptionsMenu.wnd", "MessageBox.wnd", nullptr
 };
 
 static Bool isShellLayout( const char *layoutFile )
@@ -319,36 +322,41 @@ static Bool isShellLayout( const char *layoutFile )
 	return FALSE;
 }
 
-// The shell transform for content reaching exUnits / eyUnits (800x600 units) from the layout's centre.
+// GeneralsX @feature Flux Build 05/12/2026 v1.5 12225 The GeneralsOnline PC client's layout scaling, 1:1: the
+// 800x600 layout is stretched over the screen on each axis (parseScreenRect's x W/800, y H/600) and its text grows
+// with the screen height by the ResolutionFontAdjustment share (GenOnline GameWindowManager::winScaleLayoutFontSize).
+// The one phone change: the stretch covers the safe area, so nothing sits under the camera cutout or the rounded
+// corners. exUnits / eyUnits / userK are no longer used (the old centre-uniform mode kept a 4:3 box in the middle).
+static Real goLayoutFontK( Real heightPx )
+{
+	Real adjustment = 0.7f;
+	if( TheGlobalLanguageData != nullptr )
+		adjustment = TheGlobalLanguageData->getResolutionFontSizeAdjustment();
+	return fmaxf( 0.5f, 1.0f + ( heightPx / 600.0f - 1.0f ) * adjustment );
+}
+
 static void shellTransform( Real exUnits, Real eyUnits, Real userK, GXUiScale::Transform &t, Real *ext )
 {
+	(void)exUnits; (void)eyUnits; (void)userK;
 	const Real w = fmaxf( 1.0f, (Real)TheDisplay->getWidth() ), h = fmaxf( 1.0f, (Real)TheDisplay->getHeight() ); // GeneralsX @bugfix Flux Build 05/12/2026 v1.5 no division by a zero display
-	const Real pa = GXUiScale::pixelAspect();
 	Real l = (Real)GXSafeArea::leftPx(), r = (Real)GXSafeArea::rightPx();
 	Real tp = (Real)GXSafeArea::topPx(), b = (Real)GXSafeArea::bottomPx();
 	if( w - l - r < w * 0.5f ) { l = 0.0f; r = 0.0f; }
 	if( h - tp - b < h * 0.5f ) { tp = 0.0f; b = 0.0f; }
 	const Real safeW = w - l - r, safeH = h - tp - b;
-	// The whole 800x600 picture fits the safe area at the base scale; the user's scale grows it only as far
-	// as the layout's own content still fits.
-	const Real base = fminf( h / 600.0f, fminf( pa * safeW / 800.0f, safeH / 600.0f ) );
-	const Real fitY = safeH * 0.5f / fmaxf( eyUnits, 1.0f );
-	const Real fitX = pa * safeW * 0.5f / fmaxf( exUnits, 1.0f );
-	const Real s = fmaxf( 0.1f, fminf( base * userK, fmaxf( base, fminf( fitX, fitY ) ) ) );
-	const Real sx = s / pa;
-	const Real cx = l + safeW * 0.5f, cy = tp + safeH * 0.5f;
+	const Real sx = safeW / 800.0f, sy = safeH / 600.0f;
 	t.active = TRUE;
-	t.kx = sx * 800.0f / w;
-	t.ky = s * 600.0f / h;
-	t.addX = ( cx - 400.0f * sx ) / w;
-	t.addY = ( cy - 300.0f * s ) / h;
-	t.fontK = s * 0.9f; // GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 this port's fonts run wider than the PC's: at x s the labels were cut (Select Map, tabs)
+	t.kx = safeW / w;
+	t.ky = safeH / h;
+	t.addX = l / w;
+	t.addY = tp / h;
+	t.fontK = goLayoutFontK( safeH );
 	t.unitX = sx;
-	t.unitY = s;
-	t.originX = cx - 400.0f * sx;
-	t.originY = cy - 300.0f * s;
+	t.unitY = sy;
+	t.originX = l;
+	t.originY = tp;
 	if( ext )
-		*ext = fmaxf( 0.0f, ( safeW - 800.0f * sx ) * 0.5f );
+		*ext = 0.0f;
 }
 
 namespace GXUiScale

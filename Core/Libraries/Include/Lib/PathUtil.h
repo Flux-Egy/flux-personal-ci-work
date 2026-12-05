@@ -62,3 +62,29 @@ inline const wchar_t* getExtension(const wchar_t* path)
 
 	return lastDot;
 }
+
+// GeneralsX @build Flux Build 05/12/2026 GO port: helpers from TheSuperHackers' newer PathUtil.h that GeneralsOnline calls.
+// Returns true for either separator. Game data paths carry '\\' on every platform.
+template <typename T> Bool isPathSeparator(T ch)
+{
+	return ch == '/' || ch == '\\';
+}
+
+// Returns a pointer to the last path separator of the given path.
+template <typename T> T* getLastPathSeparator(T* path)
+{
+	T* last = nullptr;
+	for (; *path; ++path)
+	{
+		if (isPathSeparator(*path))
+			last = path;
+	}
+	return last;
+}
+
+// Returns the file name after the last path separator or the whole path as is if none was found.
+template <typename T> T* getFileName(T* path)
+{
+	T* lastSeparator = getLastPathSeparator(path);
+	return lastSeparator ? lastSeparator + 1 : path;
+}

@@ -148,6 +148,7 @@ public:
 	bool HasLegacyFrameAdvanced(void) { return m_frameLegacy != m_frameLegacyLast; }
 #endif
 
+// GeneralsX @build Flux Build 05/12/2026 GO port: GeneralsOnline's GENONLINE copy of the getters above is left out (Flux has them already).
 	//---------------------------------------------------------------------------
 	virtual void setTeamColor( Int red, Int green, Int blue ) = 0;  ///< @todo superhack for demo, remove!!!
 

@@ -6,6 +6,7 @@
 enum eFontWeights
 {
   FW_NORMAL = 400,
+  FW_SEMIBOLD = 600, // GeneralsX @build Flux Build 05/12/2026 GO port: GO UI font weights
   FW_BOLD = 700
 };
 

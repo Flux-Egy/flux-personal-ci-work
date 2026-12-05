@@ -150,6 +150,10 @@ enum CrushSquishTestType CPP_11(: Int)
 	TEST_CRUSH_OR_SQUISH
 };
 
+#if defined(GENONLINE)
+const Real defaultHealthBoxHeight = 3.0f; ///< GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline's health bar sizing (Drawable.cpp)
+#endif
+
 
 // ---------------------------------------------------
 /**

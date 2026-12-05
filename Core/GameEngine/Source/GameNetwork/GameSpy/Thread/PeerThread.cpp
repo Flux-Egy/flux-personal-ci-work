@@ -30,6 +30,9 @@
 // Author: Matthew D. Campbell, June 2002
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+// GeneralsX @build Flux Build 05/12/2026 GO port: a GENONLINE build compiles GeneralsOnline's copy of this file
+// (Core/GameEngine/Source/GameNetwork/Online/GameSpy), so this one is empty there.
+#if !defined(GENONLINE)
 
 #include "Common/Registry.h"
 #include "Common/OptionPreferences.h"
@@ -2989,3 +2992,4 @@ static void listingGamesCallback(PEER peer, PEERBool success, const char * name,
 
 //-------------------------------------------------------------------------
 
+#endif // !GENONLINE
