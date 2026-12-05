@@ -507,6 +507,11 @@ void StdBIGFileSystem::init() {
 
 #if RTS_ZEROHOUR
 	loadBaseGeneralsAssetsForZH(this, primaryAssetsDirectory);
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 2: GeneralsOnline's data pack (screens, UI images, UI-only
+	// INI; GenOnline/data) over the retail archives, below managed mods. The launcher extracts it to GenOnline/.
+	tryLoadBigFiles(this, AsciiString("GenOnline"), "genonline", TRUE);
+#endif
 #else
 	// GeneralsX @feature Android port 18/10/2026 Pictures Generals lacks, from the Zero Hour install:
 	// its TexturesZH.big mounted below every Generals archive (no overwrite), so it only answers for

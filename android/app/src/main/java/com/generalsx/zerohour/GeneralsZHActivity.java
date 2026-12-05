@@ -683,7 +683,8 @@ public class GeneralsZHActivity extends SDLActivity {
                 if (rel.startsWith("/")) rel = rel.substring(1);
                 if (rel.isEmpty()) return;
                 File dest = new File(destRoot, rel);
-                boolean alwaysOverwrite = rel.startsWith(ALWAYS_OVERWRITE_PREFIX);
+                // GeneralsX @feature Flux Build 05/12/2026 GO port phase 2: GenOnline/ holds the GO data pack we ship.
+                boolean alwaysOverwrite = rel.startsWith(ALWAYS_OVERWRITE_PREFIX) || rel.startsWith("GenOnline/");
                 if (dest.exists() && !alwaysOverwrite) return;
                 File parent = dest.getParentFile();
                 if (parent != null && !parent.exists() && !parent.mkdirs()) {

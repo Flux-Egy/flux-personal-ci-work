@@ -42,7 +42,24 @@ std::string Describe(const char* operation, unsigned long code)
 	return std::string("[Connection] Credentials ") + operation + " failed (" + std::to_string(code) + "), kept for this session only";
 }
 
-#if !defined(_WIN32)
+#if defined(__ANDROID__)
+// GeneralsX @feature Flux Build 05/12/2026 GO port phase 2: the file lives in the app's private storage
+// (GenOnlineClientFile::RootFolder), which Android's app sandbox keeps from every other app, so the login
+// is kept as is, like other Android apps keep theirs. Without it the player signs in on every start.
+bool Protect(const std::string& plain, std::string& blob, unsigned long& error)
+{
+	error = 0;
+	blob = plain;
+	return true;
+}
+
+bool Unprotect(const std::string& blob, std::string& plain, unsigned long& error)
+{
+	error = 0;
+	plain = blob;
+	return true;
+}
+#elif !defined(_WIN32)
 // Protect the file with the macOS keychain or the Linux secret service. Until then
 // nothing is written and the login stays in memory for this session.
 bool Protect(const std::string& plain, std::string& blob, unsigned long& error)

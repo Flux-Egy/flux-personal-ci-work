@@ -8,6 +8,9 @@
 #include <cstdlib>
 #include <unistd.h>
 #endif
+#if defined(__ANDROID__)
+#include <SDL3/SDL_system.h>	// GeneralsX @build Flux Build 05/12/2026 GO port phase 2: SDL_GetAndroidInternalStoragePath
+#endif
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -170,7 +173,13 @@ std::wstring RootFolder()
 #if !defined(_WIN32)
 	// The per user application data folder of macOS and of the XDG layout on Linux.
 	std::filesystem::path folder;
-#if defined(__APPLE__)
+#if defined(__ANDROID__)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 2: the app's private storage (files/genonline); only
+	// Flux can read it, so the GO login and settings never land on shared storage.
+	const char* internal = SDL_GetAndroidInternalStoragePath();
+	if (internal != nullptr && internal[0] != '\0')
+		folder = internal;
+#elif defined(__APPLE__)
 	const char* home = getenv("HOME");
 	if (home != nullptr && home[0] != '\0')
 		folder = std::filesystem::path(home) / "Library" / "Application Support";

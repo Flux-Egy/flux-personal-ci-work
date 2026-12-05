@@ -2071,10 +2071,21 @@ void ShellGameLoadScreen::initCredit()
 	m_creditSkipped = FALSE;
 }
 
+#if !defined(_WIN32)
+// GeneralsX @feature Flux Build 05/12/2026 GO port phase 6: SDL3's call, declared here so Core needs no SDL header.
+extern "C" uint32_t SDL_GetMouseState(float *x, float *y);
+#endif
+
 void ShellGameLoadScreen::pollCreditSkip()
 {
 	// A fresh Esc press only because a key still held from skipping the intro must be released first
+#if defined(_WIN32)
 	const Bool escDown = GetForegroundWindow() == ApplicationHWnd && (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+#else
+	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 6: Android has no Esc key; a touch (SDL's mouse
+	// emulation) skips the credits, with the same press-after-release rule.
+	const Bool escDown = SDL_GetMouseState(nullptr, nullptr) != 0;
+#endif
 	if (!escDown)
 	{
 		m_creditEscArmed = TRUE;

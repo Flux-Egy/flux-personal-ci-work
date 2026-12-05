@@ -265,6 +265,14 @@ cp -R "${STAGING}/fonts" "${ASSETS}/fonts"
 # Times New Roman and Generals with it, as the GeneralsOnline PC client does.
 cp "${PROJECT_ROOT}/resources/fonts/IBMPlex/"* "${ASSETS}/fonts/"
 
+# GeneralsX @feature Flux Build 05/12/2026 GO port phase 2: GeneralsOnline's screens, UI images and UI-only INI
+# (GenOnline/data) packed into one BIG archive. Zero Hour mounts GenOnline/*.big over the retail archives in a GO
+# build (StdBIGFileSystem.cpp); Generals never opens that folder.
+rm -rf "${ASSETS}/GenOnline"
+mkdir -p "${ASSETS}/GenOnline"
+python3 -I "${PROJECT_ROOT}/GenOnline/tools/pack_genonline_data.py" zerohour flux "${ASSETS}/GenOnline"
+mv "${ASSETS}/GenOnline/genonline_zerohour@flux.gpk" "${ASSETS}/GenOnline/genonline_zerohour.big"
+
 # dxvk.conf — tuned translation-layer defaults (16x aniso, quiet logs).
 if [[ -f "${STAGING}/dxvk.conf" ]]; then
     cp "${STAGING}/dxvk.conf" "${ASSETS}/dxvk.conf"

@@ -483,7 +483,12 @@ void GenOnlineSignIn::OpenBrowser(int attempt)
 
 	const std::string url = BuildAuthorizeUrl(m_discovery.authorization_endpoint, GENONLINE_CLIENT_ID, m_redirectUri, m_state, challenge, m_promptLogin);
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[SignIn] Opening the browser sign-in, listening on port %d", m_listener->Port());
-#if !defined(_WIN32)
+#if defined(__ANDROID__)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 2: Android has no xdg-open; ShellExecuteA is SDL_OpenURL
+	// there (genonline_compat.h), which hands the page to the phone's browser. The game keeps running in the background
+	// (SDL_HINT_ANDROID_BLOCK_ON_PAUSE 0, SDL3Main.cpp), so the loopback listener answers the browser's return.
+	ShellExecuteA(NULL, "open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
+#elif !defined(_WIN32)
 	// The desktop opens the sign-in page in the default browser.
 #if defined(__APPLE__)
 	const char* opener = "open";
