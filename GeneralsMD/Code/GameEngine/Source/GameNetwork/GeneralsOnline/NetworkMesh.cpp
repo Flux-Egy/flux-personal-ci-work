@@ -1261,6 +1261,7 @@ void NetworkMesh::Tick()
 
 	if (GXNetV2::enabled())
 	{
+		ReadControlFrames(); // GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 the HELLO of the lobby was never read: only the match transport read the links
 		UpdatePeerCompat(); // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
 		TickKeys(GxSteadyMs());
 	}
@@ -1651,9 +1652,66 @@ bool PlayerConnection::GetIncomingLoss(int windowMs, PacketFeedback::Summary& su
 }
 
 // // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL): the received messages of this link through the peer transport (netv2), channel byte first.
+// GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 the last time the match transport read a link; while it does, the mesh leaves the links alone.
+static int64_t s_lastTransportReadMs = 0;
+
 int PlayerConnection::ReceiveFrames(int maxFrames, const PeerFrameHandler& handler)
 {
-	return Gns().Receive(maxFrames, handler);
+	s_lastTransportReadMs = GxSteadyMs();
+	int held = 0;
+	while (!m_heldFrames.empty() && held < maxFrames)
+	{
+		HeldFrame frame = std::move(m_heldFrames.front());
+		m_heldFrames.pop_front();
+		handler(frame.data.data(), static_cast<uint32_t>(frame.data.size()), frame.arrivalMs);
+		++held;
+	}
+	if (held >= maxFrames)
+	{
+		return held;
+	}
+	const int r = Gns().Receive(maxFrames - held, handler);
+	return r > 0 ? r + held : (held > 0 ? held : r);
+}
+
+void NetworkMesh::ReadControlFrames()
+{
+	if (GxSteadyMs() - s_lastTransportReadMs < 1000)
+	{
+		return; // a match transport is reading (NextGenTransport::doRecv handles HELLO and KEYS itself)
+	}
+	for (auto& kvPair : m_mapConnections)
+	{
+		PlayerConnection& connection = kvPair.second;
+		if (connection.GetState() != EConnectionState::CONNECTED_DIRECT)
+		{
+			continue;
+		}
+		const int64_t userID = kvPair.first;
+		connection.Gns().Receive(64, [&](const uint8_t* data, uint32_t len, int64_t arrivalMs)
+		{
+			if (data == nullptr || len == 0)
+			{
+				return;
+			}
+			const ENetworkChannel channel = static_cast<ENetworkChannel>(data[0]);
+			if (channel == ENetworkChannel::NETWORK_CHANNEL_HELLO)
+			{
+				OnHello(userID, data, len);
+				return;
+			}
+			if (channel == ENetworkChannel::NETWORK_CHANNEL_KEYS)
+			{
+				OnKeyAnnouncement(userID, data + 1, len - 1);
+				return;
+			}
+			if (connection.m_heldFrames.size() >= 4096)
+			{
+				connection.m_heldFrames.pop_front(); // retail resends what is not acknowledged
+			}
+			connection.m_heldFrames.push_back({ std::vector<uint8_t>(data, data + len), arrivalMs });
+		});
+	}
 }
 
 std::string PlayerConnection::GetStats()

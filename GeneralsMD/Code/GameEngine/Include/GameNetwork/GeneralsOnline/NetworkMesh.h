@@ -7,6 +7,7 @@
 #include <steam/steamnetworkingsockets.h>
 #include "GameNetwork/PeerTransport/GnsPeerTransport.h" // GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2 (from GeneralsOnline genonline-client, GPL)
 #include <set>
+#include <deque> // GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224
 #include <map>
 #if defined(GX_MATCHKEYS)
 #include "GameNetwork/MatchKeys.h"
@@ -92,6 +93,10 @@ public:
 	bool GetOutgoingLoss(int windowMs, PacketFeedback::Summary& summary);	///< how the packets to the peer fared, from the peer's reports
 	bool GetIncomingLoss(int windowMs, PacketFeedback::Summary& summary);	///< how the packets of the peer arrived here
 	PacketFeedback m_feedback;
+	// GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 Before the match transport reads the link (the lobby), the mesh reads it: HELLO and KEYS
+	// are handled at once, anything else is held here, in order, for the transport's first ReceiveFrames.
+	struct HeldFrame { std::vector<uint8_t> data; int64_t arrivalMs; };
+	std::deque<HeldFrame> m_heldFrames;
 	void ResetHandshake()
 	{
 		m_peerProtocol = 0;
@@ -101,6 +106,7 @@ public:
 		m_connectedSinceMs = 0;
 		m_peerLegacy = false;
 		m_feedback.Reset();
+		m_heldFrames.clear(); // GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 nothing of a closed link reaches the next match
 	}
 
 	int GetHighestHistoricalLatency()
@@ -291,6 +297,7 @@ private:
 	void UpdatePeerCompat();
 	void NotifyLegacyPeer(int64_t userID);
 	std::set<int64_t> m_setAnnouncedLegacy;	///< the host told the lobby about these old peers already, once each
+	void ReadControlFrames(); // GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 HELLO/KEYS while no match transport reads the links
 
 	bool m_bAwaitingTurnCredentials = false;
 	std::chrono::steady_clock::time_point m_timeAwaitingTurnSince;

@@ -709,6 +709,19 @@ void GXUserSectionHide()
 	s_parent = nullptr;
 }
 
+// GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224
+int GXUserSectionBottom()
+{
+	if (s_badge == nullptr || s_badge->winIsHidden() || (s_parent != nullptr && s_parent->winIsHidden()))
+	{
+		return -1;
+	}
+	Int x = 0, y = 0, w = 0, h = 0;
+	s_badge->winGetScreenPosition(&x, &y);
+	s_badge->winGetSize(&w, &h);
+	return y + h;
+}
+
 bool GXUserSectionPanelOpen()
 {
 	return s_panel != nullptr || GXCommunicatorIsOpen();

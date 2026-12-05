@@ -298,16 +298,16 @@ static const GXUiScale::Transform &ensureLayoutTransform( const char *layoutFile
 // are frames (USER windows at least 85% of the width: backdrops, the outer frame, rules) extend sideways to
 // the screen's edge, so the screen looks filled. Text grows by s. The launcher's interface scale multiplies
 // on top but never lets the content leave the safe area.
+// GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 Only the online screens: the main menu, skirmish, options,
+// LAN, replays, save/load, score and message boxes are back on their 12222 look (the owner's tuned main menu rule;
+// a skirmish map list in the stretched look over a centred skirmish screen overlapped its player list).
 static const char *const kShellLayouts[] =
 {
-	"WOLWelcomeMenu.wnd", "WOLCustomLobby.wnd", "GameSpyGameOptionsMenu.wnd", "OptionsMenu.wnd", "WOLMapSelectMenu.wnd",
+	"WOLWelcomeMenu.wnd", "WOLCustomLobby.wnd", "GameSpyGameOptionsMenu.wnd", "WOLMapSelectMenu.wnd",
 	"WOLQuickMatchMenu.wnd", "WOLLoginMenu.wnd", "PopupHostGame.wnd", "PopupJoinGame.wnd", "PopupPlayerInfo.wnd",
-	"WOLBuddyOverlay.wnd", "MainMenu.wnd", "SkirmishGameOptionsMenu.wnd", "LanLobbyMenu.wnd", "LanGameOptionsMenu.wnd",
-	"ReplayMenu.wnd", "PopupReplay.wnd", "SaveLoad.wnd", "MessageBox.wnd", "ScoreScreen.wnd", "DifficultySelect.wnd",
-	"SinglePlayerMenu.wnd", "MapSelectMenu.wnd", "NetworkDirectConnect.wnd", "ChallengeMenu.wnd", "WOLLadderScreen.wnd",
-	"WOLMessageWindow.wnd", "WOLStatusMenu.wnd", "PopupGameSpyCreateGame.wnd", "PopupLadderSelect.wnd",
-	"PopupLocaleSelect.wnd", "PopupLadderDetails.wnd", "RCGameDetailsMenu.wnd", "EstablishConnectionsScreen.wnd",
-	"MapTransferScreen.wnd", "WOLQMScoreScreen.wnd", "WOLCustomScoreScreen.wnd", nullptr
+	"WOLBuddyOverlay.wnd", "WOLLadderScreen.wnd", "WOLMessageWindow.wnd", "WOLStatusMenu.wnd", "PopupGameSpyCreateGame.wnd",
+	"PopupLadderSelect.wnd", "PopupLocaleSelect.wnd", "PopupLadderDetails.wnd", "WOLQMScoreScreen.wnd",
+	"WOLCustomScoreScreen.wnd", nullptr
 };
 
 static Bool isShellLayout( const char *layoutFile )
@@ -342,7 +342,7 @@ static void shellTransform( Real exUnits, Real eyUnits, Real userK, GXUiScale::T
 	t.ky = s * 600.0f / h;
 	t.addX = ( cx - 400.0f * sx ) / w;
 	t.addY = ( cy - 300.0f * s ) / h;
-	t.fontK = s;
+	t.fontK = s * 0.9f; // GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 this port's fonts run wider than the PC's: at x s the labels were cut (Select Map, tabs)
 	t.unitX = sx;
 	t.unitY = s;
 	t.originX = cx - 400.0f * sx;

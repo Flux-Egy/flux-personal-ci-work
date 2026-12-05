@@ -58,6 +58,7 @@
 #include "GameNetwork/GeneralsOnline/OnlineServices_Init.h"
 #include "GameNetwork/GeneralsOnline/OnlineServices_LobbyInterface.h"
 #include "GameNetwork/GeneralsOnline/OnlineServices_Auth.h"
+#include "GameClient/GXUserSection.h" // GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224
 #include <unordered_set>
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -1002,6 +1003,24 @@ void showNotificationBox(AsciiString nick, UnicodeString message)
 	//GadgetStaticTextSetText(win, message);
 	noticeExpires = timeGetTime() + NOTIFICATION_EXPIRES;
 	noticeLayout->bringForward();
+#if defined(GENERALS_ONLINE)
+	// GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 the notice sat over the profile badge at the top right: it goes just under the header
+	{
+		static Int s_noticeLayoutY = -1; // where the layout put it: back there where no header is shown (in game)
+		GameWindow *noticeRoot = noticeLayout->getFirstWindow();
+		if (noticeRoot != nullptr)
+		{
+			Int x = 0, y = 0;
+			noticeRoot->winGetPosition(&x, &y);
+			if (s_noticeLayoutY < 0)
+				s_noticeLayoutY = y;
+			const int headerBottom = GXUserSectionBottom();
+			const Int wantY = headerBottom >= 0 ? (std::max)(s_noticeLayoutY, (Int)headerBottom + 4) : s_noticeLayoutY;
+			if (wantY != y)
+				noticeRoot->winSetPosition(x, wantY);
+		}
+	}
+#endif
 
 	AudioEventRTS buttonClick("GUICommunicatorIncoming");
 

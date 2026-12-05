@@ -32,5 +32,8 @@ void GXUserSectionHide();
 /** True while the drop-down panel or the communicator is up (a screen can use it to ignore Escape/Back for that tap). */
 bool GXUserSectionPanelOpen();
 
+/** GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 Screen y just under the header while it is shown, -1 otherwise (the buddy notification moves below it). */
+int GXUserSectionBottom();
+
 /** Closes the drop-down panel only. */
 void GXUserSectionClosePanel();

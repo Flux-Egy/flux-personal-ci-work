@@ -349,6 +349,13 @@ static void gxPollAndroidPlayers()
 						into.insert(member.user_id);
 				}
 			}
+			// GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 an empty answer is a failed fetch (there are always games
+			// listed): the cell keeps what it had and the next poll comes in 5 s instead of 30 s.
+			if (lobbies.empty())
+			{
+				s_gxNextAndroidPoll = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+				return;
+			}
 			GXWelcomePanelSetLobbies((Int)lobbies.size()); // GeneralsX @feature Flux Build 05/12/2026 v1.5 the dashboard's LOBBIES cell
 			s_gxOwnLobbyPlayers = (Int)own.size();
 			s_gxOlderLobbyPlayers = (Int)older.size();

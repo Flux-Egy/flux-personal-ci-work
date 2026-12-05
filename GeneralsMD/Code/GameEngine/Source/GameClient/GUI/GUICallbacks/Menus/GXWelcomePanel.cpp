@@ -137,20 +137,115 @@ const Image *rankImage(Int rank, Int rankPoints)
 	return image != nullptr ? image : TheMappedImageCollection->findImageByName("NewPlayer");
 }
 
+// GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 every row is as tall as its measured text (the fixed heights let numbers run into their labels
+// on the phone), and text that does not fit its cell ends in "..." instead of being cut.
+UnicodeString fit(DisplayString *string, const UnicodeString &value, Int width)
+{
+	if (width <= 0 || GXUITextWidth(string, value) <= width)
+	{
+		return value;
+	}
+	const UnicodeString dots(L"...");
+	std::wstring text(value.str());
+	while (!text.empty())
+	{
+		text.pop_back();
+		UnicodeString candidate(text.c_str());
+		candidate.concat(dots);
+		if (GXUITextWidth(string, candidate) <= width)
+		{
+			return candidate;
+		}
+	}
+	return UnicodeString::TheEmptyString;
+}
+
+void drawFit(DisplayString *string, const UnicodeString &value, Int x, Int y, Int right, Color color)
+{
+	GXUIDrawText(string, fit(string, value, right - x), x, y, right + 1, color);
+}
+
+void drawCentred(DisplayString *string, const UnicodeString &value, Int left, Int y, Int right, Color color)
+{
+	const UnicodeString shown = fit(string, value, right - left);
+	GXUIDrawText(string, shown, left + ((right - left) - GXUITextWidth(string, shown)) / 2, y, right + 1, color);
+}
+
+Int titleRow()
+{
+	return GXUIScaleY(5) + GXUITextHeight(s_textTiny) + GXUIScaleY(5);
+}
+
+Int stripHeight()
+{
+	return GXUIScaleY(4) + GXUITextHeight(s_textBig) + GXUIScaleY(2) + GXUITextHeight(s_textTiny) + GXUIScaleY(5);
+}
+
+Int barHeight()
+{
+	return (std::max)(4, GXUIScaleY(6));
+}
+
+Int cardBlockHeight()
+{
+	return GXUITextHeight(s_textBig) + GXUIScaleY(4) + barHeight() + GXUIScaleY(4) + GXUITextHeight(s_textSmall);
+}
+
+Int cardHeight()
+{
+	return titleRow() + cardBlockHeight() + GXUIScaleY(8) + GXUITextHeight(s_textRegular) + GXUIScaleY(2) + GXUITextHeight(s_textTiny) + GXUIScaleY(6);
+}
+
+Int armyCellHeight()
+{
+	return GXUITextHeight(s_textSmall) + GXUIScaleY(2) + GXUITextHeight(s_textTiny) + GXUIScaleY(2) + (std::max)(2, GXUIScaleY(3)) + GXUIScaleY(5);
+}
+
+Int armiesHeight()
+{
+	return titleRow() + 3 * armyCellHeight();
+}
+
+// "N player(s) online" from the message of the day: the service has no other count of everyone online.
+Int motdPlayersOnline()
+{
+	NGMP_OnlineServicesManager *manager = NGMP_OnlineServicesManager::GetInstance();
+	if (manager == nullptr)
+	{
+		return -1;
+	}
+	const std::string motd = manager->GetMOTD();
+	const size_t at = motd.find("player(s) online");
+	if (at == std::string::npos)
+	{
+		return -1;
+	}
+	size_t end = at;
+	while (end > 0 && motd[end - 1] == ' ') --end;
+	size_t begin = end;
+	while (begin > 0 && motd[begin - 1] >= '0' && motd[begin - 1] <= '9') --begin;
+	if (begin == end)
+	{
+		return -1;
+	}
+	return atoi(motd.substr(begin, end - begin).c_str());
+}
+
 void drawStrip(Int left, Int top, Int right, Int bottom)
 {
 	struct Cell { UnicodeString label; UnicodeString value; };
 	std::vector<Cell> cells;
-	if (s_playersOnline >= 0)
+	const Int online = s_playersOnline > 0 ? s_playersOnline : motdPlayersOnline();
+	if (online > 0) // you are online yourself: a 0 is a count that never came
 	{
-		Cell c; c.label = text("GUI:GOWelcomeOnline", L"ONLINE"); c.value.format(L"%d", s_playersOnline); cells.push_back(c);
+		Cell c; c.label = text("GUI:GOWelcomeOnline", L"ONLINE"); c.value.format(L"%d", online); cells.push_back(c);
 	}
 	if (GXPresence::Known())
 	{
 		Cell c; c.label = text("GUI:GOWelcomeFluxOnline", L"FLUX PLAYERS"); c.value.format(L"%d", GXPresence::Online()); cells.push_back(c);
 		Cell q; q.label = text("GUI:GOWelcomeSearching", L"IN QUICKMATCH"); q.value.format(L"%d", GXPresence::QuickMatchTotal()); cells.push_back(q);
 	}
-	if (s_lobbyCount >= 0) // GeneralsX @feature Flux Build 05/12/2026 v1.5 from the lobby list the screen fetches every 30 s
+	if (s_lobbyCount > 0) // GeneralsX @feature Flux Build 05/12/2026 v1.5 from the lobby list the screen fetches
 	{
 		Cell c; c.label = text("GUI:GOWelcomeLobbies", L"LOBBIES"); c.value.format(L"%d", s_lobbyCount); cells.push_back(c);
 	}
@@ -161,15 +256,14 @@ void drawStrip(Int left, Int top, Int right, Int bottom)
 	}
 	const Int gap = GXUIScaleX(6);
 	const Int cellWidth = ((right - left) - gap * ((Int)cells.size() - 1)) / (Int)cells.size();
+	const Int pad = GXUIScaleX(4);
 	for (size_t i = 0; i < cells.size(); ++i)
 	{
 		const Int l = left + (Int)i * (cellWidth + gap);
 		panel(l, top, l + cellWidth, bottom, UnicodeString::TheEmptyString);
-		const Int vw = GXUITextWidth(s_textBig, cells[i].value);
-		GXUIDrawText(s_textBig, cells[i].value, l + (cellWidth - vw) / 2, top + GXUIScaleY(4), l + cellWidth, GameMakeColor(255, 255, 255, 255));
-		const UnicodeString label = GXUIUpper(cells[i].label);
-		const Int lw = GXUITextWidth(s_textTiny, label);
-		GXUIDrawText(s_textTiny, label, l + (cellWidth - lw) / 2, bottom - GXUITextHeight(s_textTiny) - GXUIScaleY(4), l + cellWidth, GXUIColorMuted());
+		const Int valueTop = top + GXUIScaleY(4);
+		drawCentred(s_textBig, cells[i].value, l + pad, valueTop, l + cellWidth - pad, GameMakeColor(255, 255, 255, 255));
+		drawCentred(s_textTiny, GXUIUpper(cells[i].label), l + pad, valueTop + GXUITextHeight(s_textBig) + GXUIScaleY(2), l + cellWidth - pad, GXUIColorMuted());
 	}
 }
 
@@ -186,77 +280,74 @@ void drawCard(Int left, Int top, Int right, Int bottom)
 			++rankIndex;
 		}
 	}
-	// rank picture
-	const Int imageSize = GXUIScaleY(88);
-	const Int imageW = GXUIScaleX(88);
+	// rank picture, as tall as the text beside it, square on the glass
+	const Int blockTop = top + titleRow();
+	const Int imageH = cardBlockHeight();
+	const Int imageW = (Int)((Int64)imageH * GXUIScaleX(100) / (std::max)(1, GXUIScaleY(100)));
 	const Int imageLeft = left + pad;
-	const Int imageTop = top + GXUIScaleY(24);
 	if (const Image *image = rankImage(rankIndex, rankPoints))
 	{
-		TheDisplay->drawImage(image, imageLeft, imageTop, imageLeft + imageW, imageTop + imageSize);
+		TheDisplay->drawImage(image, imageLeft, blockTop, imageLeft + imageW, blockTop + imageH);
 	}
 	const Int textLeft = imageLeft + imageW + GXUIScaleX(12);
+	const Int textRight = right - pad;
 	AsciiString key;
 	key.format("GUI:GSRank%d", rankIndex);
-	Int y = imageTop;
-	GXUIDrawText(s_textBig, text(key.str(), L"Private"), textLeft, y, right - pad, GameMakeColor(255, 255, 255, 255));
+	Int y = blockTop;
+	drawFit(s_textBig, text(key.str(), L"Private"), textLeft, y, textRight, GameMakeColor(255, 255, 255, 255));
 	y += GXUITextHeight(s_textBig) + GXUIScaleY(4);
 
 	// progress "x / y to <next rank>"
-	const Int barWidth = (right - pad) - textLeft;
-	const Int barHeight = (std::max)(4, GXUIScaleY(6));
-	TheDisplay->drawFillRect(textLeft, y, barWidth, barHeight, GameMakeColor(14, 18, 52, 255));
+	const Int barWidth = textRight - textLeft;
+	const Int barH = barHeight();
+	TheDisplay->drawFillRect(textLeft, y, barWidth, barH, GameMakeColor(14, 18, 52, 255));
 	UnicodeString progress;
 	if (s_hasStats && TheRankPointValues != nullptr && rankIndex + 1 < MAX_RANKS)
 	{
 		const Int from = TheRankPointValues->m_ranks[rankIndex];
 		const Int to = TheRankPointValues->m_ranks[rankIndex + 1];
 		const Real fraction = to > from ? (std::min)(1.0f, (std::max)(0.0f, (Real)(rankPoints - from) / (Real)(to - from))) : 1.0f;
-		TheDisplay->drawFillRect(textLeft, y, (Int)(barWidth * fraction), barHeight, GameMakeColor(186, 255, 12, 255));
+		TheDisplay->drawFillRect(textLeft, y, (Int)(barWidth * fraction), barH, GameMakeColor(186, 255, 12, 255));
 		AsciiString nextKey;
 		nextKey.format("GUI:GSRank%d", rankIndex + 1);
 		progress.format(L"%d / %d %s %s", rankPoints, to, text("GUI:GOWelcomeProgressTo", L"to").str(), text(nextKey.str(), L"").str());
 	}
 	else if (s_hasStats)
 	{
-		TheDisplay->drawFillRect(textLeft, y, barWidth, barHeight, GameMakeColor(186, 255, 12, 255));
+		TheDisplay->drawFillRect(textLeft, y, barWidth, barH, GameMakeColor(186, 255, 12, 255));
 		progress.format(L"%d", rankPoints);
 	}
-	GXUIDrawFrame(GXUIColorLine(), textLeft, y, barWidth, barHeight);
-	y += barHeight + GXUIScaleY(4);
-	GXUIDrawText(s_textSmall, progress, textLeft, y, right - pad, GXUIColorMuted());
-	y += GXUITextHeight(s_textSmall) + GXUIScaleY(6);
+	GXUIDrawFrame(GXUIColorLine(), textLeft, y, barWidth, barH);
+	y += barH + GXUIScaleY(4);
+	drawFit(s_textSmall, progress, textLeft, y, textRight, GXUIColorMuted());
 
-	// W / L
+	// RATING / MONTHLY / W / L / RANKED GAMES in one row under the picture (W / L used to have its own line,
+	// which ran into this row)
 	Int wins = 0, losses = 0;
 	if (s_hasStats)
 	{
 		for (auto &kv : s_stats.wins) wins += (Int)kv.second;
 		for (auto &kv : s_stats.losses) losses += (Int)kv.second;
 	}
-	UnicodeString wl;
-	if (s_hasStats) wl.format(L"%d  /  %d", wins, losses); else wl = L"-";
-	GXUIDrawText(s_textRegular, text("GUI:GOWelcomeWinLoss", L"W / L"), textLeft, y, right - pad, GXUIColorMuted());
-	GXUIDrawText(s_textRegular, wl, textLeft + GXUIScaleX(70), y, right - pad, GameMakeColor(255, 255, 255, 255));
-
-	// RATING / MONTHLY / RANKED GAMES along the bottom of the card
-	UnicodeString values[3] = { UnicodeString(L"-"), UnicodeString(L"-"), UnicodeString(L"-") };
+	UnicodeString values[4] = { UnicodeString(L"-"), UnicodeString(L"-"), UnicodeString(L"-"), UnicodeString(L"-") };
 	if (s_hasStats)
 	{
 		if (s_stats.elo_rating > 0) values[0].format(L"%d", s_stats.elo_rating);
-		if (s_stats.elo_num_matches > 0) values[2].format(L"%d", s_stats.elo_num_matches);
 		if (s_stats.monthly_elo_rating > 0) values[1].format(L"%d", s_stats.monthly_elo_rating); // GeneralsX @feature Flux Build 05/12/2026 v1.5 the monthly rating
+		values[2].format(L"%d / %d", wins, losses);
+		if (s_stats.elo_num_matches > 0) values[3].format(L"%d", s_stats.elo_num_matches);
 	}
-	const UnicodeString labels[3] = {
-		text("GUI:GOProfileRating", L"RATING"), text("GUI:GOProfileMonthlyRating", L"MONTHLY"), text("GUI:GOProfileRankedGames", L"RANKED GAMES")
+	const UnicodeString labels[4] = {
+		text("GUI:GOProfileRating", L"RATING"), text("GUI:GOProfileMonthlyRating", L"MONTHLY"),
+		text("GUI:GOWelcomeWinLoss", L"W / L"), text("GUI:GOProfileRankedGames", L"RANKED GAMES")
 	};
-	const Int column = (right - left - 2 * pad) / 3;
-	const Int valueTop = bottom - GXUIScaleY(10) - GXUITextHeight(s_textRegular) - GXUITextHeight(s_textTiny);
-	for (Int i = 0; i < 3; ++i)
+	const Int column = (right - left - 2 * pad) / 4;
+	const Int valueTop = blockTop + imageH + GXUIScaleY(8);
+	for (Int i = 0; i < 4; ++i)
 	{
 		const Int cl = left + pad + i * column;
-		GXUIDrawText(s_textRegular, values[i], cl + (column - GXUITextWidth(s_textRegular, values[i])) / 2, valueTop, cl + column, GameMakeColor(255, 255, 255, 255));
-		GXUIDrawText(s_textTiny, labels[i], cl + (column - GXUITextWidth(s_textTiny, labels[i])) / 2, valueTop + GXUITextHeight(s_textRegular) + GXUIScaleY(2), cl + column, GXUIColorMuted());
+		drawCentred(s_textRegular, values[i], cl + GXUIScaleX(2), valueTop, cl + column - GXUIScaleX(2), GameMakeColor(255, 255, 255, 255));
+		drawCentred(s_textTiny, GXUIUpper(labels[i]), cl + GXUIScaleX(2), valueTop + GXUITextHeight(s_textRegular) + GXUIScaleY(2), cl + column - GXUIScaleX(2), GXUIColorMuted());
 	}
 }
 
@@ -264,15 +355,16 @@ void drawArmies(Int left, Int top, Int right, Int bottom)
 {
 	panel(left, top, right, bottom, text("GUI:GOWelcomeTodayByArmy", L"Today by army"));
 	const Int pad = GXUIScaleX(8);
-	const Int gridTop = top + GXUIScaleY(22);
-	const Int columns = 4, rows = 3;
+	const Int gridTop = top + titleRow();
+	const Int columns = 4;
 	const Int cellW = (right - left - 2 * pad) / columns;
-	const Int cellH = (bottom - gridTop - GXUIScaleY(4)) / rows;
+	const Int cellH = armyCellHeight();
 	for (Int i = 0; i < ARMIES; ++i)
 	{
 		const Int cl = left + pad + (i % columns) * cellW;
 		const Int ct = gridTop + (i / columns) * cellH;
-		GXUIDrawText(s_textSmall, text(ARMY_NAMES[i].key, ARMY_NAMES[i].text), cl, ct, cl + cellW - GXUIScaleX(6), GameMakeColor(255, 255, 255, 255));
+		const Int cr = cl + cellW - GXUIScaleX(8);
+		drawFit(s_textSmall, text(ARMY_NAMES[i].key, ARMY_NAMES[i].text), cl, ct, cr, GameMakeColor(255, 255, 255, 255));
 		UnicodeString value = L"-";
 		Real fraction = 0.0f;
 		if (s_armyKnown)
@@ -282,9 +374,9 @@ void drawArmies(Int left, Int top, Int right, Int bottom)
 			value.format(L"%d%% (%d/%d)", (Int)(100.0f * fraction), w, m);
 		}
 		const Int line = ct + GXUITextHeight(s_textSmall) + GXUIScaleY(2);
-		GXUIDrawText(s_textTiny, value, cl, line, cl + cellW - GXUIScaleX(6), GXUIColorMuted());
+		drawFit(s_textTiny, value, cl, line, cr, GXUIColorMuted());
 		const Int barY = line + GXUITextHeight(s_textTiny) + GXUIScaleY(2);
-		const Int barW = cellW - GXUIScaleX(12);
+		const Int barW = cr - cl;
 		const Int barH = (std::max)(2, GXUIScaleY(3));
 		TheDisplay->drawFillRect(cl, barY, barW, barH, GameMakeColor(14, 18, 52, 255));
 		TheDisplay->drawFillRect(cl, barY, (Int)(barW * fraction), barH, GameMakeColor(186, 255, 12, 255));
@@ -403,20 +495,23 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	const UnicodeString welcome = text("GUI:GOWelcomeBack", L"Welcome back,");
 	UnicodeString full;
 	full.format(L"%s %s", welcome.str(), s_name.c_str());
-	GXUIDrawText(s_textBig, full, left, y + GXUIScaleY(4), right, GameMakeColor(255, 255, 255, 255));
-	y += GXUIScaleY(34);
+	drawFit(s_textBig, full, left, y + GXUIScaleY(4), right, GameMakeColor(255, 255, 255, 255));
+	y += GXUIScaleY(4) + GXUITextHeight(s_textBig) + GXUIScaleY(6); // GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 measured, not fixed
 
 	const Int gap = GXUIScaleY(6);
-	const Int stripH = GXUIScaleY(40);
+	const Int stripH = stripHeight();
 	drawStrip(left, y, right, y + stripH);
 	y += stripH + gap;
-	const Int cardH = GXUIScaleY(132);
+	const Int cardH = cardHeight();
 	drawCard(left, y, right, y + cardH);
 	y += cardH + gap;
-	const Int armyH = GXUIScaleY(124);
+	const Int armyH = armiesHeight();
 	drawArmies(left, y, right, y + armyH);
 	y += armyH + gap;
-	drawMotd(left, y, right, bottom);
+	if (bottom - y >= titleRow() + GXUITextHeight(s_textSmall) * 2) // the message gets the rest, when two lines fit
+	{
+		drawMotd(left, y, right, bottom);
+	}
 }
 
 } // namespace

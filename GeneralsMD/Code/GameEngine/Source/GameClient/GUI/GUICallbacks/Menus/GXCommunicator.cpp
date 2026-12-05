@@ -654,7 +654,20 @@ const Color white() { return GameMakeColor(255, 255, 255, 255); }
 void drawButton(const GXRect &r, const UnicodeString &label, Bool hot)
 {
 	GXUIDrawKitButton(r.left, r.top, r.width(), r.height(), hot);
-	const UnicodeString up = GXUIUpper(label);
+	UnicodeString up = GXUIUpper(label);
+	// GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 a label wider than its button ends in "..." (it was cut on both sides)
+	const Int room = r.width() - GXUIScaleX(8);
+	if (GXUITextWidth(s_textSmall, up) > room)
+	{
+		std::wstring t(up.str());
+		while (!t.empty())
+		{
+			t.pop_back();
+			UnicodeString c(t.c_str());
+			c.concat(L"...");
+			if (GXUITextWidth(s_textSmall, c) <= room) { up = c; break; }
+		}
+	}
 	const Int w = GXUITextWidth(s_textSmall, up);
 	const Int h = GXUITextHeight(s_textSmall);
 	GXUIDrawText(s_textSmall, up, r.left + (r.width() - w) / 2, r.top + (r.height() - h) / 2, r.right, GXUIKitTextColor(hot));
@@ -795,7 +808,9 @@ void drawFriendsTab(const GXRect &body, const MouseIO *mouse)
 	// Add row
 	GXRect addBtn;
 	addBtn.right = body.right - pad;
-	addBtn.left = addBtn.right - GXUIScaleX(76);
+	// GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 as wide as its label (at most half the row): "ADD FRIEN" was cut
+	const Int addTextW = GXUITextWidth(s_textSmall, GXUIUpper(text("GUI:GOAddFriend", L"Add friend"))) + GXUIScaleX(16);
+	addBtn.left = addBtn.right - (std::min)((std::max)(GXUIScaleX(76), addTextW), (body.right - body.left) / 2);
 	addBtn.top = y;
 	addBtn.bottom = y + GXUIScaleY(ADD_H);
 	GXRect entryRect;
