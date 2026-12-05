@@ -2,7 +2,11 @@
 #include "PreRTS.h"
 
 #include "Common/GXPerfGuard.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineLobbyInterface.h" // TheGenOnlineGame (GeneralsX @build Flux Build 05/12/2026 GO port)
+#else
 #include "GameNetwork/GeneralsOnline/OnlineServices_LobbyInterface.h" // TheNGMPGame (GeneralsX 09/11/2026)
+#endif
 #include "Common/GXDeviceStats.h"
 #include "Common/FramePacer.h"
 #include "Common/GameEngine.h"
@@ -120,7 +124,11 @@ namespace
 		// GeneralsX @tweak Flux Build 09/11/2026 GeneralsOnline matches only (owner): LAN players are never
 		// warned, kicked or counted -- one player's kick ended a 2-player LAN game for both, which the
 		// community reported as a crash (logs 09/11: "leaving the match ... Violations now 3").
+#if defined(GENONLINE)
+		s.multiplayer = TheGameLogic->isInMultiplayerGame() && TheGenOnlineGame != nullptr;	// GeneralsX @build Flux Build 05/12/2026 GO port: GO's online game
+#else
 		s.multiplayer = TheGameLogic->isInMultiplayerGame() && TheNGMPGame != nullptr;
+#endif
 		// Players, not observers; a sandbox (everyone on one team, usually one human and AIs) is not a
 		// match against anyone and never counts as clean.
 		s.players = TheGameInfo != nullptr ? TheGameInfo->getNumNonObserverPlayers() : 0;

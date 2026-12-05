@@ -79,7 +79,11 @@
 #include "GameLogic/ScriptEngine.h"
 #include "WWDownload/Registry.h"
 #include "GameClient/MessageBox.h"
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineGameHooks.h"	// GeneralsX @build Flux Build 05/12/2026 GO port: signed-in test as GO
+#else
 #include "GameNetwork/GeneralsOnline/OnlineServices_Init.h"
+#endif
 
 #include "ww3d.h"
 #include "texturefilter.h"
@@ -1581,7 +1585,12 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	GameWindow *parent = TheWindowManager->winGetWindowFromId( nullptr, parentID );
 	TheWindowManager->winSetFocus( parent );
 
+#if defined(GENONLINE)
+	// GeneralsX @build Flux Build 05/12/2026 GO port: in-game or signed in to GO locks the same controls (GO's test).
+	if( (TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL) || GetOnlineGameHooks()->isLoggedIn() )
+#else
 	if( (TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL) || NGMP_OnlineServicesManager::GetInstance() != nullptr )
+#endif
 	{
 		// disable controls that you can't change the options for in game
 		if (comboBoxLANIP)

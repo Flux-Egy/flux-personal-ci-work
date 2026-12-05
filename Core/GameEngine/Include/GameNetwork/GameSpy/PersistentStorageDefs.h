@@ -41,6 +41,8 @@ void UpdateLocalPlayerStats();
 // GeneralsX @bugfix Android port 07/11/2026 - sync declaration with PopupPlayerInfo.cpp's GENERALS_ONLINE-guarded definitions (int64_t id, UnicodeString on GeneralsOnline builds)
 #if defined(GENERALS_ONLINE)
 void SetLookAtPlayer( int64_t id, UnicodeString nick );
+#elif defined(GENONLINE)
+void SetLookAtPlayer( Int id, AsciiString nick );	// GeneralsX @build Flux Build 05/12/2026 GO port: as GO, matches PopupPlayerInfo.cpp (CI 12309)
 #else
 void SetLookAtPlayer(int64_t id, AsciiString nick);
 #endif

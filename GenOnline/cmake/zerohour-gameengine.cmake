@@ -100,6 +100,9 @@ macro(flux_genonline_zerohour_gameengine_targets)
 
     # curl, OpenSSL and GameNetworkingSockets are linked by GeneralsMD/Code/GameEngine/CMakeLists.txt already.
     target_link_libraries(z_gameengine PUBLIC monocypher stb)
+    # GeneralsX @build Flux Build 05/12/2026 stb is header-only: GO compiles its JPEG/PNG writer once in
+    # GameEngineDevice (stb_image_write_impl.cpp); Flux builds that file with GO's engine code (screenshots, CI 12309).
+    target_sources(z_gameengine PRIVATE ${CMAKE_SOURCE_DIR}/GenOnline/src/stb_image_write_impl.cpp)
 
     # GeneralsX @build Flux Build 05/12/2026 every link error in one CI run (lld stops after 20 by default), for whatever
     # links the Zero Hour engine (libmain.so).
