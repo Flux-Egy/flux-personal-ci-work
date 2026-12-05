@@ -25988,3 +25988,11 @@ END
 GX:CrossplayOffMessage
 "PC-Crossplay ist vorübergehend deaktiviert, um Regelkonformität und Stabilität zu gewährleisten. Wir arbeiten eng mit dem GeneralsOnline-Team zusammen und schalten es mit dem nächsten Update wieder ein. Android-gegen-Android-Partien werden voll unterstützt."
 END
+
+GX:OnlineModBlockedTitle
+"Online"
+END
+
+GX:OnlineModBlocked
+"Ein Mod ist aktiv. Mods laufen nur in Gefecht und LAN. Schalte den Mod im Mods-Bildschirm des Launchers aus, um online zu spielen."
+END

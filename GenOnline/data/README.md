@@ -5,4 +5,5 @@ the screens (.wnd), UI images and UI-only INI its menus use. Packed into one arc
 scripts/build/android/package-android-zh.sh (GenOnline/tools/pack_genonline_data.py) and mounted by Zero Hour only.
 
 Left out on purpose: GenOnline_LoadLogo (GO's logo; Flux carries no GO branding, the load screen falls back to the
-retail one) and the hand cursor (Android has no mouse cursor).
+retail one), the hand cursor (Android has no mouse cursor) and ZZ_GenOnline_Logo.INI (it redefines the retail
+GeneralsLogo and would cover a mod's own logo).

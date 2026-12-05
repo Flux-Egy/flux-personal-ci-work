@@ -25991,3 +25991,11 @@ END
 GX:CrossplayOffMessage
 "Igra s PC jest vremenno izključena radi sobljudanja pravil i stabilnosti. Rabotajemo tesno s komandoju GeneralsOnline i vključimo ju opęt v slědujučem obnovjenju. Igra Android s Androidom jest polno podpirana."
 END
+
+GX:OnlineModBlockedTitle
+"Onlajn"
+END
+
+GX:OnlineModBlocked
+"Mod je uključeny. Mody funkcionujut jedino v Bitvě i LAN. Izključite mod na ekranu Mody v launčeru, da byste igrali onlajn."
+END

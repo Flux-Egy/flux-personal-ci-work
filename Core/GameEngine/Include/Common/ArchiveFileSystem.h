@@ -191,6 +191,12 @@ protected:
 
 extern ArchiveFileSystem *TheArchiveFileSystem;
 
+// GeneralsX @feature Flux Build 05/12/2026 GO port (owner: mods play Skirmish and LAN, never online): the mod that keeps
+// this game out of GO's online play, empty when none. Set by ArchiveFileSystem::loadMods (Zero Hour): a mod with game
+// data (the community patch rule) or a mod archive carrying online screens (Window/Menus/WOL*.wnd), which GO's menus
+// cannot drive.
+const AsciiString& gxOnlineBlockingMod();
+
 //----------------------------------------------------------------------------
 //           Inlining
 //----------------------------------------------------------------------------

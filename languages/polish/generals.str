@@ -25989,3 +25989,11 @@ END
 GX:CrossplayOffMessage
 "Crossplay z PC jest tymczasowo wyłączony, aby zapewnić zgodność z zasadami i stabilność. Ściśle współpracujemy z zespołem GeneralsOnline i włączymy go ponownie w następnej aktualizacji. Gra Android z Androidem jest w pełni obsługiwana."
 END
+
+GX:OnlineModBlockedTitle
+"Online"
+END
+
+GX:OnlineModBlocked
+"Mod jest włączony. Mody działają tylko w Potyczce i LAN. Wyłącz mod na ekranie Mody w launcherze, aby grać online."
+END

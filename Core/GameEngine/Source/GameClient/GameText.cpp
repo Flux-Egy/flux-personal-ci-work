@@ -289,6 +289,8 @@ static const GXEnglishDefault s_gxEnglishDefaults[] =
 	{ "GX:LoggingIn", L"Logging In" },
 	{ "GX:LoggedIn", L"Logged in!" },
 	{ "GX:ContinueInBrowser", L"Please continue in your web browser" },
+	{ "GX:OnlineModBlockedTitle", L"Online" },	// GeneralsX @feature Flux Build 05/12/2026 GO port: mods stay offline
+	{ "GX:OnlineModBlocked", L"A mod is on. Mods play in Skirmish and LAN only. Turn the mod off in the launcher's Mods screen to play online." },
 	{ "GX:FriendOffline", L"%hs went offline" },
 	{ "GX:FriendAccepted", L"%hs accepted your friend request." },
 	{ "GX:ForcedReady", L"All players have been forced to ready up." },

@@ -34,6 +34,7 @@
 #include "gamespy/ghttp/ghttp.h"
 
 #include "Lib/BaseType.h"
+#include "Common/ArchiveFileSystem.h"	// GeneralsX @feature Flux Build 05/12/2026 gxOnlineBlockingMod
 #include "Common/GameEngine.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
@@ -1780,6 +1781,14 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 			{
 				if(dontAllowTransitions || gxOfflineMoneyEnabled())
 					break;
+#if defined(GENONLINE)
+				// GeneralsX @feature Flux Build 05/12/2026 GO port (owner): mods play Skirmish and LAN, never online.
+				if (gxOnlineBlockingMod().isNotEmpty())
+				{
+					MessageBoxOk(TheGameText->fetch("GX:OnlineModBlockedTitle"), TheGameText->fetch("GX:OnlineModBlocked"), nullptr);
+					break;
+				}
+#endif
 				dontAllowTransitions = TRUE;
 				buttonPushed = TRUE;
 				dropDownWindows[DROPDOWN_MULTIPLAYER]->winHide(FALSE);

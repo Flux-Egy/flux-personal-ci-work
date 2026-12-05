@@ -816,6 +816,30 @@ void ArchiveFileSystem::loadManagedMods()
 	fflush(stderr);
 }
 
+static AsciiString s_gxOnlineBlockingMod;
+
+const AsciiString& gxOnlineBlockingMod()
+{
+	return s_gxOnlineBlockingMod;
+}
+
+// GeneralsX @feature Flux Build 05/12/2026 GO port: a mod archive that replaces online screens (Window/Menus/WOL*.wnd).
+static Bool gxArchiveHasOnlineScreens(ArchiveFile *archive)
+{
+	if (archive == nullptr)
+		return FALSE;
+	FilenameList files;
+	archive->getFileListInDirectory("", "", "*", files, TRUE);
+	for (FilenameListIter it = files.begin(); it != files.end(); ++it)
+	{
+		AsciiString lower = *it;
+		lower.toLower();
+		if (lower.startsWith("window\\menus\\wol") || lower.startsWith("window/menus/wol"))
+			return TRUE;
+	}
+	return FALSE;
+}
+
 void ArchiveFileSystem::loadMods()
 {
 
@@ -944,6 +968,19 @@ void ArchiveFileSystem::loadMods()
 			modArchive = TheGlobalData->m_modBIG;
 		if (modArchive.isEmpty() && TheGlobalData->m_modDir.isNotEmpty())
 			modArchive = TheGlobalData->m_modDir;
+
+		// GeneralsX @feature Flux Build 05/12/2026 GO port: a data mod never goes online (owner: Skirmish and LAN only),
+		// whatever the patch switch below says; nor does a mod archive with online screens.
+		s_gxOnlineBlockingMod = modArchive;
+		for (ArchiveFileMap::const_iterator it = m_archiveFileMap.begin(); it != m_archiveFileMap.end() && s_gxOnlineBlockingMod.isEmpty(); ++it)
+		{
+			const AsciiString base = getBaseFilename(it->first);
+			const Bool modArchiveFile = isManagedModArchive(it->second) || (base.isNotEmpty() && base.getCharAt(0) == '!');
+			if (modArchiveFile && gxArchiveHasOnlineScreens(it->second))
+				s_gxOnlineBlockingMod = base;
+		}
+		if (s_gxOnlineBlockingMod.isNotEmpty())
+			fprintf(stderr, "[gxbig] online play off: mod %s (Skirmish and LAN only)\n", s_gxOnlineBlockingMod.str());
 
 		// The player's override from the launcher ("use the patch with mods too"), for a mod
 		// built on top of the GeneralsOnline patch: written beside the disable marker.

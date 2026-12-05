@@ -25989,3 +25989,11 @@ END
 GX:CrossplayOffMessage
 "为确保合规与稳定，PC 跨平台联机暂时关闭。我们正与 GeneralsOnline 团队密切合作，将在下次更新中重新开启。安卓与安卓之间的联机完全支持。"
 END
+
+GX:OnlineModBlockedTitle
+"在线"
+END
+
+GX:OnlineModBlocked
+"已启用模组。模组只能用于遭遇战和局域网。请在启动器的模组页面关闭模组后再进行在线游戏。"
+END

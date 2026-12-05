@@ -3,7 +3,9 @@
 #pragma once
 
 #include <windows.h>
-#include "socket_compat.h"
+// GeneralsX @build Flux Build 05/12/2026 search path, not this folder: Generals/Code/CompatLib comes first for Zero Hour
+// too, and windows.h above already brought in that copy (two copies redefine WSADATA etc.).
+#include <socket_compat.h>
 
 #include <arpa/inet.h>
 #include <netdb.h>

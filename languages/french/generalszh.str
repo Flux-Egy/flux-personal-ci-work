@@ -25988,3 +25988,11 @@ END
 GX:CrossplayOffMessage
 "Le Crossplay avec PC est temporairement désactivé pour garantir la conformité et la stabilité. Nous travaillons en étroite collaboration avec l’équipe GeneralsOnline et le réactiverons dans la prochaine mise à jour. Les parties Android contre Android sont entièrement prises en charge."
 END
+
+GX:OnlineModBlockedTitle
+"En ligne"
+END
+
+GX:OnlineModBlocked
+"Un mod est activé. Les mods fonctionnent uniquement en Escarmouche et en LAN. Désactivez le mod dans l'écran Mods du lanceur pour jouer en ligne."
+END

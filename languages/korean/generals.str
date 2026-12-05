@@ -25989,3 +25989,11 @@ END
 GX:CrossplayOffMessage
 "규정 준수와 안정성을 위해 PC 크로스플레이를 일시적으로 껐습니다. GeneralsOnline 팀과 긴밀히 협력하고 있으며 다음 업데이트에서 다시 켤 예정입니다. 안드로이드끼리의 대전은 완전히 지원됩니다."
 END
+
+GX:OnlineModBlockedTitle
+"온라인"
+END
+
+GX:OnlineModBlocked
+"모드가 켜져 있습니다. 모드는 전투와 LAN에서만 사용할 수 있습니다. 온라인으로 플레이하려면 런처의 모드 화면에서 모드를 끄세요."
+END
