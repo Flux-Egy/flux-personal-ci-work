@@ -18,7 +18,9 @@
 #include "Common/ArchiveFileSystem.h"
 #include "../json.hpp"
 
+#if defined(_WIN32)	// GeneralsX @build Flux Build 05/12/2026 GO port: lld on Android stops at an unknown dependent library (CI 12308)
 #pragma comment(lib, "Crypt32.lib")
+#endif
 
 #include <curl/curl.h>
 #include "GameClient/ClientInstance.h"

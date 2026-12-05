@@ -101,6 +101,12 @@ macro(flux_genonline_zerohour_gameengine_targets)
     # curl, OpenSSL and GameNetworkingSockets are linked by GeneralsMD/Code/GameEngine/CMakeLists.txt already.
     target_link_libraries(z_gameengine PUBLIC monocypher stb)
 
+    # GeneralsX @build Flux Build 05/12/2026 every link error in one CI run (lld stops after 20 by default), for whatever
+    # links the Zero Hour engine (libmain.so).
+    if(ANDROID)
+        target_link_options(z_gameengine INTERFACE -Wl,--error-limit=0)
+    endif()
+
     genonline_localapi_proto(z_localapi_proto z_gameengine)
 endmacro()
 
