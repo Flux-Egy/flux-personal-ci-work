@@ -152,7 +152,9 @@ inline BOOL SystemTimeToTzSpecificLocalTime(const void *timeZone, const SYSTEMTI
 #ifndef VK_ESCAPE
 #define VK_ESCAPE 0x1B
 #endif
+#if !defined(GX_FLUXWB)	// GeneralsX @build Flux Build 06/12/2026 FluxWB keeps its own (Shift = add to selection), CI 12310
 inline short GetAsyncKeyState(int) { return 0; }
+#endif
 inline HWND GetForegroundWindow() { return nullptr; }
 
 #ifndef CP_UTF8
