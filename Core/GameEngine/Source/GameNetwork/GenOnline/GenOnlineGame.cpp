@@ -64,14 +64,13 @@ GenOnlineGame::GenOnlineGame()
 GenOnlineGame::~GenOnlineGame()
 {
 	// Force camera to update from config
-	// GeneralsX @bugfix Flux Build 05/12/2026 GO port: as in Flux's NGMPGame: Flux's setDefaultView() has no 4th
-	// (force default camera heights) argument -- the lobby camera-height setting comes with the in-game phase -- and the
-	// view may already be gone on the disconnect/listen-server teardown paths (v1.1.3 fix).
+	// GeneralsX @bugfix Flux Build 05/12/2026 GO port: the view may already be gone on the disconnect/listen-server
+	// teardown paths (v1.1.3 fix). Back to the game's own camera heights (GO's force-default call).
 	if (TheTacticalView != nullptr && TheGlobalData != nullptr)
 	{
 		TheTacticalView->setDefaultView(DEG_TO_RADF(TheGlobalData->m_cameraPitch),
 			DEG_TO_RADF(TheGlobalData->m_cameraYaw),
-			1.0f);
+			1.0f, true);
 	}
 }
 
@@ -439,11 +438,11 @@ void GenOnlineGame::launchGame(void)
 	}
 
 	// Force camera to update from config
-	// GeneralsX @bugfix Flux Build 05/12/2026 GO port: 3-argument setDefaultView (see the destructor).
+	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 6: the lobby's camera heights, as GO (false).
 	if (TheTacticalView != nullptr)
 		TheTacticalView->setDefaultView(DEG_TO_RADF(TheGlobalData->m_cameraPitch),
 			DEG_TO_RADF(TheGlobalData->m_cameraYaw),
-			1.0f);
+			1.0f, false);
 
 
 	// shutdown the top, but do not pop it off the stack

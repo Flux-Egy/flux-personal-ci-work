@@ -25997,3 +25997,11 @@ END
 GX:OnlineModBlocked
 "Um mod está ativo. Mods funcionam apenas em Escaramuça e LAN. Desative o mod na tela de Mods do launcher para jogar online."
 END
+
+GX:OldBuildOnLanTitle
+"Rede"
+END
+
+GX:OldBuildOnLan
+"Um jogador nesta rede tem uma versão mais antiga do Flux. Os dois precisam da mesma versão para ver as partidas um do outro: atualize o app."
+END

@@ -206,7 +206,11 @@ public:
 	virtual	void Add_Camera_Shake(const Coord3D & position,float radius, float duration, float power) override; //WST 10.18.2002
 	virtual Int	 getTimeMultiplier() override {return m_timeMultiplier;};///< Get the time multiplier.
 	virtual void setTimeMultiplier(Int multiple) override {m_timeMultiplier = multiple;}; ///< Set the time multiplier.
+#if defined(GENONLINE)
+	virtual void setDefaultView(Real pitch, Real angle, Real maxHeight, bool bForceDefaultCam = true) override;	///< GeneralsX @feature Flux Build 05/12/2026 GO port phase 6
+#else
 	virtual void setDefaultView(Real pitch, Real angle, Real maxHeight) override;
+#endif
 	virtual void setCameraHeightAboveGroundLimitsToDefault(Real heightScale = 1.0f);
 	/** GeneralsX @feature Flux Build 08/11/2026 v1.4.1 round 4 The "Extreme zoom-out" cap (W3DView.cpp). */
 	static Real gxCapZoomOut(Real maxHeight, Real aspectScale, Real heightScale);

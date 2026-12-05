@@ -14,6 +14,11 @@ endif()
 include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/localapi.cmake)
 
 # GO's Core sources (collected in core-gameengine.cmake) go into the Zero Hour engine only.
+# GeneralsX @build Flux Build 05/12/2026 read from the global property: core-gameengine.cmake runs in another directory scope.
+get_property(FLUX_GENONLINE_CORE_SRC GLOBAL PROPERTY FLUX_GENONLINE_CORE_SRC)
+if(NOT FLUX_GENONLINE_CORE_SRC)
+    message(FATAL_ERROR "FLUX_GENONLINE is on but GenOnline/cmake/core-gameengine.cmake gave no GO sources")
+endif()
 list(APPEND GAMEENGINE_SRC ${FLUX_GENONLINE_CORE_SRC})
 
 # The old GeneralsOnline port and v1.5's early copies of GO pieces give way to GO's own code.

@@ -232,3 +232,7 @@ foreach(_flux_go_src IN ITEMS
     list(APPEND FLUX_GENONLINE_CORE_SRC "${CMAKE_SOURCE_DIR}/Core/GameEngine/${_flux_go_src}")
 endforeach()
 unset(_flux_go_src)
+# GeneralsX @build Flux Build 05/12/2026 GO port: this file runs in Core/GameEngine's directory scope, which
+# GeneralsMD/Code/GameEngine does not see; a global property carries the list there (zerohour-gameengine.cmake).
+# Without it CI built none of GO's own sources and libmain.so failed to link (GenOnlineServicesManager, UDPTransport ...).
+set_property(GLOBAL PROPERTY FLUX_GENONLINE_CORE_SRC "${FLUX_GENONLINE_CORE_SRC}")

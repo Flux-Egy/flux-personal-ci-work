@@ -25997,3 +25997,11 @@ END
 GX:OnlineModBlocked
 "已启用模组。模组只能用于遭遇战和局域网。请在启动器的模组页面关闭模组后再进行在线游戏。"
 END
+
+GX:OldBuildOnLanTitle
+"网络"
+END
+
+GX:OldBuildOnLan
+"此网络中有玩家使用旧版 Flux。双方需要相同版本才能看到彼此的游戏：请更新应用。"
+END

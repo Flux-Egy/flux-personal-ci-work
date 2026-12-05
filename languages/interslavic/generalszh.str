@@ -25999,3 +25999,11 @@ END
 GX:OnlineModBlocked
 "Mod je uključeny. Mody funkcionujut jedino v Bitvě i LAN. Izključite mod na ekranu Mody v launčeru, da byste igrali onlajn."
 END
+
+GX:OldBuildOnLanTitle
+"Mrěža"
+END
+
+GX:OldBuildOnLan
+"Igrač v toj mrěži imaje starějšu versiju Flux. Oba igrači potrěbujut jednu versiju, da by viděli igry drug druga: obnovite aplikaciju."
+END

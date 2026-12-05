@@ -25997,3 +25997,11 @@ END
 GX:OnlineModBlocked
 "Mod jest włączony. Mody działają tylko w Potyczce i LAN. Wyłącz mod na ekranie Mody w launcherze, aby grać online."
 END
+
+GX:OldBuildOnLanTitle
+"Sieć"
+END
+
+GX:OldBuildOnLan
+"Gracz w tej sieci ma starszą wersję Flux. Obaj gracze potrzebują tej samej wersji, aby widzieć swoje gry: zaktualizuj aplikację."
+END

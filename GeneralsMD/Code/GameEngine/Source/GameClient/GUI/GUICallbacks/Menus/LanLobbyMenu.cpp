@@ -635,6 +635,20 @@ void LanLobbyMenuUpdate( WindowLayout * layout, void *userData)
 			initialGadgetDelay--;
 	}
 
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 7: an older Flux on this network cannot see this one's games
+	// (different packet format, UDPTransport.cpp); say so once per run instead of leaving the lists empty unexplained.
+	{
+		extern Bool g_gxOldBuildSeenOnLan;
+		static Bool s_oldBuildNoticeShown = FALSE;
+		if (g_gxOldBuildSeenOnLan && !s_oldBuildNoticeShown && !LANisShuttingDown)
+		{
+			s_oldBuildNoticeShown = TRUE;
+			MessageBoxOk(TheGameText->fetch("GX:OldBuildOnLanTitle"), TheGameText->fetch("GX:OldBuildOnLan"), nullptr);
+		}
+	}
+#endif
+
 	if(LANisShuttingDown && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 		shutdownComplete(layout);
 

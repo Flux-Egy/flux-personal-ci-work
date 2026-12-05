@@ -289,7 +289,9 @@ static const GXEnglishDefault s_gxEnglishDefaults[] =
 	{ "GX:LoggingIn", L"Logging In" },
 	{ "GX:LoggedIn", L"Logged in!" },
 	{ "GX:ContinueInBrowser", L"Please continue in your web browser" },
-	{ "GX:OnlineModBlockedTitle", L"Online" },	// GeneralsX @feature Flux Build 05/12/2026 GO port: mods stay offline
+	{ "GX:OnlineModBlockedTitle", L"Online" },
+	{ "GX:OldBuildOnLanTitle", L"Network" },	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 7
+	{ "GX:OldBuildOnLan", L"A player on this network has an older version of Flux. Both players need the same version to see each other's games: update the app." },	// GeneralsX @feature Flux Build 05/12/2026 GO port: mods stay offline
 	{ "GX:OnlineModBlocked", L"A mod is on. Mods play in Skirmish and LAN only. Turn the mod off in the launcher's Mods screen to play online." },
 	{ "GX:FriendOffline", L"%hs went offline" },
 	{ "GX:FriendAccepted", L"%hs accepted your friend request." },

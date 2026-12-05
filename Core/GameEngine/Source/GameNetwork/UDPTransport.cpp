@@ -29,6 +29,12 @@
 #include "GameNetwork/UDPTransport.h"
 #include "GameNetwork/NetworkInterface.h"
 
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port phase 7: GO's packets carry magic 0xF00E; a packet with the old 0xF00D
+// comes from an older Flux (1.5 and before) or another game build. It is still dropped; the LAN lobby tells the player once.
+Bool g_gxOldBuildSeenOnLan = FALSE;
+#endif
+
 
 //--------------------------------------------------------------------------
 // Packet-level encryption is an XOR operation, for speed reasons.  To get
@@ -319,6 +325,10 @@ Bool UDPTransport::doRecv()
 
 		if (len <= sizeof(TransportMessageHeader) || !isGeneralsPacket( &incomingMessage ))
 		{
+#if defined(GENONLINE)
+			if (len > (Int)sizeof(TransportMessageHeader) && incomingMessage.header.magic == 0xF00D)
+				g_gxOldBuildSeenOnLan = TRUE;
+#endif
 			DEBUG_LOG(("Transport::doRecv - unknownPacket! len = %d", len));
 			m_unknownPackets[m_statisticsSlot]++;
 			m_unknownBytes[m_statisticsSlot] += len;

@@ -43,6 +43,9 @@
 #include "Common/FramePacer.h"
 #include "W3DDevice/GameClient/GXPreRttStats.h" // GeneralsX 09/11/2026
 #include <chrono>
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineInit.h"	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 6: lobby camera heights
+#endif
 #include "Common/GameUtility.h"
 #include "Common/GlobalData.h"
 #include "Common/Module.h"
@@ -2334,8 +2337,35 @@ Real W3DView::gxCapZoomOut(Real maxHeight, Real aspectScale, Real heightScale)
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port phase 6: the GO lobby's camera heights (GenOnlineCameraMenu) for an
+// online match. GO sets 120 / 310 on every other call; Flux keeps the heights the INI gave instead (a mod's own camera
+// heights stay), noted on the first call and put back after the online match. Flux's 16:9 zoom cap still applies.
+void W3DView::setDefaultView(Real pitch, Real angle, Real maxHeight, bool bForceDefaultCam)
+{
+	static Bool s_iniHeightsNoted = FALSE;
+	static Real s_iniMinHeight = 0.0f;
+	static Real s_iniMaxHeight = 0.0f;
+	if (!s_iniHeightsNoted)
+	{
+		s_iniMinHeight = TheGlobalData->m_minCameraHeight;
+		s_iniMaxHeight = TheGlobalData->m_maxCameraHeight;
+		s_iniHeightsNoted = TRUE;
+	}
+	if (bForceDefaultCam)
+	{
+		TheWritableGlobalData->m_minCameraHeight = s_iniMinHeight;
+		TheWritableGlobalData->m_maxCameraHeight = s_iniMaxHeight;
+	}
+	else
+	{
+		TheWritableGlobalData->m_minCameraHeight = GenOnlineServicesManager::Settings.Camera_GetMinHeight();
+		TheWritableGlobalData->m_maxCameraHeight = GenOnlineServicesManager::Settings.DetermineCameraMaxHeight();
+	}
+#else
 void W3DView::setDefaultView(Real pitch, Real angle, Real maxHeight)
 {
+#endif
 	// MDC - we no longer want to rotate maps (design made all of them right to begin with)
 	//	m_defaultAngle = angle * M_PI/180.0f;
 	setDefaultPitch(pitch);

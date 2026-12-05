@@ -25996,3 +25996,11 @@ END
 GX:OnlineModBlocked
 "Ein Mod ist aktiv. Mods laufen nur in Gefecht und LAN. Schalte den Mod im Mods-Bildschirm des Launchers aus, um online zu spielen."
 END
+
+GX:OldBuildOnLanTitle
+"Netzwerk"
+END
+
+GX:OldBuildOnLan
+"Ein Spieler in diesem Netzwerk hat eine ältere Flux-Version. Beide brauchen dieselbe Version, um die Spiele des anderen zu sehen: Aktualisiere die App."
+END
