@@ -258,6 +258,15 @@ void PopBackToLobby()
 		nextScreen = "Menus/WOLCustomLobby.wnd";
 		TheShell->pop();
 	}
+	else if (TheShell != nullptr && TheShell->getScreenCount() > 0)
+	{
+		// GeneralsX @bugfix Flux Build 05/12/2026 GO port phase 3: Flux v1.1.2 fix (23/10/2026) on GO's screen. The setup
+		// screen can outlive the lobby that made it (matchmaking teardown, a connection reset); Back did nothing then.
+		// Leave it anyway, and put the Main Menu underneath if it was the last screen, so the player always lands somewhere.
+		TheShell->popImmediate(FALSE);
+		if (TheShell->getScreenCount() == 0)
+			TheShell->push("Menus/MainMenu.wnd");
+	}
 }
 
 void updateMapStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[], Bool onLoadScreen = FALSE );
@@ -2482,6 +2491,14 @@ WindowMsgHandledType WOLGameSetupMenuInput( GameWindow *window, UnsignedInt msg,
 					// send a simulated selected event to the parent window of the
 					// back/exit button
 					//
+					// GeneralsX @bugfix Flux Build 05/12/2026 GO port phase 3: Flux v1.x Android fix (11/07/2026) on GO's screen. Android's
+					// Back key arrives as KEY_ESC; with a popup (player info, communicator, options ...) open on top, that popup closes itself,
+					// so this screen must not also go back underneath it (a real-device crash on the old screens).
+					for (Int gxOverlay = 0; gxOverlay < GSOVERLAY_MAX; ++gxOverlay)
+					{
+						if (GameSpyIsOverlayOpen((GSOverlayType)gxOverlay))
+							return MSG_HANDLED;
+					}
 					if( BitIsSet( state, KEY_STATE_UP ) )
 					{
 						TheWindowManager->winSendSystemMsg( window, GBM_SELECTED,

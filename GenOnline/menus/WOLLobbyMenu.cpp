@@ -1368,6 +1368,14 @@ WindowMsgHandledType WOLLobbyMenuInput( GameWindow *window, UnsignedInt msg,
 					// send a simulated selected event to the parent window of the
 					// back/exit button
 					//
+					// GeneralsX @bugfix Flux Build 05/12/2026 GO port phase 3: Flux v1.x Android fix (11/07/2026) on GO's screen. Android's
+					// Back key arrives as KEY_ESC; with a popup (player info, communicator, options ...) open on top, that popup closes itself,
+					// so this screen must not also go back underneath it (a real-device crash on the old screens).
+					for (Int gxOverlay = 0; gxOverlay < GSOVERLAY_MAX; ++gxOverlay)
+					{
+						if (GameSpyIsOverlayOpen((GSOverlayType)gxOverlay))
+							return MSG_HANDLED;
+					}
 					if( BitIsSet( state, KEY_STATE_UP ) )
 					{
 						TheWindowManager->winSendSystemMsg( window, GBM_SELECTED,

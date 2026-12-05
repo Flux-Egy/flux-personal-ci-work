@@ -604,5 +604,15 @@ void PopulateInGameDiplomacyPopup()
 	}
 }
 
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port: GO's report refresh (genonline-client v2026.11.0-rc.4, GPL) repopulates
+// the popup when a report changes it. GO's per-player block buttons in this popup are not in Flux yet (phase 5).
+void GenOnlineRefreshDiplomacyReport()
+{
+	if (theWindow && !theWindow->winIsHidden())
+		PopulateInGameDiplomacyPopup();
+}
+#endif
+
 
 

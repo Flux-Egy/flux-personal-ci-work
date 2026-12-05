@@ -45,6 +45,9 @@
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/NetworkInterface.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"	// GeneralsX @feature Flux Build 05/12/2026 GO port: match chat moderation
+#endif
 #include "GameNetwork/GeneralsOnline/NGMPGame.h"
 extern NGMPGame* TheNGMPGame;
 
@@ -210,6 +213,74 @@ Bool handleInGameSlashCommands(UnicodeString uText)
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port phase 6: GO's SendInGameChatLine / SubmitInGameChatLine
+// (genonline-client v2026.11.0-rc.4, GPL). A moderator mute holds the line back; slots map to players by slot index;
+// the line goes out as written (each receiver filters, GenOnlineModeration); the service gets a copy for moderation.
+static void gxSendInGameChatLine( UnicodeString msg, InGameChatType chatType )
+{
+	const std::wstring blockedText = OwnMatchChatBlockedText();
+	if (!blockedText.empty())
+	{
+		TheInGameUI->message(L"%ls", blockedText.c_str());
+		return;
+	}
+
+	const Player *localPlayer = ThePlayerList->getLocalPlayer();
+	Int playerMask = 0;
+	for (Int i=0; i<MAX_SLOTS; ++i)
+	{
+		const Player *player = ThePlayerList->getPlayerFromSlotIndex(i);
+		if (player && localPlayer)
+		{
+			switch (chatType)
+			{
+			case INGAME_CHAT_EVERYONE:
+				if (!TheGameInfo->getConstSlot(i)->isMuted())
+					playerMask |= (1<<i);
+				break;
+			case INGAME_CHAT_ALLIES:
+				if ( (player->getRelationship(localPlayer->getDefaultTeam()) == ALLIES &&
+					localPlayer->getRelationship(player->getDefaultTeam()) == ALLIES) || player==localPlayer )
+					playerMask |= (1<<i);
+				break;
+			case INGAME_CHAT_PLAYERS:
+				if ( player == localPlayer )
+					playerMask |= (1<<i);
+				break;
+			}
+		}
+	}
+	if (TheNetwork == nullptr)
+		return;
+	TheNetwork->sendChat(msg, playerMask);
+
+	GenOnlineRealtime::MatchChatScope scope = GenOnlineRealtime::MatchChatScope::Everyone;
+	if (chatType == INGAME_CHAT_ALLIES)
+		scope = GenOnlineRealtime::MatchChatScope::Allies;
+	else if (chatType == INGAME_CHAT_PLAYERS)
+		scope = GenOnlineRealtime::MatchChatScope::Self;
+	MirrorMatchChatLine(msg.str(), scope, playerMask);
+}
+
+// A chat line from outside the chat box (GO's local API): same path as a typed line.
+Bool SubmitInGameChatLine( const UnicodeString& text, InGameChatType chatType )
+{
+	if (TheGameLogic == nullptr || TheGameLogic->isInReplayGame() || !TheGameLogic->isInMultiplayerGame())
+		return FALSE;
+	if (TheNetwork == nullptr || ThePlayerList == nullptr || ThePlayerList->getLocalPlayer() == nullptr)
+		return FALSE;
+	UnicodeString msg = text;
+	msg.trim();
+	if (msg.isEmpty())
+		return FALSE;
+	if (handleInGameSlashCommands(msg))
+		return TRUE;
+	gxSendInGameChatLine( msg, chatType );
+	return TRUE;
+}
+#endif
+
 void ToggleInGameChat( Bool immediate )
 {
 	// GeneralsX @bugfix Flux Build v1.2.7 28/10/2026 A single Return press reaches
@@ -250,6 +321,11 @@ void ToggleInGameChat( Bool immediate )
 				UnicodeString msg = GadgetTextEntryGetText( chatTextEntry );
 				msg.trim();
 				if (!msg.isEmpty() && !handleInGameSlashCommands(msg))
+#if defined(GENONLINE)
+				{
+					gxSendInGameChatLine( msg, inGameChatType );	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 6
+				}
+#else
 				{
 					const Player *localPlayer = ThePlayerList->getLocalPlayer();
 					AsciiString playerName;
@@ -288,6 +364,7 @@ void ToggleInGameChat( Bool immediate )
 					if (TheNetwork != nullptr)
 						TheNetwork->sendChat(msg, playerMask);
 				}
+#endif
 				GadgetTextEntrySetText( chatTextEntry, UnicodeString::TheEmptyString );
 				HideInGameChat( immediate );
 				s_lastChatSendFrame = currentFrame;
