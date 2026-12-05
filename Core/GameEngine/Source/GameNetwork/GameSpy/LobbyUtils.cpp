@@ -38,11 +38,10 @@
 #endif
 #include "Common/MultiplayerSettings.h"
 #include "Common/PlayerTemplate.h"
-#if defined(GENONLINE)
-#include "Common/Version.h"
-#else
+// GeneralsX @build Flux Build 05/12/2026 GO port: the header is version.h (Linux and Android file names are case-sensitive);
+// getFileName comes from Lib/PathUtil.h, which GO's precompiled header pulls in and Flux's does not.
 #include "Common/version.h"
-#endif
+#include "Lib/PathUtil.h"
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/Gadget.h"

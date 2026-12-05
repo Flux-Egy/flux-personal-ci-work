@@ -285,3 +285,9 @@ inline int _spawnl(int mode, const char* cmdname, const char* arg0, ...) {
 #include <stdlib.h>
 #endif
 #endif
+
+// GeneralsX @build Flux Build 05/12/2026 GO port: this folder comes first on the Zero Hour include path (root CMakeLists.txt),
+// so it hands over the GeneralsOnline Win32 shim of GeneralsMD/Code/CompatLib too. GENONLINE is Zero Hour only; Generals never includes it.
+#if defined(GENONLINE)
+#include "genonline_compat.h"
+#endif
