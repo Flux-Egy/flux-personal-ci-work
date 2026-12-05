@@ -161,6 +161,30 @@ static Bool isManagedModArchive(const ArchiveFile *archive)
 	return std::find(s_gxManagedModFiles.begin(), s_gxManagedModFiles.end(), archive) != s_gxManagedModFiles.end();
 }
 
+// GeneralsX @feature Flux Build 05/12/2026 GO port: set while loadManagedMods mounts one of its archives.
+static Bool s_gxLoadingManagedMod = FALSE;
+
+#if defined(GENONLINE)
+// GeneralsX @feature Flux Build 05/12/2026 GO port: the screens GO's online menus drive (the same names a GO build hides
+// as loose files, FileSystem::init).
+static std::string gxSlashPath(const AsciiString &lowerPath);
+static Bool gxIsOnlineScreen(const AsciiString &path)
+{
+	AsciiString lower = path;
+	lower.toLower();
+	const std::string p = gxSlashPath(lower);
+	static const char *const kScreens[] = {
+		"window\\menus\\wol", "window\\menus\\popupcommunicator", "window\\menus\\popupgamespycreategame",
+		"window\\menus\\popuphostgame", "window\\menus\\popupjoingame", "window\\menus\\popupladder",
+		"window\\menus\\popupplayerinfo", "window\\menus\\gamespygameoptionsmenu", "window\\menus\\genonline",
+	};
+	for (size_t i = 0; i < sizeof(kScreens) / sizeof(kScreens[0]); ++i)
+		if (p.compare(0, strlen(kScreens[i]), kScreens[i]) == 0)
+			return TRUE;
+	return FALSE;
+}
+#endif
+
 // GeneralsX @bugfix Flux Build 05/11/2026 Interface packs and the community patch. A '!' archive
 // with a Data\INI file counted as a data mod, and a data mod keeps the GeneralsOnline community
 // patch out -- so the Leikeze "Indicators" hotkey pack (CommandButton.ini and MappedImages, nothing
@@ -596,10 +620,25 @@ void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool ove
 
 	archiveFile->getFileListInDirectory("", "", "*", filenameList, TRUE);
 
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 05/12/2026 GO port (owner: interface, control bar and hotkey packs play online): a
+	// mod's online screens are left out, so GO's menus always get GO's or the retail screens; the rest of the mod loads.
+	const AsciiString treeBaseName = getBaseFilename(archiveFile->getName());
+	const Bool skipOnlineScreens = s_gxLoadingManagedMod
+		|| (treeBaseName.isNotEmpty() && treeBaseName.getCharAt(0) == '!');
+#endif
+
 	FilenameListIter it = filenameList.begin();
 
 	while (it != filenameList.end())
 	{
+#if defined(GENONLINE)
+		if (skipOnlineScreens && gxIsOnlineScreen(*it))
+		{
+			it++;
+			continue;
+		}
+#endif
 		ArchivedDirectoryInfo *dirInfo = &m_rootDirectory;
 
 		AsciiString path;
@@ -805,7 +844,9 @@ void ArchiveFileSystem::loadManagedMods()
 			managedArchives[m].str());
 		if (archiveFile != nullptr)
 		{
+			s_gxLoadingManagedMod = TRUE;	// GeneralsX @feature Flux Build 05/12/2026 GO port: see loadIntoDirectoryTree
 			loadIntoDirectoryTree(archiveFile, TRUE);
+			s_gxLoadingManagedMod = FALSE;
 			m_archiveFileMap[managedArchives[m]] = archiveFile;
 			m_managedModArchives.push_back(managedArchives[m]);
 			s_gxManagedModFiles.push_back(archiveFile);
@@ -821,23 +862,6 @@ static AsciiString s_gxOnlineBlockingMod;
 const AsciiString& gxOnlineBlockingMod()
 {
 	return s_gxOnlineBlockingMod;
-}
-
-// GeneralsX @feature Flux Build 05/12/2026 GO port: a mod archive that replaces online screens (Window/Menus/WOL*.wnd).
-static Bool gxArchiveHasOnlineScreens(ArchiveFile *archive)
-{
-	if (archive == nullptr)
-		return FALSE;
-	FilenameList files;
-	archive->getFileListInDirectory("", "", "*", files, TRUE);
-	for (FilenameListIter it = files.begin(); it != files.end(); ++it)
-	{
-		AsciiString lower = *it;
-		lower.toLower();
-		if (lower.startsWith("window\\menus\\wol") || lower.startsWith("window/menus/wol"))
-			return TRUE;
-	}
-	return FALSE;
 }
 
 void ArchiveFileSystem::loadMods()
@@ -970,15 +994,8 @@ void ArchiveFileSystem::loadMods()
 			modArchive = TheGlobalData->m_modDir;
 
 		// GeneralsX @feature Flux Build 05/12/2026 GO port: a data mod never goes online (owner: Skirmish and LAN only),
-		// whatever the patch switch below says; nor does a mod archive with online screens.
+		// whatever the patch switch below says. Interface, control bar and hotkey packs are not data mods (the rule above).
 		s_gxOnlineBlockingMod = modArchive;
-		for (ArchiveFileMap::const_iterator it = m_archiveFileMap.begin(); it != m_archiveFileMap.end() && s_gxOnlineBlockingMod.isEmpty(); ++it)
-		{
-			const AsciiString base = getBaseFilename(it->first);
-			const Bool modArchiveFile = isManagedModArchive(it->second) || (base.isNotEmpty() && base.getCharAt(0) == '!');
-			if (modArchiveFile && gxArchiveHasOnlineScreens(it->second))
-				s_gxOnlineBlockingMod = base;
-		}
 		if (s_gxOnlineBlockingMod.isNotEmpty())
 			fprintf(stderr, "[gxbig] online play off: mod %s (Skirmish and LAN only)\n", s_gxOnlineBlockingMod.str());
 

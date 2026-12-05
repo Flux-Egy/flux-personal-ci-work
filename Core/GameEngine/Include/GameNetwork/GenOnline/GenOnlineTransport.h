@@ -7,7 +7,10 @@
 
 #include <steam/isteamnetworkingmessages.h>
 
+// GeneralsX @build Flux Build 05/12/2026 GO port: Windows only; on Android lld looked for Secur32.lib and libmain.so failed to link.
+#if defined(_WIN32)
 #pragma comment(lib, "Secur32.lib")
+#endif
 
 class PlayerConnection;
 
