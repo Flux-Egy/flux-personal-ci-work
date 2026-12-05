@@ -140,6 +140,51 @@ jobs:
           # Empty = the same APK as the local build: no bundled HUD.
           mkdir -p references/hud
 
+      # GeneralsX @build Flux Build 05/12/2026 Faster builds: the base game's engines (libgenerals,
+      # libgenerals60) are rebuilt only when something they are built from changed since the last APK
+      # of this branch (Core, Generals, the dependencies, the CMake setup, the build scripts). Otherwise
+      # they come out of that APK (build-local-sandboxed.sh GX_BUILD_GAMES=zh + GX_PREV_APK) and only
+      # Zero Hour compiles -- about half the work. "[full build]" in the commit message forces all four.
+      - name: Pick the engines to build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          MODE=all
+          MSG="$(git log -1 --format=%B)"
+          if grep -qi '\[full build\]' <<< "${MSG}"; then
+            echo "Full build asked for in the commit message"
+          else
+            PREV_TAG="$(gh release list -L 50 --json tagName,createdAt -q '[.[] | select(.tagName | startswith("ci-'"${GITHUB_REF_NAME}"'-"))] | sort_by(.createdAt) | last | .tagName // empty' 2>/dev/null || true)"
+            PREV_SHA=""
+            [ -n "${PREV_TAG}" ] && PREV_SHA="$(gh release view "${PREV_TAG}" --json targetCommitish -q .targetCommitish 2>/dev/null || true)"
+            if [ -z "${PREV_SHA}" ]; then
+              echo "No earlier APK of ${GITHUB_REF_NAME}: building everything"
+            elif ! git fetch -q --depth=1 origin "${PREV_SHA}"; then
+              echo "Could not fetch ${PREV_SHA}: building everything"
+            else
+              CHANGED="$(git diff --name-only "${PREV_SHA}" HEAD -- Core Generals Dependencies cmake triplets resources \
+                CMakeLists.txt CMakePresets.json vcpkg.json vcpkg-lock.json scripts/build/android Patches references)"
+              if [ -n "${CHANGED}" ]; then
+                echo "The base game's sources changed since ${PREV_TAG} (${PREV_SHA}):"
+                head -20 <<< "${CHANGED}"
+              else
+                mkdir -p apk
+                ASSET="$(gh release view "${PREV_TAG}" --json assets -q '.assets[].name | select(endswith(".apk"))' | head -1)"
+                if [ -n "${ASSET}" ] && gh release download "${PREV_TAG}" -p "${ASSET}" -D apk --clobber \
+                   && unzip -l "apk/${ASSET}" lib/arm64-v8a/libgenerals.so lib/arm64-v8a/libgenerals60.so >/dev/null; then
+                  MODE=zh
+                  echo "GX_PREV_APK=${GITHUB_WORKSPACE}/apk/${ASSET}" >> "$GITHUB_ENV"
+                  echo "Base game unchanged since ${PREV_TAG}: its engines come from ${ASSET}, only Zero Hour compiles"
+                else
+                  echo "Could not take the engines of ${PREV_TAG}: building everything"
+                fi
+              fi
+            fi
+          fi
+          echo "GX_BUILD_GAMES=${MODE}" >> "$GITHUB_ENV"
+          echo "Engines to build: ${MODE}" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build (dual Hz, four engines)
         run: |
           set -o pipefail
