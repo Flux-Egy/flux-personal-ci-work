@@ -1358,4 +1358,31 @@
     <string name="ona_el_color">Колір</string>
     <string name="ona_el_size">Розмір: %1$d%%</string>
     <string name="ona_key_none">Немає</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 news kinds (bot templates) -->
+    <string name="news_kind_update">Оновлення</string>
+    <string name="news_kind_event">Подія</string>
+    <string name="news_kind_maint">Техроботи</string>
+    <string name="news_kind_warn">Попередження</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 custom theme colours -->
+    <string name="setup_theme_custom">Власна</string>
+    <string name="theme_custom_title">Власні кольори</string>
+    <string name="theme_custom_edit">Змінити власні кольори</string>
+    <string name="theme_custom_main">Основний</string>
+    <string name="theme_custom_background">Тло</string>
+    <string name="theme_custom_text">Текст</string>
+    <string name="theme_custom_hex">Або введіть код кольору (RRGGBB)</string>
+    <string name="theme_custom_preview_title">Flux</string>
+    <string name="theme_custom_preview_body">Так виглядатиме лаунчер.</string>
+    <string name="theme_custom_preview_button">Грати</string>
+    <string name="theme_custom_adjusted">Трохи підправлено, щоб текст читався.</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making (World Builder) -->
+    <string name="wb_menu_ai_paths">Шляхи комп\'ютера</string>
+    <string name="wb_ai_paths_done">Шляхи комп\'ютера створено для %1$d гравців. Скасування їх прибирає.</string>
+    <string name="wb_ai_paths_none">Нічого робити: поставте щонайменше 2 точки старту, або всі гравці вже мають шляхи.</string>
+    <string name="wb_set_easy">Простий режим</string>
+    <string name="wb_set_easy_desc">Лише рука, підняти, опустити, згладити й об\'єкти.</string>
+    <string name="wb_guide_8_title">Шляхи комп\'ютера</string>
+    <string name="wb_guide_8_body">Щоб комп\'ютер добре атакував і захищався на вашій мапі: Меню, Шляхи комп\'ютера. Кожен гравець отримує три дороги від центру до бази (Center, Flank, Backdoor) і дві зони навколо бази. Гравці, які вже їх мають, не змінюються.</string>
+    <string name="wb_guide_9_title">Простий режим і HTML-редактор</string>
+    <string name="wb_guide_9_body">Налаштування, Простий режим показує лише інструменти для першої мапи. Редактор мап у лаунчері має готові мапи (пустеля, гори, річка, острови, місто), дзеркальне малювання, накази командам, готові місії та уроки; його мапи відкриваються й тут.</string>
 </resources>

@@ -91,6 +91,39 @@ final class NewsFeed {
         }, "gx-news").start();
     }
 
+    /** {header icon, label string (0 = none), colour} of a news kind; "" and unknown kinds are a plain item. */
+    static int[] kindInfo(String kind) {
+        switch (kind == null ? "" : kind) {
+            case "update": return new int[] { R.drawable.ic_gzh_download, R.string.news_kind_update, 0xFF43A047 };
+            case "event": return new int[] { R.drawable.ic_gzh_play, R.string.news_kind_event, 0xFFFFB300 };
+            case "maint": return new int[] { R.drawable.ic_gzh_wrench, R.string.news_kind_maint, 0xFFFB8C00 };
+            case "warn": return new int[] { R.drawable.ic_gzh_shield, R.string.news_kind_warn, 0xFFE53935 };
+            default: return new int[] { R.drawable.ic_gzh_info, 0, 0 };
+        }
+    }
+
+    /** The kind's coloured label (nothing for a plain item). */
+    static void addKindChip(Activity activity, LinearLayout card, String kind) {
+        int[] k = kindInfo(kind);
+        if (k[1] == 0) return;
+        TextView chip = new TextView(activity);
+        chip.setText(k[1]);
+        chip.setTextColor(k[2]);
+        chip.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        int ph = UiKit.dp(activity, 10), pv = UiKit.dp(activity, 3);
+        chip.setPadding(ph, pv, ph, pv);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(UiKit.dp(activity, 12));
+        bg.setColor((k[2] & 0x00FFFFFF) | 0x2E000000);
+        bg.setStroke(UiKit.dp(activity, 1), k[2]);
+        chip.setBackground(bg);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = UiKit.dp(activity, 6);
+        clp.bottomMargin = UiKit.dp(activity, 4);
+        card.addView(chip, clp);
+    }
+
     private static void fill(final Activity activity, LinearLayout slot, String json) {
         if (json == null || json.isEmpty()) return;
         JSONObject o;
@@ -110,7 +143,12 @@ final class NewsFeed {
         final SharedPreferences seenPrefs = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
         final int newsId = o.optInt("id", 0);
         final boolean unread = newsId > 0 && newsId != seenPrefs.getInt("seen_id", 0);
-        final TextView badge = UiKit.sectionHeader(card, R.drawable.ic_gzh_info, activity.getString(R.string.news_title), true);
+        // GeneralsX @feature Flux Build 06/12/2026 v1.5 the news kind the bot's templates set ("update", "event", "maint",
+        // "warn"; "" a plain item): its own header icon and a coloured label under the title.
+        final String kind = o.optString("kind", "");
+        final TextView badge = UiKit.sectionHeader(card, kindInfo(kind)[0], activity.getString(R.string.news_title), true);
+        addKindChip(activity, card, kind);
+
         final Runnable markSeen = () -> {
             if (newsId > 0) seenPrefs.edit().putInt("seen_id", newsId).apply();
             if (badge != null) badge.setVisibility(android.view.View.GONE);
@@ -201,6 +239,7 @@ final class NewsFeed {
                 LinearLayout card = UiKit.card(list);
                 long time = it.optLong("time", 0);
                 if (time > 0) UiKit.caption(card, df.format(new java.util.Date(time)));
+                addKindChip(activity, card, it.optString("kind", "")); // GeneralsX @feature Flux Build 06/12/2026 v1.5
                 String image = it.optString("image", "");
                 if (image.startsWith(BASE + "/v1/news/image")) addImage(activity, card, image);
                 String text = it.optString("text", "").trim();

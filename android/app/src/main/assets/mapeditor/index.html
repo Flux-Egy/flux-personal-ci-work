@@ -871,9 +871,10 @@ const ICONS = {
   move: '<path d="M12 3v18M3 12h18M12 3l-3 3m3-3 3 3M12 21l-3-3m3 3 3-3M3 12l3-3m-3 3 3 3M21 12l-3-3m3 3-3 3"/>',
   erase: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   water: '<path d="M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 19c2-2 4-2 6 0s4 2 6 0 4-2 6 0M12 3l-4 6a4 4 0 0 0 8 0z"/>',
+  path: '<path d="M4 19c4 0 4-6 8-6s4-6 8-6"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="7" r="2"/><path d="M17 4l3 3-3 3"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
 };
-const TOOLS = [['pan', 'تحريك'], ['raise', 'رفع'], ['lower', 'خفض'], ['smooth', 'تنعيم'], ['flat', 'تسوية'], ['noise', 'خشونة'], ['paint', 'دهان'], ['obj', 'كائنات'], ['move', 'نقل'], ['copy', 'نسخ'], ['water', 'مي'], ['erase', 'حذف']];
+const TOOLS = [['pan', 'تحريك'], ['raise', 'رفع'], ['lower', 'خفض'], ['smooth', 'تنعيم'], ['flat', 'تسوية'], ['noise', 'خشونة'], ['paint', 'دهان'], ['obj', 'كائنات'], ['move', 'نقل'], ['copy', 'نسخ'], ['water', 'مي'], ['path', 'أوامر'], ['erase', 'حذف']];
 
 const S = {
   tool: 'raise', size: 6, strength: 6, sym: 'none', shape: 'circle', fall: 'smooth', recent: [],
@@ -917,7 +918,7 @@ function draftLoad() {
 
 // ---------- rendering ----------
 function setMap(m) {
-  M = m; undoStack = []; gen++;
+  M = m; undoStack = []; gen++; baseSnap = snapOf(m);
   off = document.createElement('canvas'); off.width = M.W; off.height = M.H;
   img = off.getContext('2d'); imgData = img.createImageData(M.W, M.H);
   recountClasses();
@@ -1058,6 +1059,7 @@ function drawNow() {
     S.wpts.forEach(([x, y], i) => { const [sx, sy] = toScreen(x, y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.stroke();
     for (const [x, y] of S.wpts) { const [sx, sy] = toScreen(x, y); ctx.beginPath(); ctx.arc(sx, sy, 4, 0, 7); ctx.fill(); }
   }
+  drawKit(ctx);
   // copy selection / paste ghost / 3D focus area
   const gridRect = (x0, y0, x1, y1) => { const [a, b] = toScreen(x0, y1 + 1), [c, d] = toScreen(x1 + 1, y0); return [a, b, c - a, d - b]; };
   if (S.tool === 'copy' && selRect) {
@@ -1102,13 +1104,14 @@ function symPoints(gx, gy) {
   return pts;
 }
 function pushUndo() {
-  gen++; undoStack.push({ h: M.heights.slice(), t: M.tex.slice(), o: JSON.stringify(M.objects), p: JSON.stringify(M.polys || []), d: M.texDirty });
-  if (undoStack.length > 15) undoStack.shift();
+  gen++; undoStack.push({ h: M.heights.slice(), t: M.tex.slice(), o: JSON.stringify(M.objects), p: JSON.stringify(M.polys || []), d: M.texDirty, l: JSON.stringify(M.waypointLinks || []), s: M.S ? JSON.stringify(M.S) : null });
+  if (undoStack.length > 40) undoStack.shift();
   $('#bUndo').disabled = false;
 }
 function undo() {
   const u = undoStack.pop(); if (!u) return;
   gen++; M.heights.set(u.h); M.tex.set(u.t); M.objects = JSON.parse(u.o); M.polys = JSON.parse(u.p || '[]'); M.texDirty = u.d;
+  if (u.l) M.waypointLinks = JSON.parse(u.l); if (u.s !== undefined) M.S = u.s ? JSON.parse(u.s) : null; computeWater();
   recountClasses(); renderRect(0, 0, M.W - 1, M.H - 1); updateMeter(); draw(); draftSave();
   $('#bUndo').disabled = !undoStack.length;
 }
@@ -1163,15 +1166,16 @@ function nearestObject(gx, gy, maxCells) {
 function placeObject(gx, gy) {
   const name = S.objName === '__custom' ? S.customObj.trim() : S.objName;
   if (!name) { toast('اكتب اسم الكائن أول'); return; }
-  const pts = /^Player_\d_Start$/.test(name) ? [[gx, gy]] : symPoints(gx, gy);
-  for (const [px, py] of pts) {
-    if (px < 0 || py < 0 || px >= M.W || py >= M.H) continue;
-    if (/^Player_\d_Start$/.test(name)) M.objects = M.objects.filter(o => dictGet(o, 'waypointName') !== name);
+  // GeneralsX @feature Flux Build 06/12/2026 with symmetry on, a start point also places the next players' starts mirrored
+  const pm = /^Player_(\d)_Start$/.exec(name), pts = symPoints(gx, gy).slice(0, pm ? 9 - +pm[1] : 4);
+  pts.forEach(([px, py], i) => {
+    if (px < 0 || py < 0 || px >= M.W || py >= M.H) return;
+    const nm = pm ? 'Player_' + (+pm[1] + i) + '_Start' : name;
+    if (pm) M.objects = M.objects.filter(o => dictGet(o, 'waypointName') !== nm);
     const [wx, wy] = gridToWorld(px, py);
-    M.objects.push(makeObject(M, name, wx, wy, /^Tree|Rock|Bush|Shrub/.test(name) ? Math.random() * Math.PI * 2 : 0));
-  }
-  const pm = /^Player_(\d)_Start$/.exec(name);
-  if (pm && +pm[1] < 8) { S.objName = 'Player_' + (+pm[1] + 1) + '_Start'; updatePanel(); }
+    M.objects.push(makeObject(M, nm, wx, wy, /^Tree|Rock|Bush|Shrub/.test(nm) ? Math.random() * Math.PI * 2 : 0));
+  });
+  if (pm && +pm[1] + pts.length <= 8) { S.objName = 'Player_' + (+pm[1] + pts.length) + '_Start'; updatePanel(); }
 }
 
 // ---------- input ----------
@@ -1201,6 +1205,7 @@ function beginStroke() {
     if (S.wMode === 'draw') { undoStack.pop(); S.wpts.push([gx, gy]); stroke.done = true; updatePanel(); }
     else { const i = (M.polys || []).findIndex(p => p.water && inPoly(gx, gy, p)); if (i >= 0) { M.polys.splice(i, 1); gen++; computeWater(); renderRect(0, 0, M.W - 1, M.H - 1); toast('انحذفت المي'); } else undoStack.pop(); stroke.done = true; }
   }
+  else if (S.tool === 'path') { undoStack.pop(); S.ppts.push([gx, gy]); stroke.done = true; updatePanel(); }
   else if (S.tool === 'copy') {
     if (S.cpMode === 'select' || !S.clip) { undoStack.pop(); selRect = [gx, gy, gx, gy]; stroke.copy = 'sel'; }
     else stroke.copy = 'paste';
@@ -1776,7 +1781,7 @@ $('#bCompact').onclick = () => setCompact(true);
 $('#bRestore').onclick = () => setCompact(false);
 $('#bOpts').onclick = () => setPanel($('#panel').classList.contains('collapsed'));
 function buildTools() {
-  $('#tools').innerHTML = TOOLS.map(([id, label]) => `<button class="tool${S.tool === id ? ' on' : ''}" data-tool="${id}"><svg viewBox="0 0 24 24">${ICONS[id]}</svg>${label}</button>`).join('');
+  $('#tools').innerHTML = TOOLS.filter(([id]) => !S.easy || EASY_TOOLS.includes(id)).map(([id, label]) => `<button class="tool${S.tool === id ? ' on' : ''}" data-tool="${id}"><svg viewBox="0 0 24 24">${ICONS[id]}</svg>${label}</button>`).join('');
 }
 $('#tools').addEventListener('click', e => {
   const b = e.target.closest('[data-tool]'); if (!b) return;
@@ -1840,8 +1845,9 @@ function updatePanel() {
       ${S.objGroup.startsWith('c_') ? `<div class="row"><input class="search" id="objSearch" placeholder="ابحث، مثلاً Crusader أو Barracks" value="${esc(S.objSearch)}" dir="ltr"></div><div class="row"><div class="seg">${SIDES.map(([v, l]) => `<button data-side="${v}" class="${S.objSide === v ? 'on' : ''}">${l}</button>`).join('')}</div></div><div class="grid" id="objGrid">${catGrid()}</div>` : S.objGroup === 'custom'
         ? `<div class="row"><input class="search" id="customObj" placeholder="مثلاً: AmericaTankCrusader" value="${esc(S.customObj)}" dir="ltr" spellcheck="false"></div><p class="hint">اكتب اسم أي Object من ملفات اللعبة. لو الاسم غلط، اللعبة بتتجاهله.</p>`
         : `<div class="grid" id="objGrid">${objGrid()}</div>`}
-      ${S.objGroup === 'start' ? '<p class="hint">اضغط على الخريطة لوضع نقطة بداية اللاعب المختار. بعدها بينتقل تلقائياً للاعب اللي بعده.</p>' : symSeg()}`;
-  } else if (t === 'water') {
+      ${S.objGroup === 'start' ? '<p class="hint">اضغط على الخريطة لوضع نقطة بداية اللاعب المختار. بعدها بينتقل تلقائياً للاعب اللي بعده.</p>' + symSeg() : symSeg()}${favRow()}`;
+  } else if (t === 'path') h = pathPanel();
+  else if (t === 'water') {
     h = `<div class="row"><div class="seg"><button data-wm="draw" class="${S.wMode === 'draw' ? 'on' : ''}">ارسم مي</button><button data-wm="del" class="${S.wMode === 'del' ? 'on' : ''}">احذف مي</button></div><span class="meter">${(M.polys || []).filter(p => p.water).length} water</span></div>
       <div class="row"><label>مستوى المي</label><input id="wH" type="range" min="0" max="120" value="${S.wH}"><span class="val" id="vWH">${S.wH}</span></div>
       ${S.wMode === 'draw' ? `<div class="row"><button class="btn primary" data-wd="done"${S.wpts.length < 3 ? ' disabled' : ''}>إنهاء (${S.wpts.length} نقاط)</button><button class="btn" data-wd="undo">رجّع نقطة</button><button class="btn" data-wd="clear">إلغاء</button></div>
@@ -1892,7 +1898,7 @@ $('#panel').addEventListener('click', e => {
   const gr = e.target.closest('[data-group]');
   if (gr) {
     if (S.tool === 'paint') { S.texGroup = gr.dataset.group; S.texSearch = ''; prefsSave(); }
-    else { S.objGroup = gr.dataset.group; if (S.objGroup === 'custom') S.objName = '__custom'; else if (!S.objGroup.startsWith('c_')) S.objName = OBJ_GROUPS.find(g => g[0] === S.objGroup)[2][0][0]; }
+    else { S.objGroup = gr.dataset.group; if (S.objGroup === 'custom') S.objName = '__custom'; else if (!S.objGroup.startsWith('c_')) S.objName = (OBJ_GROUPS.find(g => g[0] === S.objGroup)[2][0] || [S.objName])[0]; }
     updatePanel();
   }
 });
@@ -1912,7 +1918,9 @@ $('#bMenu').onclick = () => openSheet('#sheetMenu');
 $('#nGo').onclick = () => {
   const name = cleanName($('#nName').value) || 'MyMap';
   const h = Math.max(0, Math.min(200, +$('#nHeight').value || 16));
-  setMap(newMap(name, +$('#nW').value, +$('#nH').value, 30, h, T_INDEX.get($('#nTex').value) ?? 0));
+  const preset = $('#nPreset').value;
+  if (preset) setMap(genPreset(newMap(name, +$('#nW').value, +$('#nH').value, 30, 16, T_INDEX.get('SandMediumType11') ?? 0), preset, +$('#nPlayers').value));
+  else setMap(newMap(name, +$('#nW').value, +$('#nH').value, 30, h, T_INDEX.get($('#nTex').value) ?? 0));
   $('#sheetNew').hidden = true; draftSave(); toast('خريطة جديدة جاهزة. ابدأ ارسم.');
 };
 function cleanName(s) { return s.replace(/[^A-Za-z0-9 _\-]/g, '').trim().slice(0, 40); }
@@ -2251,7 +2259,6 @@ const openScripts = () => { $('#sheetMenu').hidden = true; if (M.chunks && !M.S)
 $('#mScripts').onclick = openScripts;
 $('#mCine').onclick = () => { openScripts(); cineWizard(); };
 $('#mUnits').onclick = () => { openSheet('#sheetUnits'); unitsSheet(); };
-$('#mValid').onclick = () => { $('#validBody').innerHTML = validate().map(l => `<p>${esc(l)}</p>`).join(''); openSheet('#sheetValid'); };
 $('#mModels').onclick = () => openSheet('#sheetModels');
 $('#v3zin').onclick = () => { V3.dist = Math.max(0.08, V3.dist * 0.7); draw(); };
 $('#v3zout').onclick = () => { V3.dist = Math.min(6, V3.dist * 1.4); draw(); };
@@ -2272,6 +2279,420 @@ $('#bRotate').onclick = async () => {
   try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); await screen.orientation.lock(next); }
   catch (e) { toast('لف الهاتف بإيدك، أو شغّل التدوير التلقائي'); }
 };
+
+// ---------- GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making ----------
+// Easy mode, ready maps + terrain presets, mirrored start points, team orders along a drawn path,
+// mission templates, one-button skirmish AI paths (Center/Flank/Backdoor + perimeters, the names
+// AISkirmishPlayer.cpp and ScriptEngine.cpp look up), a checker with fix buttons, a "back to how it
+// opened" undo, object favourites and a picture course. Texts come in both languages through L().
+const KIT_EN = window.ZH_LANG === 'en', L = (a, e) => KIT_EN ? e : a;
+const EASY_TOOLS = ['pan', 'raise', 'lower', 'smooth', 'paint', 'obj', 'path', 'erase'];
+try { S.easy = localStorage.getItem('zhme.easy') === '1'; } catch (e) { S.easy = false; }
+S.ppts = []; S.pOrder = 'move'; S.pTeam = 'teamplayer1'; S.pWait = 0;
+try { OBJ_GROUPS.unshift(['fav', L('⭐ المفضلة', '⭐ Favourites'), JSON.parse(localStorage.getItem('zhme.fav') || '[]')]); } catch (e) { OBJ_GROUPS.unshift(['fav', '⭐', []]); }
+let baseSnap = null;
+const snapOf = m => ({ h: m.heights.slice(), t: m.tex.slice(), o: JSON.stringify(m.objects), p: JSON.stringify(m.polys || []), l: JSON.stringify(m.waypointLinks || []), s: m.S ? JSON.stringify(m.S) : null });
+const kP = (t, v) => ({ t, i: (t !== 1 && t !== 17 && typeof v === 'number') ? v : 0, r: (t === 1 || t === 17) ? v : 0, s: typeof v === 'string' ? v : '' });
+const kScript = (name, active, conds, actions, oneShot = true, delay = 0) => ({ name, comment: '', condComment: '', actComment: '', active, oneShot, easy: true, normal: true, hard: true, sub: false, delay, ors: [conds.map(c => ({ ty: 0, n: c[0], p: c[1] || [] }))], actions: actions.map(a => ({ ty: 0, n: a[0], p: a[1] || [] })), falseActions: [] });
+function kitEnsureChunks(m) {
+  if (!m.chunks) return;
+  if (!m.chunks.some(c => c.kind === 'wplinks')) m.chunks.push({ kind: 'wplinks' });
+  if (!m.chunks.some(c => c.kind === 'polys')) m.chunks.push({ kind: 'polys' });
+}
+function kitSetGroup(m, groupName, scripts) {
+  if (!m.S) m.S = defaultSides();
+  const side = m.S.sides[0];
+  side.items = side.items.filter(x => x.group !== groupName);
+  side.items.push({ group: groupName, active: true, sub: false, scripts });
+}
+const kitGroundZ = (m, wx, wy) => { const gx = Math.round(wx / 10 + m.border), gy = Math.round(wy / 10 + m.border); return (m.heights[Math.max(0, Math.min(m.W - 1, gx)) + m.W * Math.max(0, Math.min(m.H - 1, gy))] || 0) * 0.625; };
+function kitAddPath(m, label, pts) { // pts in world units; returns the waypoint names
+  const ids = [], names = [];
+  pts.forEach(([x, y], i) => { const n = label + '_' + (i + 1), o = makeWaypoint(m, n, x, y, label); m.objects.push(o); ids.push(dictGet(o, 'waypointID')); names.push(n); });
+  m.waypointLinks = (m.waypointLinks || []).concat(ids.slice(1).map((id, i) => [ids[i], id]));
+  kitEnsureChunks(m);
+  return names;
+}
+function kitRemovePath(m, test) {
+  const gone = new Set();
+  m.objects = m.objects.filter(o => { const l = dictGet(o, 'waypointPathLabel1'); if (l && test(l)) { gone.add(dictGet(o, 'waypointID')); return false; } return true; });
+  m.waypointLinks = (m.waypointLinks || []).filter(([a, b]) => !gone.has(a) && !gone.has(b));
+}
+function kitArea(m, name, wx, wy, r) {
+  m.polys = (m.polys || []).filter(p => p.name !== name);
+  const id = m.polys.reduce((a, p) => Math.max(a, p.id), 0) + 1, z = Math.round(kitGroundZ(m, wx, wy));
+  m.polys.push({ name, layer: '', id, water: false, river: false, riverStart: 0, pts: Array.from({ length: 8 }, (_, k) => [Math.round(wx + r * Math.cos(k * Math.PI / 4)), Math.round(wy + r * Math.sin(k * Math.PI / 4)), z]) });
+  kitEnsureChunks(m);
+}
+const kitStarts = m => m.objects.map(o => [o, /^Player_(\d)_Start$/.exec(dictGet(o, 'waypointName') || '')]).filter(x => x[1]).map(([o, r]) => ({ k: +r[1], x: o.x, y: o.y })).sort((a, b) => a.k - b.k);
+
+// ---- skirmish AI paths: the AI follows "Center<N>", "Flank<N>", "Backdoor<N>" toward player N's base
+// and guards "InnerPerimeter<N>" / "OuterPerimeter<N>" (Scripts.h SKIRMISH_* / *_PERIMETER).
+function makeAiPaths(m) {
+  const st = kitStarts(m); if (st.length < 2) return 0;
+  const pw = (m.W - 2 * m.border) * 10, ph = (m.H - 2 * m.border) * 10, cx = pw / 2, cy = ph / 2;
+  const ks = new Set(st.map(s => s.k));
+  kitRemovePath(m, l => { const r = /^(Center|Flank|Backdoor)(\d)$/.exec(l); return r && ks.has(+r[2]); });
+  m.polys = (m.polys || []).filter(p => { const r = /^(Inner|Outer)Perimeter(\d)$/.exec(p.name); return !(r && ks.has(+r[2])); });
+  const clamp = (v, hi) => Math.max(60, Math.min(hi - 60, v));
+  for (const s of st) {
+    let dx = cx - s.x, dy = cy - s.y, d = Math.hypot(dx, dy);
+    if (d < 100) { dx = pw / 4; dy = 0; d = pw / 4; }
+    const px = -dy / d, py = dx / d;
+    for (const [label, side] of [['Center', 0], ['Flank', 1], ['Backdoor', -1]]) {
+      const pts = [0.95, 0.72, 0.48, 0.25].map(t => { const bend = side * d * 0.5 * Math.sin(Math.PI * t); return [clamp(s.x + dx * t + px * bend, pw), clamp(s.y + dy * t + py * bend, ph)]; });
+      kitAddPath(m, label + s.k, pts);
+    }
+    kitArea(m, 'InnerPerimeter' + s.k, s.x, s.y, Math.min(400, d * 0.35));
+    kitArea(m, 'OuterPerimeter' + s.k, s.x, s.y, Math.min(650, d * 0.55));
+  }
+  return st.length;
+}
+
+// ---- ready maps / terrain presets
+function kitRng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function genPreset(m, kind, players) {
+  const W = m.W, H = m.H, b = m.border, pw = W - 2 * b, ph = H - 2 * b, cx = (W - 1) / 2, cy = (H - 1) / 2;
+  const tx = (n, f) => T_INDEX.get(n) ?? f;
+  const sand = tx('SandMediumType11', 0), grass = tx('GrassMediumType35', sand), rock = tx('CliffLargeType10', sand), asphalt = tx('AsphaltType1', sand), concrete = tx('ConcreteMediumType1', asphalt);
+  const ground = kind === 'desert' || kind === 'islands' ? sand : kind === 'city' ? concrete : grass;
+  const inset = 0.2;
+  const starts = players === 4
+    ? [[b + inset * pw, b + inset * ph], [W - 1 - b - inset * pw, H - 1 - b - inset * ph], [W - 1 - b - inset * pw, b + inset * ph], [b + inset * pw, H - 1 - b - inset * ph]]
+    : [[b + inset * pw, b + inset * ph], [W - 1 - b - inset * pw, H - 1 - b - inset * ph]];
+  const sym = (x, y) => players === 4 ? [[x, y], [W - 1 - x, y], [x, H - 1 - y], [W - 1 - x, H - 1 - y]] : [[x, y], [W - 1 - x, H - 1 - y]];
+  const baseR = Math.max(14, Math.min(pw, ph) * 0.11), seaH = 10;
+  const segDist = (x, y, ax, ay, bx, by) => { const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(x - ax - vx * t, y - ay - vy * t); };
+  const wave = (x, y) => Math.sin(x / 9) * Math.cos(y / 11) + 0.6 * Math.sin((x + y) / 17);
+  const symWave = (x, y) => { const p = sym(x, y); return p.reduce((a, [u, v]) => a + wave(u, v), 0) / p.length; };
+  const ring = (x, y) => Math.hypot(x - cx, y - cy) / (Math.min(pw, ph) / 2);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = x + W * y; let h = 16, t = ground;
+    if (kind === 'desert') h = 18 + 6 * symWave(x, y);
+    else if (kind === 'mountains') {
+      const r = ring(x, y), ang = Math.atan2(y - cy, x - cx), pass = Math.cos(ang * (players === 4 ? 4 : 2));
+      const ridge = Math.max(0, 1 - Math.abs(r - 0.62) / 0.12) * (pass > 0.55 ? 0.15 : 1);
+      h = 16 + ridge * 80 + 3 * symWave(x, y); if (ridge > 0.4) t = rock;
+    } else if (kind === 'river') {
+      // 2 players: the river runs between the bases (across the other diagonal); 4 players: a cross
+      const dd = players === 4 ? Math.min(Math.abs(x - cx), Math.abs(y - cy)) : Math.abs(((x - cx) + (y - cy)) * Math.SQRT1_2);
+      const along = players === 4 ? Math.max(Math.abs(x - cx), Math.abs(y - cy)) : Math.abs(((x - cx) - (y - cy)) * Math.SQRT1_2);
+      const ford = players === 4 ? Math.abs(along - Math.min(pw, ph) * 0.25) < 6 : Math.abs(along - Math.min(pw, ph) * 0.22) < 6;
+      if (dd < 9) { h = ford ? 13 : 4 + dd * 0.4; t = sand; } else h = 16 + 2 * symWave(x, y);
+    } else if (kind === 'islands') {
+      const near = Math.min(...starts.map(([sx, sy]) => Math.hypot(x - sx, y - sy)), Math.hypot(x - cx, y - cy) * 1.4);
+      const bridge = Math.min(...starts.map(([sx, sy]) => segDist(x, y, sx, sy, cx, cy)));
+      const land = Math.max(1 - near / (baseR * 2.2), bridge < 4 ? 0.3 : -1);
+      h = land > 0 ? 12 + Math.min(1, land * 3) * 8 + 2 * symWave(x, y) : 4; t = land > 0.25 ? grass : sand;
+    } else if (kind === 'city') {
+      const gx = (x - b + 1000) % 26, gy = (y - b + 1000) % 26;
+      if (gx < 4 || gy < 4) t = asphalt;
+    }
+    m.heights[k] = Math.max(0, Math.min(255, Math.round(h))); m.tex[k] = t;
+  }
+  // flat, grassy bases
+  for (const [sx, sy] of starts) for (let y = Math.floor(sy - baseR - 4); y <= sy + baseR + 4; y++) for (let x = Math.floor(sx - baseR - 4); x <= sx + baseR + 4; x++) {
+    if (x < 0 || y < 0 || x >= W || y >= H) continue;
+    const d = Math.hypot(x - sx, y - sy), k = x + W * y; if (d > baseR + 4) continue;
+    const a = Math.min(1, Math.max(0, (baseR + 4 - d) / 4));
+    m.heights[k] = Math.round(m.heights[k] * (1 - a) + (kind === 'islands' ? 18 : 16) * a);
+    if (d < baseR && kind !== 'city') m.tex[k] = kind === 'desert' ? sand : grass;
+  }
+  // water
+  m.polys = [];
+  if (kind === 'river' || kind === 'islands') {
+    const z = Math.round(seaH * 0.625), wx = v => Math.round((v - b) * 10);
+    if (kind === 'islands' || players === 4) m.polys.push({ name: 'Water Area 1', layer: '', id: 1, water: true, river: false, riverStart: 0, pts: [[wx(0), wx(0), z], [wx(W - 1), wx(0), z], [wx(W - 1), wx(H - 1), z], [wx(0), wx(H - 1), z]] });
+    else { const T2 = Math.max(W, H) / 2 + 4, d = 16; m.polys.push({ name: 'Water Area 1', layer: '', id: 1, water: true, river: false, riverStart: 0, pts: [[cx + T2 + d, cy - T2 + d], [cx - T2 + d, cy + T2 + d], [cx - T2 - d, cy + T2 - d], [cx + T2 - d, cy - T2 - d]].map(([x, y]) => [wx(x), wx(y), z]) }); }
+  }
+  // objects: starts, supplies, oil, trees, city blocks
+  m.objects = []; m.waypointLinks = [];
+  const put = (name, gx, gy, a) => { const [wx, wy] = [(gx - b) * 10, (gy - b) * 10]; m.objects.push(makeObject(m, name, wx, wy, a)); };
+  starts.forEach(([sx, sy], i) => put('Player_' + (i + 1) + '_Start', sx, sy));
+  for (const [sx, sy] of starts) { const dx = cx - sx, dy = cy - sy, d = Math.hypot(dx, dy) || 1; put('SupplyDock', sx - dy / d * baseR * 0.9, sy + dx / d * baseR * 0.9); }
+  if (players === 4) { put('TechOilDerrick', cx, cy); for (const [x, y] of [[cx, b + ph * 0.15], [cx, H - 1 - b - ph * 0.15], [b + pw * 0.15, cy], [W - 1 - b - pw * 0.15, cy]]) put('SupplyPile', x, y); }
+  else { put('TechOilDerrick', cx, cy); for (const [x, y] of sym(b + pw * 0.75, b + ph * 0.25)) put('SupplyPile', x, y); }
+  const rnd = kitRng(players * 100 + kind.length), tree = kind === 'desert' ? 'TreePalm1' : kind === 'mountains' ? 'TreePine' : 'TreeOak01';
+  const free = (x, y) => starts.every(([sx, sy]) => Math.hypot(x - sx, y - sy) > baseR + 6) && Math.hypot(x - cx, y - cy) > 10 && m.heights[Math.round(x) + W * Math.round(y)] > seaH + 1;
+  if (kind === 'city') {
+    const blds = ['AsianApartment01', 'AsianOffice01', 'AsianRetailStore01', 'AsianBank', 'AsianHotel01'].filter(n => CAT_SORT.has(n));
+    for (let i = 0; i < 10 && blds.length; i++) { const x = b + 8 + rnd() * (pw - 16), y = b + 8 + rnd() * (ph - 16); if (!free(x, y)) continue; const n = blds[Math.floor(rnd() * blds.length)]; for (const [u, v] of sym(x, y)) put(n, Math.round((u - b - 15) / 26) * 26 + b + 15, Math.round((v - b - 15) / 26) * 26 + b + 15, 0); }
+  }
+  for (let i = 0; i < (kind === 'city' ? 6 : 22); i++) { const x = b + 6 + rnd() * (pw - 12), y = b + 6 + rnd() * (ph - 12); if (!free(x, y)) continue; for (const [u, v] of sym(x, y)) put(tree, u, v, rnd() * 6.28); }
+  m.texDirty = true;
+  makeAiPaths(m);
+  return m;
+}
+const PRESETS = [['', L('فاضية', 'Blank')], ['flat', L('سهل أخضر', 'Green plain')], ['desert', L('صحرا', 'Desert')], ['mountains', L('جبال', 'Mountains')], ['river', L('نهر', 'River')], ['islands', L('جزر', 'Islands')], ['city', L('مدينة', 'City')]];
+(function kitNewForm() {
+  const f = $('#sheetNew .form');
+  f.insertAdjacentHTML('afterbegin', `<label class="field"><span>${L('خريطة جاهزة', 'Ready map')}</span><select id="nPreset">${PRESETS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
+    <label class="field"><span>${L('عدد اللاعبين', 'Players')}</span><select id="nPlayers"><option value="2">2</option><option value="4">4</option></select></label>`);
+})();
+function kitNewMap(name, size, kind, players) {
+  const m = newMap(name, size, size, 30, 16, T_INDEX.get('SandMediumType11') ?? 0);
+  return kind ? genPreset(m, kind, players) : m;
+}
+
+// ---- team orders along a drawn path (tool "path")
+function kitTeams() {
+  const own = teamNames().filter(n => n !== 'team');
+  return own.map(n => [n, n]).concat([0, 1, 2, 3, 4, 5, 6, 7].map(i => ['teamplayer' + i, L('لاعب ', 'Player ') + (i + 1) + L(' (كل وحداته)', ' (all units)')]));
+}
+function pathPanel() {
+  const orders = [['move', L('روح', 'Move')], ['attack', L('هاجم', 'Attack')], ['guard', L('احرس', 'Guard')], ['patrol', L('دورية', 'Patrol')]];
+  return `<p class="hint">${L('اكبس نقاط على الخريطة ترسم الطريق. اختار الفريق والأمر واكبس "اعمل الأمر". الفريق بيمشي على الطريق بالترتيب.', 'Tap points on the map to draw the road. Pick the team and the order, then tap "Make order". The team walks the road in order.')}</p>
+    <div class="row"><label>${L('الفريق', 'Team')}</label><select class="search" id="pTeam">${kitTeams().map(([v, l]) => `<option value="${esc(v)}"${S.pTeam === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+    <div class="row"><div class="seg">${orders.map(([v, l]) => `<button data-po="${v}" class="${S.pOrder === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="row"><label>${L('يبدأ بعد (ثانية)', 'Start after (s)')}</label><input id="pWait" type="number" min="0" max="3600" value="${S.pWait}" style="width:80px" dir="ltr"></div>
+    <div class="row"><button class="btn primary" data-pp="make"${S.ppts.length < 2 ? ' disabled' : ''}>${L('اعمل الأمر', 'Make order')} (${S.ppts.length})</button><button class="btn" data-pp="undo">${L('رجّع نقطة', 'Undo point')}</button><button class="btn" data-pp="clear">${L('امسح', 'Clear')}</button></div>
+    <div class="row"><button class="btn" data-pp="delall">${L('احذف كل الأوامر', 'Delete all orders')}</button></div>`;
+}
+function makeOrder() {
+  pushUndo();
+  const used = new Set(M.objects.map(o => dictGet(o, 'waypointPathLabel1')).filter(Boolean));
+  let n = 1; while (used.has('ZHME_Order' + n)) n++;
+  const label = 'ZHME_Order' + n, team = S.pTeam, wait = Math.max(0, +S.pWait || 0);
+  const pts = S.ppts.map(([gx, gy]) => gridToWorld(gx, gy));
+  kitAddPath(M, label, pts);
+  if (S.pOrder === 'patrol') kitAddPath(M, label + 'B', pts.slice().reverse());
+  const go = ['TEAM_FOLLOW_WAYPOINTS', [kP(3, team), kP(24, label), kP(8, 1)]];
+  const sc = [];
+  if (wait) sc.push(kScript(label + ' wait', true, [['CONDITION_TRUE']], [['SET_MILLISECOND_TIMER', [kP(4, label + 'T'), kP(1, wait)]]]));
+  sc.push(kScript(label + ' go', true, [wait ? ['TIMER_EXPIRED', [kP(4, label + 'T')]] : ['CONDITION_TRUE']], [go]));
+  const end = l => ['TEAM_REACHED_WAYPOINTS_END', [kP(3, team), kP(24, l)]];
+  if (S.pOrder === 'attack') sc.push(kScript(label + ' attack', true, [end(label)], [['TEAM_HUNT', [kP(3, team)]]]));
+  if (S.pOrder === 'guard') sc.push(kScript(label + ' guard', true, [end(label)], [['TEAM_GUARD', [kP(3, team)]]]));
+  if (S.pOrder === 'patrol') {
+    sc.push(kScript(label + ' back', true, [end(label)], [['TEAM_FOLLOW_WAYPOINTS', [kP(3, team), kP(24, label + 'B'), kP(8, 1)]]], false, 1));
+    sc.push(kScript(label + ' again', true, [end(label + 'B')], [go], false, 1));
+  }
+  kitSetGroup(M, 'ZHME ' + label, sc);
+  S.ppts = []; gen++; draftSave(); updatePanel(); draw();
+  toast(L('انعمل الأمر ', 'Order made: ') + label);
+}
+$('#panel').addEventListener('click', e => {
+  const pp = e.target.closest('[data-pp]');
+  if (pp) {
+    const a = pp.dataset.pp;
+    if (a === 'undo') S.ppts.pop(); else if (a === 'clear') S.ppts = [];
+    else if (a === 'make' && S.ppts.length >= 2) { makeOrder(); return; }
+    else if (a === 'delall') {
+      pushUndo(); kitRemovePath(M, l => /^ZHME_Order\d+B?$/.test(l));
+      if (M.S) M.S.sides[0].items = M.S.sides[0].items.filter(x => !(x.group || '').startsWith('ZHME ZHME_Order'));
+      gen++; draftSave(); toast(L('انحذفت كل الأوامر', 'All orders deleted'));
+    }
+    updatePanel(); draw(); return;
+  }
+  const po = e.target.closest('[data-po]'); if (po) { S.pOrder = po.dataset.po; updatePanel(); return; }
+  const fv = e.target.closest('[data-favt]');
+  if (fv) {
+    const g = OBJ_GROUPS.find(x => x[0] === 'fav')[2], name = S.objName === '__custom' ? S.customObj.trim() : S.objName, i = g.findIndex(x => x[0] === name);
+    if (i >= 0) g.splice(i, 1); else if (name) g.push([name, name]);
+    try { localStorage.setItem('zhme.fav', JSON.stringify(g)); } catch (err) {}
+    updatePanel(); return;
+  }
+});
+$('#panel').addEventListener('change', e => {
+  if (e.target.id === 'pTeam') S.pTeam = e.target.value;
+  if (e.target.id === 'pWait') S.pWait = Math.max(0, +e.target.value || 0);
+});
+function favRow() {
+  const name = S.objName === '__custom' ? S.customObj.trim() : S.objName;
+  if (!name || /^Player_\d_Start$/.test(name)) return '';
+  const on = OBJ_GROUPS.find(x => x[0] === 'fav')[2].some(x => x[0] === name);
+  return `<div class="row"><button class="btn" data-favt>${on ? L('★ شيل من المفضلة', '★ Remove favourite') : L('☆ ضيف للمفضلة', '☆ Add to favourites')}</button><small dir="ltr">${esc(name)}</small></div>`;
+}
+function drawKit(ctx) {
+  // waypoint paths (AI paths, orders, cinematics) as thin lines
+  const byId = new Map(); for (const o of M.objects) { const id = dictGet(o, 'waypointID'); if (typeof id === 'number') byId.set(id, o); }
+  ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,200,90,.55)'; ctx.setLineDash([6, 4]);
+  for (const [a, c] of M.waypointLinks || []) {
+    const p = byId.get(a), q = byId.get(c); if (!p || !q) continue;
+    const [x1, y1] = toScreen(p.x / 10 + M.border, p.y / 10 + M.border), [x2, y2] = toScreen(q.x / 10 + M.border, q.y / 10 + M.border);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  if (S.tool === 'path' && S.ppts.length) {
+    ctx.strokeStyle = '#ffb347'; ctx.fillStyle = '#ffb347'; ctx.lineWidth = 3; ctx.beginPath();
+    S.ppts.forEach(([x, y], i) => { const [sx, sy] = toScreen(x, y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.stroke();
+    S.ppts.forEach(([x, y], i) => { const [sx, sy] = toScreen(x, y); ctx.beginPath(); ctx.arc(sx, sy, 6, 0, 7); ctx.fill(); ctx.fillStyle = '#000'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(i + 1), sx, sy + 3.5); ctx.fillStyle = '#ffb347'; });
+  }
+}
+
+// ---- mission templates
+const MISSIONS = [['defend', L('🛡 دافع لمدة', '🛡 Survive for')], ['destroy', L('💥 دمّر هدف', '💥 Destroy a target')], ['waves', L('🌊 موجات أعداء', '🌊 Enemy waves')], ['escort', L('🚚 وصّل وحدة', '🚚 Escort a unit')], ['hold', L('🚩 امسك منطقة', '🚩 Hold an area')]];
+const WAVE_UNITS = ['GLAInfantryRebel', 'GLAVehicleTechnical', 'GLATankScorpion', 'ChinaInfantryRedguard', 'ChinaTankBattleMaster', 'AmericaInfantryRanger', 'AmericaVehicleHumvee', 'AmericaTankCrusader'];
+S.ms = { kind: 'defend', min: 10, unit: '', text: '', wUnit: 'GLAInfantryRebel', wCount: 5, wEvery: 60, wN: 5, enemy: 1, human: 0, holdSec: 60 };
+function kitUnits() {
+  return M.objects.map((o, i) => [o, i]).filter(([o]) => !o.name.startsWith('*') && /STRUCTURE|VEHICLE|INFANTRY/.test(CAT_SORT.get(o.name) || ''))
+    .map(([o, i]) => [i, (dictGet(o, 'objectName') ? dictGet(o, 'objectName') + ' – ' : '') + o.name + ` (${Math.round(o.x / 10)},${Math.round(o.y / 10)})`]);
+}
+function missionSheet() {
+  const s = S.ms, units = kitUnits(), tap = focus3d ? `${focus3d[0]},${focus3d[1]}` : L('ما اخترت', 'none');
+  const playerSel = (id, v) => `<select class="search" id="${id}">${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<option value="${i}"${v === i ? ' selected' : ''}>${L('لاعب ', 'Player ')}${i + 1}</option>`).join('')}</select>`;
+  const unitSel = units.length ? `<select class="search" id="msUnit">${units.map(([i, l]) => `<option value="${i}"${+s.unit === i ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : `<p class="hint">${L('حط وحدة أو مبنى على الخريطة الأول (أداة كائنات).', 'Place a unit or building first (Objects tool).')}</p>`;
+  let f = '';
+  if (s.kind === 'defend') f = `<div class="row"><label>${L('الدقايق', 'Minutes')}</label><input id="msMin" type="number" min="1" max="120" value="${s.min}" style="width:80px" dir="ltr"></div>`;
+  if (s.kind === 'destroy' || s.kind === 'escort') f = `<div class="row"><label>${s.kind === 'destroy' ? L('الهدف', 'Target') : L('الوحدة', 'Unit')}</label>${unitSel}</div>`;
+  if (s.kind === 'escort' || s.kind === 'hold' || s.kind === 'waves') f += `<p class="hint">${s.kind === 'waves' ? L('مكان ظهور الأعداء', 'Enemies appear at') : L('المنطقة', 'Area')}: <b dir="ltr">${tap}</b> — ${L('سكّر النافذة واكبس على المكان بالخريطة، وبعدين ارجع.', 'close this, tap the place on the map, then come back.')}</p>`;
+  if (s.kind === 'hold') f += `<div class="row"><label>${L('اللاعب', 'Player')}</label>${playerSel('msHuman', s.human)}<label>${L('ثواني', 'Seconds')}</label><input id="msHold" type="number" min="5" max="3600" value="${s.holdSec}" style="width:80px" dir="ltr"></div>`;
+  if (s.kind === 'waves') f += `<div class="row"><label>${L('العدو', 'Enemy')}</label>${playerSel('msEnemy', s.enemy)}<select class="search" id="msWUnit">${WAVE_UNITS.map(u => `<option${s.wUnit === u ? ' selected' : ''}>${u}</option>`).join('')}</select></div>
+    <div class="row"><label>${L('العدد', 'Count')}</label><input id="msWCount" type="number" min="1" max="20" value="${s.wCount}" style="width:64px" dir="ltr"><label>${L('كل (ثانية)', 'Every (s)')}</label><input id="msWEvery" type="number" min="10" max="900" value="${s.wEvery}" style="width:72px" dir="ltr"><label>${L('موجات', 'Waves')}</label><input id="msWN" type="number" min="1" max="50" value="${s.wN}" style="width:64px" dir="ltr"></div>`;
+  $('#missionBody').innerHTML = `<div class="chips">${MISSIONS.map(([v, l]) => `<button class="chip${s.kind === v ? ' on' : ''}" data-mk="${v}">${l}</button>`).join('')}</div>${f}
+    <div class="row"><input class="search" id="msText" value="${esc(s.text)}" placeholder="${L('رسالة البداية (اختياري)', 'Start message (optional)')}" dir="auto"></div>
+    <p class="hint">${L('السكربتات بتشتغل في اللعب ضد الكمبيوتر. تقدر تعدلها بعدين من "السكربتات". عمل نفس المهمة مرة ثانية بيبدّل القديمة.', 'The scripts work in games against the computer. Edit them later in "Scripts". Making the same mission again replaces the old one.')}</p>
+    <div class="actions"><button class="btn primary" id="msMake">${L('اعمل المهمة', 'Make mission')}</button><button class="btn" id="msDel">${L('احذف المهمة', 'Delete mission')}</button><button class="btn" data-close>${L('إغلاق', 'Close')}</button></div>`;
+}
+function kitNameUnit(i, base) {
+  const o = M.objects[i], cur = dictGet(o, 'objectName'); if (cur) return cur;
+  const names = new Set(M.objects.map(x => dictGet(x, 'objectName')).filter(Boolean)); let n = 1; while (names.has(base + n)) n++;
+  o.dict.push(['objectName', DICT_ASCII, base + n]); return base + n;
+}
+function makeMission() {
+  const s = S.ms, grp = 'ZHME Mission ' + s.kind, sc = [], cap = s.text ? [['SHOW_MILITARY_CAPTION', [kP(10, s.text), kP(0, 6000)]]] : [];
+  const needTap = s.kind === 'escort' || s.kind === 'hold' || s.kind === 'waves';
+  if (needTap && !focus3d) { toast(L('اكبس على مكان بالخريطة أول', 'Tap a place on the map first')); return; }
+  if ((s.kind === 'destroy' || s.kind === 'escort') && !kitUnits().some(([i]) => i === +s.unit)) { toast(L('اختار وحدة', 'Pick a unit')); return; }
+  pushUndo();
+  const [wx, wy] = focus3d ? gridToWorld(focus3d[0], focus3d[1]) : [0, 0];
+  if (s.kind === 'defend') {
+    sc.push(kScript('ZHME Defend start', true, [['CONDITION_TRUE']], [['SET_MILLISECOND_TIMER', [kP(4, 'ZHME_DefendT'), kP(1, s.min * 60)]], ...cap]));
+    sc.push(kScript('ZHME Defend win', true, [['TIMER_EXPIRED', [kP(4, 'ZHME_DefendT')]]], [['VICTORY']]));
+  } else if (s.kind === 'destroy') {
+    const n = kitNameUnit(+s.unit, 'ZHME_Target');
+    sc.push(kScript('ZHME Destroy start', true, [['CONDITION_TRUE']], cap));
+    sc.push(kScript('ZHME Destroy win', true, [['NAMED_DESTROYED', [kP(14, n)]]], [['VICTORY']]));
+  } else if (s.kind === 'escort') {
+    const n = kitNameUnit(+s.unit, 'ZHME_Escort'); kitArea(M, 'ZHME_Goal', wx, wy, 120);
+    sc.push(kScript('ZHME Escort start', true, [['CONDITION_TRUE']], cap));
+    sc.push(kScript('ZHME Escort win', true, [['NAMED_INSIDE_AREA', [kP(14, n), kP(9, 'ZHME_Goal')]]], [['VICTORY']]));
+    sc.push(kScript('ZHME Escort lose', true, [['NAMED_DESTROYED', [kP(14, n)]]], [['DEFEAT']]));
+  } else if (s.kind === 'hold') {
+    const pl = 'player' + s.human; kitArea(M, 'ZHME_Hold', wx, wy, 150);
+    sc.push(kScript('ZHME Hold start', true, [['CONDITION_TRUE']], cap));
+    sc.push(kScript('ZHME Hold enter', true, [['SKIRMISH_PLAYER_HAS_UNITS_IN_AREA', [kP(11, pl), kP(9, 'ZHME_Hold')]]],
+      [['SET_MILLISECOND_TIMER', [kP(4, 'ZHME_HoldT'), kP(1, s.holdSec)]], ['ENABLE_SCRIPT', [kP(2, 'ZHME Hold win')]], ['ENABLE_SCRIPT', [kP(2, 'ZHME Hold left')]], ['DISABLE_SCRIPT', [kP(2, 'ZHME Hold enter')]]], false, 1));
+    sc.push(kScript('ZHME Hold win', false, [['TIMER_EXPIRED', [kP(4, 'ZHME_HoldT')]]], [['VICTORY']]));
+    sc.push(kScript('ZHME Hold left', false, [['SKIRMISH_PLAYER_IS_OUTSIDE_AREA', [kP(11, pl), kP(9, 'ZHME_Hold')]]],
+      [['DISABLE_SCRIPT', [kP(2, 'ZHME Hold win')]], ['ENABLE_SCRIPT', [kP(2, 'ZHME Hold enter')]], ['DISABLE_SCRIPT', [kP(2, 'ZHME Hold left')]]], false, 1));
+  } else if (s.kind === 'waves') {
+    const team = 'teamplayer' + s.enemy, z = kitGroundZ(M, wx, wy), spawn = [];
+    for (let k = 0; k < s.wCount; k++) { const a = k * 2.4, r = 12 + 6 * k; spawn.push(['CREATE_OBJECT', [kP(15, s.wUnit), kP(3, team), { t: 16, c: [wx + r * Math.cos(a), wy + r * Math.sin(a), z] }, kP(17, 0)]]); }
+    sc.push(kScript('ZHME Waves start', true, [['CONDITION_TRUE']], [['SET_COUNTER', [kP(4, 'ZHME_Wave'), kP(0, 0)]], ['SET_MILLISECOND_TIMER', [kP(4, 'ZHME_WaveT'), kP(1, s.wEvery)]], ...cap]));
+    sc.push(kScript('ZHME Wave', true, [['TIMER_EXPIRED', [kP(4, 'ZHME_WaveT')]], ['COUNTER', [kP(4, 'ZHME_Wave'), kP(6, 0), kP(0, s.wN)]]],
+      [...spawn, ['TEAM_HUNT', [kP(3, team)]], ['INCREMENT_COUNTER', [kP(0, 1), kP(4, 'ZHME_Wave')]], ['SET_MILLISECOND_TIMER', [kP(4, 'ZHME_WaveT'), kP(1, s.wEvery)]]], false, 1));
+  }
+  kitSetGroup(M, grp, sc); gen++; draftSave(); draw();
+  $('#sheetMission').hidden = true; toast(L('انعملت المهمة', 'Mission made') + ' (' + sc.length + L(' سكربت)', ' scripts)'));
+}
+document.body.insertAdjacentHTML('beforeend', `<div class="sheet" id="sheetMission" hidden><div class="card"><h2>${L('🎯 مهمة جاهزة', '🎯 Ready mission')}</h2><div id="missionBody"></div></div></div>
+  <div class="sheet" id="sheetCourse" hidden><div class="card"><h2>${L('📘 تعلّم صناعة الخرائط', '📘 Learn map making')}</h2><div id="courseBody"></div><div class="actions"><button class="btn" data-close>${L('إغلاق', 'Close')}</button></div></div></div>`);
+$('#sheetMission').addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) { $('#sheetMission').hidden = true; return; }
+  const mk = e.target.closest('[data-mk]'); if (mk) { S.ms.kind = mk.dataset.mk; missionSheet(); return; }
+  if (e.target.id === 'msMake') makeMission();
+  if (e.target.id === 'msDel') { if (M.S) { pushUndo(); M.S.sides[0].items = M.S.sides[0].items.filter(x => x.group !== 'ZHME Mission ' + S.ms.kind); gen++; draftSave(); } toast(L('انحذفت', 'Deleted')); }
+});
+$('#sheetMission').addEventListener('change', e => {
+  const t = e.target, s = S.ms, num = (v, lo, hi) => Math.max(lo, Math.min(hi, parseInt(v, 10) || lo));
+  if (t.id === 'msMin') s.min = num(t.value, 1, 120); if (t.id === 'msUnit') s.unit = t.value; if (t.id === 'msText') s.text = t.value;
+  if (t.id === 'msHuman') s.human = +t.value; if (t.id === 'msHold') s.holdSec = num(t.value, 5, 3600); if (t.id === 'msEnemy') s.enemy = +t.value;
+  if (t.id === 'msWUnit') s.wUnit = t.value; if (t.id === 'msWCount') s.wCount = num(t.value, 1, 20); if (t.id === 'msWEvery') s.wEvery = num(t.value, 10, 900); if (t.id === 'msWN') s.wN = num(t.value, 1, 50);
+});
+
+// ---- checker with fix buttons
+function kitChecks() {
+  const out = [], st = kitStarts(M), pw = (M.W - 2 * M.border) * 10, ph = (M.H - 2 * M.border) * 10;
+  out.push(st.length >= 2 ? [`✓ ${st.length} ${L('نقاط بداية', 'start points')}`] : [L(`✗ لازم نقطتين بداية على الأقل (عندك ${st.length})`, `✗ Needs at least 2 start points (has ${st.length})`), 'starts']);
+  const labels = new Set(M.objects.map(o => dictGet(o, 'waypointPathLabel1')).filter(Boolean));
+  const noAi = st.filter(s => !labels.has('Center' + s.k));
+  if (st.length >= 2) out.push(noAi.length ? [L('⚠ الكمبيوتر ما عنده طرق هجوم (Center/Flank/Backdoor)', '⚠ The computer has no attack paths (Center/Flank/Backdoor)'), 'ai'] : [L('✓ طرق الكمبيوتر موجودة', '✓ Computer paths are there')]);
+  const names = M.objects.map(o => dictGet(o, 'objectName')).filter(Boolean), dup = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+  out.push(dup.length ? [L('✗ أسماء مكررة: ', '✗ Repeated names: ') + dup.join(', '), 'dup'] : [L('✓ ما في أسماء مكررة', '✓ No repeated names')]);
+  const tn = new Set(teamNames()), bad = M.objects.filter(o => dictGet(o, 'originalOwner') && !tn.has(dictGet(o, 'originalOwner')));
+  out.push(bad.length ? [`⚠ ${bad.length} ${L('كائن فريقه مش موجود', 'objects with a missing team')}`, 'team'] : [L('✓ كل الفرق صحيحة', '✓ All teams are fine')]);
+  const outside = M.objects.filter(o => o.x < 0 || o.y < 0 || o.x > pw || o.y > ph);
+  out.push(outside.length ? [`⚠ ${outside.length} ${L('كائن برا حدود اللعب', 'objects outside the playable area')}`, 'out'] : [L('✓ كل الكائنات جوا الحدود', '✓ All objects inside the edges')]);
+  const close = st.some((a, i) => st.some((b, j) => j > i && Math.hypot(a.x - b.x, a.y - b.y) < 400));
+  if (close) out.push([L('⚠ في نقطتين بداية قريبين كتير من بعض', '⚠ Two start points are very close'), '']);
+  const unknown = M.objects.filter(o => !o.name.startsWith('*') && !CAT_SORT.has(o.name) && !(o.flags & 0x3e)).map(o => o.name);
+  out.push(unknown.length ? [L('⚠ كائنات مش معروفة (ممكن من مود): ', '⚠ Unknown objects (maybe from a mod): ') + [...new Set(unknown)].slice(0, 8).join(', ')] : [L('✓ كل الكائنات معروفة', '✓ All objects are known')]);
+  out.push([`ℹ ${distinctClasses()}/${MAX_CLASSES} ${L('أرضيات،', 'textures,')} ${M.objects.length} ${L('كائن', 'objects')}`]);
+  return out;
+}
+function kitFix(what) {
+  pushUndo();
+  const pw = (M.W - 2 * M.border) * 10, ph = (M.H - 2 * M.border) * 10;
+  if (what === 'starts') {
+    const st = kitStarts(M), have = new Set(st.map(s => s.k)), spots = st.length ? [[pw - st[0].x, ph - st[0].y]] : [[pw * 0.2, ph * 0.2], [pw * 0.8, ph * 0.8]];
+    let k = 1; for (const [x, y] of spots) { while (have.has(k)) k++; have.add(k); M.objects.push(makeObject(M, 'Player_' + k + '_Start', x, y)); }
+  } else if (what === 'ai') makeAiPaths(M);
+  else if (what === 'dup') { const seen = new Set(); for (const o of M.objects) { const e = o.dict.find(d => d[0] === 'objectName'); if (!e || !e[2]) continue; let n = e[2], i = 2; while (seen.has(n)) n = e[2] + '_' + i++; e[2] = n; seen.add(n); } }
+  else if (what === 'team') { const tn = new Set(teamNames()); for (const o of M.objects) { const e = o.dict.find(d => d[0] === 'originalOwner'); if (e && e[2] && !tn.has(e[2])) e[2] = 'team'; } }
+  else if (what === 'out') M.objects = M.objects.filter(o => !(o.x < 0 || o.y < 0 || o.x > pw || o.y > ph));
+  gen++; draftSave(); draw(); showChecks(); toast(L('اتصلّحت', 'Fixed'));
+}
+function showChecks() {
+  $('#validBody').innerHTML = kitChecks().map(([t, fix]) => `<p>${esc(t)}${fix ? ` <button class="btn" data-fix="${fix}">${L('صلّح', 'Fix')}</button>` : ''}</p>`).join('')
+    + `<div class="actions"><button class="btn" data-fix="ai">${L('🤖 اعمل طرق الكمبيوتر من جديد', '🤖 Rebuild computer paths')}</button></div>`;
+}
+$('#validBody').addEventListener('click', e => { const b = e.target.closest('[data-fix]'); if (b) kitFix(b.dataset.fix); });
+
+// ---- course: picture lessons + example maps
+const SVGI = s => `<svg viewBox="0 0 64 40" width="96" height="60" style="flex:none;background:#2b2a24;border-radius:6px">${s}</svg>`;
+const LESSONS = [
+  [SVGI('<path d="M8 30h48" stroke="#8a826a" stroke-width="2"/><path d="M14 30l10-14 8 8 6-10 12 16" fill="#7a6a48"/><circle cx="20" cy="10" r="3" fill="#fff"/><circle cx="44" cy="10" r="3" fill="#fff"/><path d="M23 10h18" stroke="#fff" stroke-dasharray="2 2"/>'), L('تحريك وتكبير', 'Move and zoom'), L('إصبع واحد مع أداة "تحريك" بيحرك الخريطة. إصبعين يكبروا ويصغروا دايماً. زر ⤢ يرجع الخريطة كاملة.', 'One finger with "Pan" moves the map. Two fingers always zoom. ⤢ shows the whole map.'), 'pan'],
+  [SVGI('<path d="M4 32h56" stroke="#8a826a" stroke-width="2"/><path d="M10 32c8-22 18-22 26 0" fill="#9c8a5a"/><path d="M40 32c4-8 10-8 14 0" fill="#6b5d3f"/><path d="M23 4v8M20 8l3-4 3 4" stroke="#ffd36b" stroke-width="2" fill="none"/>'), L('جبال ووديان', 'Hills and valleys'), L('"رفع" يعمل جبل، "خفض" يحفر وادي، "تنعيم" يخلي الأرض ناعمة. اضغط واسحب. كبّر الحجم للجبال الكبيرة.', '"Raise" makes hills, "Lower" digs valleys, "Smooth" softens. Press and drag. Bigger size for big hills.'), 'raise'],
+  [SVGI('<rect x="6" y="6" width="24" height="28" fill="#c9b27a"/><rect x="30" y="6" width="28" height="28" fill="#5e8a3c"/><path d="M34 30l14-14 4 4-14 14z" fill="#ddd"/>'), L('تلوين الأرض', 'Paint the ground'), L('"دهان" يلوّن الأرض: رمل، عشب، صخر، أسفلت. آخر الألوان بتطلع فوق عشان ترجعلها بسرعة. الحد ١٦ نوع.', '"Paint" colours the ground: sand, grass, rock, asphalt. Recent ones show on top. Max 16 kinds.'), 'paint'],
+  [SVGI('<rect x="2" y="2" width="60" height="36" fill="#4a5a3a"/><circle cx="12" cy="10" r="5" fill="#e3a72f"/><text x="12" y="13" font-size="8" text-anchor="middle">1</text><circle cx="52" cy="30" r="5" fill="#d65a3c"/><text x="52" y="33" font-size="8" text-anchor="middle">2</text><rect x="20" y="8" width="6" height="5" fill="#ccc"/><rect x="38" y="27" width="6" height="5" fill="#ccc"/>'), L('اللاعبين والفلوس', 'Players and money'), L('"كائنات" ← نقاط البداية: حط لاعب ١ و٢. جنب كل واحد حط مخزن إمداد (SupplyDock). بئر نفط بالنص.', '"Objects" → start points: place player 1 and 2. Put a SupplyDock near each. An oil derrick in the middle.'), 'obj'],
+  [SVGI('<path d="M32 2v36" stroke="#fff" stroke-dasharray="3 2"/><path d="M8 28l8-12 6 6" fill="none" stroke="#9c8a5a" stroke-width="3"/><path d="M56 28l-8-12-6 6" fill="none" stroke="#9c8a5a" stroke-width="3"/>'), L('رسم بالمراية', 'Mirror painting'), L('اختار "تناظر" (يمين/يسار، دوران، ٤ أرباع). كل حاجة ترسمها بتتعمل بالجهة الثانية كمان، فالخريطة بتطلع عادلة. نقاط البداية كمان بتتكرر للاعب اللي بعده.', 'Pick "Symmetry". Everything you draw is copied to the other side, so the map is fair. Start points also copy for the next player.'), 'raise'],
+  [SVGI('<rect x="2" y="2" width="60" height="36" fill="#4a5a3a"/><path d="M2 26c12-6 20 6 32 0s20-6 28 0v12H2z" fill="#3c7bb5"/>'), L('المي', 'Water'), L('"مي" ← اكبس نقاط حوالين البحيرة وبعدين "إنهاء". خلي مستوى المي أعلى من الأرض اللي تحتها.', '"Water" → tap points around the lake, then "Done". Keep the water level above the ground under it.'), 'water'],
+  [SVGI('<rect x="2" y="2" width="60" height="36" fill="#4a5a3a"/><circle cx="10" cy="32" r="4" fill="#e3a72f"/><circle cx="54" cy="8" r="4" fill="#d65a3c"/><path d="M14 30L50 10M14 30C20 10 40 6 50 10M14 30C30 34 46 26 50 10" stroke="#ffc85a" fill="none" stroke-dasharray="3 2"/>'), L('طرق الكمبيوتر', 'Computer paths'), L('عشان الكمبيوتر يهاجم صح: القائمة ← "طرق الكمبيوتر". بتتعمل ٣ طرق لكل لاعب (نص، جنب، ورا) ومنطقة حول القاعدة.', 'So the computer attacks well: menu → "Computer paths". It makes 3 roads per player (centre, flank, back) and a base area.'), ''],
+  [SVGI('<rect x="2" y="2" width="60" height="36" fill="#4a5a3a"/><path d="M8 30L24 12 40 26 56 8" stroke="#ffb347" stroke-width="3" fill="none"/><circle cx="8" cy="30" r="3" fill="#ffb347"/><circle cx="56" cy="8" r="3" fill="#ffb347"/>'), L('أوامر الفرق', 'Team orders'), L('أداة "أوامر": اكبس نقاط ترسم طريق، اختار الفريق والأمر (روح، هاجم، احرس، دورية) واكبس "اعمل الأمر".', '"Orders" tool: tap points to draw a road, pick the team and order (move, attack, guard, patrol), then "Make order".'), 'path'],
+  [SVGI('<circle cx="32" cy="20" r="14" fill="none" stroke="#e3a72f" stroke-width="3"/><circle cx="32" cy="20" r="7" fill="none" stroke="#e3a72f" stroke-width="3"/><circle cx="32" cy="20" r="2" fill="#e3a72f"/>'), L('مهمات جاهزة', 'Ready missions'), L('القائمة ← "مهمة جاهزة": دافع لمدة، دمّر هدف، موجات أعداء، وصّل وحدة، امسك منطقة. اختار وكبس "اعمل المهمة".', 'Menu → "Ready mission": survive, destroy a target, enemy waves, escort, hold an area. Pick and tap "Make mission".'), ''],
+  [SVGI('<rect x="14" y="4" width="36" height="32" rx="3" fill="#5a6a7a"/><rect x="20" y="4" width="24" height="10" fill="#ddd"/><path d="M24 26l6 6 12-14" stroke="#7fdc6a" stroke-width="3" fill="none"/>'), L('تحقق واحفظ والعب', 'Check, save, play'), L('القائمة ← "تحقق من الخريطة" وكبس "صلّح" جنب أي مشكلة. بعدين "حفظ" ← "حفظ في اللعبة". افتح اللعبة ← Skirmish واختار خريطتك.', 'Menu → "Check the map" and tap "Fix" next to any problem. Then "Save" → "Save to Game". Open the game → Skirmish and pick your map.'), ''],
+];
+function courseSheet() {
+  $('#courseBody').innerHTML = `<p class="hint">${L('كل درس فيه صورة وخطوات. اكبس "جرّب" يفتحلك الأداة.', 'Each lesson has a picture and steps. Tap "Try" to open the tool.')}</p>`
+    + LESSONS.map(([pic, t, body, tool], i) => `<div class="row" style="align-items:flex-start;gap:10px">${pic}<div style="flex:1"><b>${i + 1}. ${t}</b><p class="hint" style="margin:4px 0">${body}</p>${tool ? `<button class="btn" data-try="${tool}">${L('جرّب', 'Try')}</button>` : ''}</div></div>`).join('')
+    + `<h3>${L('خرايط أمثلة', 'Example maps')}</h3><div class="actions">${[['desert', 2], ['mountains', 2], ['river', 2], ['islands', 4], ['city', 4]].map(([k, p]) => `<button class="btn" data-ex="${k}:${p}">${PRESETS.find(x => x[0] === k)[1]} · ${p}</button>`).join('')}</div>`;
+}
+$('#sheetCourse').addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) { $('#sheetCourse').hidden = true; return; }
+  const t = e.target.closest('[data-try]');
+  if (t) { if (S.easy && !EASY_TOOLS.includes(t.dataset.try)) kitSetEasy(false); S.tool = t.dataset.try; buildTools(); setPanel(true); updatePanel(); draw(); resize(); $('#sheetCourse').hidden = true; return; }
+  const x = e.target.closest('[data-ex]');
+  if (x) { if (!confirm(L('تفتح خريطة مثال بدل الحالية؟', 'Open an example map instead of the current one?'))) return; const [k, p] = x.dataset.ex.split(':'); setMap(kitNewMap('Example' + k[0].toUpperCase() + k.slice(1) + p, 200, k, +p)); draftSave(); $('#sheetCourse').hidden = true; toast(L('افتحت خريطة المثال', 'Example map opened')); }
+});
+
+// ---- easy mode + menu entries
+function kitSetEasy(on) {
+  S.easy = on; try { localStorage.setItem('zhme.easy', on ? '1' : '0'); } catch (e) {}
+  document.body.classList.toggle('easy', on);
+  if (on && !EASY_TOOLS.includes(S.tool)) S.tool = 'raise';
+  buildTools(); updatePanel(); draw(); resize();
+  const b = $('#mEasy'); if (b) b.textContent = on ? L('🧸 الوضع السهل: شغّال', '🧸 Easy mode: on') : L('🧸 الوضع السهل: مطفي', '🧸 Easy mode: off');
+}
+(function kitMenu() {
+  const acts = $('#sheetMenu .card .actions');
+  acts.insertAdjacentHTML('beforebegin', `<div class="actions"><button class="btn primary" id="mEasy"></button><button class="btn" id="mCourse">${L('📘 تعلّم', '📘 Learn')}</button></div>`);
+  $('#mValid').insertAdjacentHTML('beforebegin', `<button class="btn" id="mMission">${L('🎯 مهمة جاهزة', '🎯 Ready mission')}</button><button class="btn" id="mAi">${L('🤖 طرق الكمبيوتر', '🤖 Computer paths')}</button><button class="btn" id="mRestore">${L('↺ رجّعها زي ما فتحتها', '↺ Back to how it opened')}</button>`);
+  $('#mEasy').onclick = () => kitSetEasy(!S.easy);
+  $('#mCourse').onclick = () => { courseSheet(); openSheet('#sheetCourse'); };
+  $('#mMission').onclick = () => { missionSheet(); openSheet('#sheetMission'); };
+  $('#mAi').onclick = () => { pushUndo(); const n = makeAiPaths(M); gen++; draftSave(); draw(); $('#sheetMenu').hidden = true; toast(n ? L(`انعملت طرق الكمبيوتر لـ ${n} لاعبين`, `Computer paths made for ${n} players`) : L('حط نقطتين بداية على الأقل', 'Place at least 2 start points')); };
+  $('#mRestore').onclick = () => {
+    if (!baseSnap || !confirm(L('ترجع الخريطة زي ما كانت لما فتحتها؟ (تقدر تتراجع بعدها)', 'Put the map back to how it was when opened? (you can undo this)'))) return;
+    pushUndo(); M.heights.set(baseSnap.h); M.tex.set(baseSnap.t); M.objects = JSON.parse(baseSnap.o); M.polys = JSON.parse(baseSnap.p); M.waypointLinks = JSON.parse(baseSnap.l); M.S = baseSnap.s ? JSON.parse(baseSnap.s) : null; M.texDirty = true;
+    gen++; recountClasses(); computeWater(); renderRect(0, 0, M.W - 1, M.H - 1); updateMeter(); draw(); draftSave(); $('#sheetMenu').hidden = true; toast(L('رجعت زي ما فتحتها', 'Back to how it opened'));
+  };
+  $('#mValid').onclick = () => { showChecks(); openSheet('#sheetValid'); };
+  document.head.insertAdjacentHTML('beforeend', `<style>.easy .tool{font-size:13px;color:var(--text)}.easy .tool svg{width:30px;height:30px}.easy #bUndo{font-size:24px;min-width:58px}</style>`);
+  document.body.classList.toggle('easy', S.easy);
+  $('#mEasy').textContent = S.easy ? L('🧸 الوضع السهل: شغّال', '🧸 Easy mode: on') : L('🧸 الوضع السهل: مطفي', '🧸 Easy mode: off');
+})();
+// ---------- end easy map making ----------
 
 prefsLoad(); buildTools(); fillNewForm();
 new ResizeObserver(() => { resize(); }).observe(cv);

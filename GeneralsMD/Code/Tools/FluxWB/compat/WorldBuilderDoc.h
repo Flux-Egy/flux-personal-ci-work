@@ -110,6 +110,11 @@ public:
 	/** Adds the missing starts (at least two) and moves those outside into the playable area, as
 	 *  one undoable step. */
 	bool fixStartPositions();
+	// GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making: the skirmish AI's roads.
+	/** For each start point without them: the paths "Center<N>", "Flank<N>", "Backdoor<N>" (from the
+	 *  middle of the map to the base, AISkirmishPlayer.cpp) and the areas "InnerPerimeter<N>" /
+	 *  "OuterPerimeter<N>" (ScriptEngine.cpp), as one undo step. Returns how many players got them. */
+	int makeSkirmishPaths();
 	/** The playable area in world units: 0..*w, 0..*h (the border lies around it). */
 	void getPlayableSize(Real *w, Real *h) const;
 	/** The game's player count (MAX_SLOTS). */

@@ -443,6 +443,24 @@ GameMessageDisposition MetaEventTranslator::translateGameMessage(const GameMessa
 
 	if (t == GameMessage::MSG_RAW_KEY_DOWN || t == GameMessage::MSG_RAW_KEY_UP)
 	{
+#if RTS_ZEROHOUR
+		// GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) F3 hides / shows the observer extras while observing (or
+		// defeated). Plain F3 only; a player still in the match keeps whatever F3 does for them.
+		if (msg->getArgument(0)->integer == KEY_F3
+			&& (msg->getArgument(1)->integer & (KEY_STATE_CONTROL | KEY_STATE_SHIFT | KEY_STATE_ALT)) == 0
+			&& TheInGameUI != nullptr && TheGameLogic != nullptr && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame()
+			&& ThePlayerList != nullptr && ThePlayerList->getLocalPlayer() != nullptr
+			&& (ThePlayerList->getLocalPlayer()->isPlayerObserver() || ThePlayerList->getLocalPlayer()->isPlayerDead()))
+		{
+			if (t == GameMessage::MSG_RAW_KEY_DOWN && (msg->getArgument(1)->integer & KEY_STATE_AUTOREPEAT) == 0)
+			{
+				TheInGameUI->toggleObserverExtras();
+				TheInGameUI->message(UnicodeString(TheInGameUI->isObserverExtrasHidden()
+					? L"Observer extras hidden (F3 to show)" : L"Observer extras shown (F3 to hide)"));
+			}
+			return DESTROY_MESSAGE;
+		}
+#endif
 		onKeyEvent(msg, disp);
 	}
 	else if (t > GameMessage::MSG_RAW_MOUSE_BEGIN && t < GameMessage::MSG_RAW_MOUSE_END )

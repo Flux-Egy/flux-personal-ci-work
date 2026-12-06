@@ -3705,7 +3705,8 @@ const Image *GXUpgradeButtonImage( const UpgradeTemplate *upgrade ) // also used
 
 void Drawable::drawProductionQueue( const IRegion2D *healthBarRegion )
 {
-	if( healthBarRegion == nullptr || TheGlobalData == nullptr || !TheGlobalData->m_observerProductionQueue || ThePlayerList == nullptr )
+	if( healthBarRegion == nullptr || TheGlobalData == nullptr || !TheGlobalData->m_observerProductionQueue || ThePlayerList == nullptr
+		|| ( TheInGameUI != nullptr && TheInGameUI->isObserverExtrasHidden() ) ) // GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) F3 hides / shows the observer extras
 		return;
 
 	const Player *localPlayer = ThePlayerList->getLocalPlayer();
@@ -3816,7 +3817,8 @@ void Drawable::drawProductionQueue( const IRegion2D *healthBarRegion )
 // the production row.
 void Drawable::drawContainedUnits( const IRegion2D *healthBarRegion )
 {
-	if( healthBarRegion == nullptr || TheGlobalData == nullptr || !TheGlobalData->m_observerProductionQueue || ThePlayerList == nullptr )
+	if( healthBarRegion == nullptr || TheGlobalData == nullptr || !TheGlobalData->m_observerProductionQueue || ThePlayerList == nullptr
+		|| ( TheInGameUI != nullptr && TheInGameUI->isObserverExtrasHidden() ) ) // GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) F3 hides / shows the observer extras
 		return;
 	const Player *localPlayer = ThePlayerList->getLocalPlayer();
 	Object *obj = getObject();

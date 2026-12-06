@@ -1358,4 +1358,31 @@
     <string name="ona_el_color">رنگ</string>
     <string name="ona_el_size">اندازه: %1$d%%</string>
     <string name="ona_key_none">هیچ</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 news kinds (bot templates) -->
+    <string name="news_kind_update">به‌روزرسانی</string>
+    <string name="news_kind_event">رویداد</string>
+    <string name="news_kind_maint">تعمیر و نگهداری</string>
+    <string name="news_kind_warn">هشدار</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 custom theme colours -->
+    <string name="setup_theme_custom">سفارشی</string>
+    <string name="theme_custom_title">رنگ‌های سفارشی</string>
+    <string name="theme_custom_edit">ویرایش رنگ‌های سفارشی</string>
+    <string name="theme_custom_main">اصلی</string>
+    <string name="theme_custom_background">پس‌زمینه</string>
+    <string name="theme_custom_text">متن</string>
+    <string name="theme_custom_hex">یا کد رنگ را بنویسید (RRGGBB)</string>
+    <string name="theme_custom_preview_title">Flux</string>
+    <string name="theme_custom_preview_body">لانچر این شکلی می‌شود.</string>
+    <string name="theme_custom_preview_button">بازی</string>
+    <string name="theme_custom_adjusted">کمی تنظیم شد تا متن خوانا بماند.</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making (World Builder) -->
+    <string name="wb_menu_ai_paths">مسیرهای کامپیوتر</string>
+    <string name="wb_ai_paths_done">مسیرهای کامپیوتر برای %1$d بازیکن ساخته شد. برگشت آن‌ها را حذف می‌کند.</string>
+    <string name="wb_ai_paths_none">کاری نیست: حداقل ۲ نقطه شروع بگذارید، یا همه بازیکنان مسیر دارند.</string>
+    <string name="wb_set_easy">حالت ساده</string>
+    <string name="wb_set_easy_desc">فقط ابزارهای دست، بالا بردن، پایین بردن، صاف کردن و اشیا.</string>
+    <string name="wb_guide_8_title">مسیرهای کامپیوتر</string>
+    <string name="wb_guide_8_body">برای اینکه کامپیوتر روی نقشه شما خوب حمله و دفاع کند: منو، مسیرهای کامپیوتر. هر بازیکن سه راه از وسط تا پایگاه (Center، Flank، Backdoor) و دو ناحیه دور پایگاه می‌گیرد. بازیکنانی که مسیر دارند تغییر نمی‌کنند.</string>
+    <string name="wb_guide_9_title">حالت ساده و ویرایشگر HTML</string>
+    <string name="wb_guide_9_body">تنظیمات، حالت ساده فقط ابزارهای لازم برای اولین نقشه را نشان می‌دهد. ویرایشگر نقشه در لانچر نقشه‌های آماده (بیابان، کوه، رودخانه، جزیره، شهر)، نقاشی آینه‌ای، دستور تیم، ماموریت آماده و درس دارد؛ نقشه‌هایش اینجا هم باز می‌شوند.</string>
 </resources>

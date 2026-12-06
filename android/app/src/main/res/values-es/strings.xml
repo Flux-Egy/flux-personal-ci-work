@@ -1358,4 +1358,31 @@
     <string name="ona_el_color">Color</string>
     <string name="ona_el_size">Tamaño: %1$d%%</string>
     <string name="ona_key_none">Ninguna</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 news kinds (bot templates) -->
+    <string name="news_kind_update">Actualización</string>
+    <string name="news_kind_event">Evento</string>
+    <string name="news_kind_maint">Mantenimiento</string>
+    <string name="news_kind_warn">Aviso</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 custom theme colours -->
+    <string name="setup_theme_custom">Personalizado</string>
+    <string name="theme_custom_title">Colores personalizados</string>
+    <string name="theme_custom_edit">Editar colores personalizados</string>
+    <string name="theme_custom_main">Principal</string>
+    <string name="theme_custom_background">Fondo</string>
+    <string name="theme_custom_text">Texto</string>
+    <string name="theme_custom_hex">O escribe un código de color (RRGGBB)</string>
+    <string name="theme_custom_preview_title">Flux</string>
+    <string name="theme_custom_preview_body">Así se verá el launcher.</string>
+    <string name="theme_custom_preview_button">Jugar</string>
+    <string name="theme_custom_adjusted">Ajustado un poco para que el texto se lea bien.</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making (World Builder) -->
+    <string name="wb_menu_ai_paths">Rutas de la IA</string>
+    <string name="wb_ai_paths_done">Rutas de la IA creadas para %1$d jugadores. Deshacer las quita.</string>
+    <string name="wb_ai_paths_none">Nada que hacer: pon al menos 2 puntos de inicio, o todos los jugadores ya tienen rutas.</string>
+    <string name="wb_set_easy">Modo fácil</string>
+    <string name="wb_set_easy_desc">Solo mano, subir, bajar, suavizar y objetos.</string>
+    <string name="wb_guide_8_title">Rutas de la IA</string>
+    <string name="wb_guide_8_body">Para que la IA ataque y defienda bien en tu mapa: Menú, Rutas de la IA. Cada jugador recibe tres caminos del centro a la base (Center, Flank, Backdoor) y dos áreas alrededor de la base. Los jugadores que ya los tienen no cambian.</string>
+    <string name="wb_guide_9_title">Modo fácil y editor HTML</string>
+    <string name="wb_guide_9_body">Ajustes, Modo fácil muestra solo las herramientas para un primer mapa. El editor de mapas del launcher tiene mapas listos (desierto, montañas, río, islas, ciudad), pintura en espejo, órdenes de equipo, misiones listas y lecciones; sus mapas también se abren aquí.</string>
 </resources>

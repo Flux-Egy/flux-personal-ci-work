@@ -376,6 +376,11 @@ public:  // ********************************************************************
 	virtual ~InGameUI() override;
 
 	// GeneralsX @feature Flux Build 04/12/2026 v1.5 toggle the observer stats table and notifications, from GeneralsOnline genonline-client v2026.11 (GPL)
+	// GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) F3 hides / shows the observer extras: passengers, the production row
+	// above buildings and the details panel (powers, upgrades, units), at once; quicker than the Options menu.
+	void toggleObserverExtras() { m_observerExtrasHidden = !m_observerExtrasHidden; }
+	Bool isObserverExtrasHidden() const { return m_observerExtrasHidden; }
+
 	void toggleObserverStats() {
 		m_observerStatsHidden = !m_observerStatsHidden;
 		m_observerNotificationsHidden = !m_observerNotificationsHidden;
@@ -642,6 +647,7 @@ private:
 	// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer stats table, from GeneralsOnline genonline-client v2026.11 (GPL)
 	void drawObserverStats(Int &x, Int &y);
 	Bool m_observerStatsHidden = false;   ///< hide/show observer overlay
+	Bool m_observerExtrasHidden = false;  // GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) F3 hides / shows the observer extras
 	// GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) observer details panel above the stats table: each player's
 	// general powers (dark while recharging), finished player upgrades, unit counts by type, and a battle log line
 	// ("lost 3 Ranger, 1 Humvee") in the notifications. Client UI only: reads game state about once a logic second.

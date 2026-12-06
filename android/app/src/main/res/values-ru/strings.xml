@@ -1360,4 +1360,31 @@
     <string name="ona_el_color">Цвет</string>
     <string name="ona_el_size">Размер: %1$d%%</string>
     <string name="ona_key_none">Нет</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 news kinds (bot templates) -->
+    <string name="news_kind_update">Обновление</string>
+    <string name="news_kind_event">Событие</string>
+    <string name="news_kind_maint">Техработы</string>
+    <string name="news_kind_warn">Предупреждение</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 custom theme colours -->
+    <string name="setup_theme_custom">Свой</string>
+    <string name="theme_custom_title">Свои цвета</string>
+    <string name="theme_custom_edit">Изменить свои цвета</string>
+    <string name="theme_custom_main">Основной</string>
+    <string name="theme_custom_background">Фон</string>
+    <string name="theme_custom_text">Текст</string>
+    <string name="theme_custom_hex">Или введите код цвета (RRGGBB)</string>
+    <string name="theme_custom_preview_title">Flux</string>
+    <string name="theme_custom_preview_body">Так будет выглядеть лаунчер.</string>
+    <string name="theme_custom_preview_button">Играть</string>
+    <string name="theme_custom_adjusted">Немного подправлено, чтобы текст читался.</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making (World Builder) -->
+    <string name="wb_menu_ai_paths">Пути компьютера</string>
+    <string name="wb_ai_paths_done">Пути компьютера созданы для %1$d игроков. Отмена их убирает.</string>
+    <string name="wb_ai_paths_none">Делать нечего: поставьте хотя бы 2 точки старта, или у всех игроков уже есть пути.</string>
+    <string name="wb_set_easy">Простой режим</string>
+    <string name="wb_set_easy_desc">Только рука, поднять, опустить, сгладить и объекты.</string>
+    <string name="wb_guide_8_title">Пути компьютера</string>
+    <string name="wb_guide_8_body">Чтобы компьютер хорошо атаковал и защищался на вашей карте: Меню, Пути компьютера. Каждый игрок получает три дороги от центра к базе (Center, Flank, Backdoor) и две зоны вокруг базы. Игроки, у которых они уже есть, не меняются.</string>
+    <string name="wb_guide_9_title">Простой режим и HTML-редактор</string>
+    <string name="wb_guide_9_body">Настройки, Простой режим показывает только инструменты для первой карты. Редактор карт в лаунчере умеет готовые карты (пустыня, горы, река, острова, город), зеркальное рисование, приказы командам, готовые миссии и уроки; его карты открываются и здесь.</string>
 </resources>

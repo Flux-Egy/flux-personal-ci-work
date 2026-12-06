@@ -229,6 +229,14 @@ public class WorldBuilderActivity extends SDLActivity {
             @Override public void onHelp() { WbGuide.show(WorldBuilderActivity.this); }
         });
         mUi.build();
+        mUi.setEasy(prefEasy(this));
+    }
+
+    // GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making: easy mode (fewer tools).
+    private static final String PREF_EASY = "wb_easy";
+
+    static boolean prefEasy(Context c) {
+        return c.getSharedPreferences(SetupActivity.PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_EASY, false);
     }
 
     private void setActionsEnabled(boolean enabled) {
@@ -249,12 +257,15 @@ public class WorldBuilderActivity extends SDLActivity {
         menu.getMenu().add(0, 2, 1, R.string.wb_new);
         menu.getMenu().add(0, 3, 2, R.string.wb_home);
         menu.getMenu().add(0, 4, 3, R.string.wb_settings);
+        // GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making: the skirmish AI's roads.
+        menu.getMenu().add(0, 5, 4, R.string.wb_menu_ai_paths);
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1: guardUnsaved(this::onOpen); return true;
                 case 2: guardUnsaved(this::onNew); return true;
                 case 3: nativeCommand("camera", "reset"); return true;
                 case 4: showSettings(); return true;
+                case 5: nativeCommand("aipaths", ""); return true;
                 default: return false;
             }
         });
@@ -272,6 +283,13 @@ public class WorldBuilderActivity extends SDLActivity {
         momentum.setOnCheckedChangeListener((b, on) -> {
             getSharedPreferences(SetupActivity.PREFS_NAME, MODE_PRIVATE).edit().putBoolean(PREF_MOMENTUM, on).apply();
             nativeCommand("momentum", on ? "1" : "0");
+        });
+        com.google.android.material.materialswitch.MaterialSwitch easy = UiKit.switchRow(box,
+            getString(R.string.wb_set_easy), getString(R.string.wb_set_easy_desc));
+        easy.setChecked(prefEasy(this));
+        easy.setOnCheckedChangeListener((b, on) -> {
+            getSharedPreferences(SetupActivity.PREFS_NAME, MODE_PRIVATE).edit().putBoolean(PREF_EASY, on).apply();
+            if (mUi != null) mUi.setEasy(on);
         });
         com.google.android.material.materialswitch.MaterialSwitch snap = UiKit.switchRow(box,
             getString(R.string.wb_opt_snap), getString(R.string.wb_set_snap_desc));
@@ -418,6 +436,13 @@ public class WorldBuilderActivity extends SDLActivity {
             case "message":
                 gxToast(this, text, Toast.LENGTH_LONG).show();
                 break;
+            case "aipaths": {
+                int made = 0;
+                try { made = Integer.parseInt(text.trim()); } catch (NumberFormatException ignored) { }
+                gxToast(this, made > 0 ? getString(R.string.wb_ai_paths_done, made) : getString(R.string.wb_ai_paths_none),
+                    Toast.LENGTH_LONG).show();
+                break;
+            }
             default:
                 Log.i(TAG, kind + ": " + text);
                 break;

@@ -1358,4 +1358,31 @@
     <string name="ona_el_color">颜色</string>
     <string name="ona_el_size">大小：%1$d%%</string>
     <string name="ona_key_none">无</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 news kinds (bot templates) -->
+    <string name="news_kind_update">更新</string>
+    <string name="news_kind_event">活动</string>
+    <string name="news_kind_maint">维护</string>
+    <string name="news_kind_warn">警告</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 custom theme colours -->
+    <string name="setup_theme_custom">自定义</string>
+    <string name="theme_custom_title">自定义颜色</string>
+    <string name="theme_custom_edit">编辑自定义颜色</string>
+    <string name="theme_custom_main">主色</string>
+    <string name="theme_custom_background">背景</string>
+    <string name="theme_custom_text">文字</string>
+    <string name="theme_custom_hex">或输入颜色代码 (RRGGBB)</string>
+    <string name="theme_custom_preview_title">Flux</string>
+    <string name="theme_custom_preview_body">启动器会是这个样子。</string>
+    <string name="theme_custom_preview_button">开始</string>
+    <string name="theme_custom_adjusted">已稍作调整，让文字保持清晰。</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making (World Builder) -->
+    <string name="wb_menu_ai_paths">电脑路线</string>
+    <string name="wb_ai_paths_done">已为 %1$d 名玩家创建电脑路线。撤销可删除。</string>
+    <string name="wb_ai_paths_none">无事可做：至少放 2 个起始点，或所有玩家都已有路线。</string>
+    <string name="wb_set_easy">简单模式</string>
+    <string name="wb_set_easy_desc">只保留手、升高、降低、平滑和物体工具。</string>
+    <string name="wb_guide_8_title">电脑路线</string>
+    <string name="wb_guide_8_body">让电脑在你的地图上好好进攻和防守：菜单，电脑路线。每个玩家得到从中间到基地的三条路（Center、Flank、Backdoor）和基地周围两个区域。已有路线的玩家保持不变。</string>
+    <string name="wb_guide_9_title">简单模式和 HTML 编辑器</string>
+    <string name="wb_guide_9_body">设置，简单模式只显示第一张地图需要的工具。启动器里的地图编辑器有现成地图（沙漠、山地、河流、岛屿、城市）、镜像绘制、队伍命令、现成任务和课程；它的地图也能在这里打开。</string>
 </resources>

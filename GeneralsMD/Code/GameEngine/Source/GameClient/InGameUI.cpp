@@ -2725,6 +2725,7 @@ void InGameUI::reset()
 
 	// GeneralsX @feature Flux Build 04/12/2026 v1.5 start every game with a fresh observer overlay, from GeneralsOnline genonline-client v2026.11 (GPL)
 	m_observerStatsHidden = false;
+	m_observerExtrasHidden = false; // GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) F3 hides / shows the observer extras
 	m_observerNotificationsHidden = false;
 	m_observerNotifications.clear();
 	m_observerMilestones.clear();
@@ -8348,7 +8349,8 @@ void InGameUI::drawObserverStats(Int & x, Int & y)
 	Int contentX = baseX + padX;
 	Int contentY = baseY + padY;
 
-	drawObserverDetails(safeLeft, safeRight, baseY - Int(4 * scale), scale, lineHeight, currentFrame); // GeneralsX @feature Flux Build 06/12/2026 v1.5
+	if (!m_observerExtrasHidden) // GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) F3 hides / shows the observer extras
+		drawObserverDetails(safeLeft, safeRight, baseY - Int(4 * scale), scale, lineHeight, currentFrame); // GeneralsX @feature Flux Build 06/12/2026 v1.5
 
 	// Draw background
 	TheWindowManager->winFillRect(TheWindowManager->winMakeColor(0, 0, 0, 150), 1, baseX, baseY, baseX + bgW, baseY + bgH);

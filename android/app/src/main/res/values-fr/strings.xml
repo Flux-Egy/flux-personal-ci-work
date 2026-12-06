@@ -1358,4 +1358,31 @@
     <string name="ona_el_color">Couleur</string>
     <string name="ona_el_size">Taille : %1$d%%</string>
     <string name="ona_key_none">Aucune</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 news kinds (bot templates) -->
+    <string name="news_kind_update">Mise à jour</string>
+    <string name="news_kind_event">Événement</string>
+    <string name="news_kind_maint">Maintenance</string>
+    <string name="news_kind_warn">Avertissement</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 custom theme colours -->
+    <string name="setup_theme_custom">Personnalisé</string>
+    <string name="theme_custom_title">Couleurs personnalisées</string>
+    <string name="theme_custom_edit">Modifier les couleurs personnalisées</string>
+    <string name="theme_custom_main">Principale</string>
+    <string name="theme_custom_background">Fond</string>
+    <string name="theme_custom_text">Texte</string>
+    <string name="theme_custom_hex">Ou saisissez un code couleur (RRGGBB)</string>
+    <string name="theme_custom_preview_title">Flux</string>
+    <string name="theme_custom_preview_body">Voici à quoi ressemblera le launcher.</string>
+    <string name="theme_custom_preview_button">Jouer</string>
+    <string name="theme_custom_adjusted">Légèrement ajusté pour que le texte reste lisible.</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making (World Builder) -->
+    <string name="wb_menu_ai_paths">Chemins de l\'IA</string>
+    <string name="wb_ai_paths_done">Chemins de l\'IA créés pour %1$d joueurs. Annuler les retire.</string>
+    <string name="wb_ai_paths_none">Rien à faire : placez au moins 2 points de départ, ou tous les joueurs ont déjà des chemins.</string>
+    <string name="wb_set_easy">Mode facile</string>
+    <string name="wb_set_easy_desc">Seulement main, élever, abaisser, lisser et objets.</string>
+    <string name="wb_guide_8_title">Chemins de l\'IA</string>
+    <string name="wb_guide_8_body">Pour que l\'IA attaque et défende bien sur votre carte : Menu, Chemins de l\'IA. Chaque joueur reçoit trois routes du centre à la base (Center, Flank, Backdoor) et deux zones autour de la base. Les joueurs qui en ont déjà ne changent pas.</string>
+    <string name="wb_guide_9_title">Mode facile et éditeur HTML</string>
+    <string name="wb_guide_9_body">Réglages, Mode facile n\'affiche que les outils d\'une première carte. L\'éditeur de cartes du launcher a des cartes prêtes (désert, montagnes, rivière, îles, ville), la peinture en miroir, des ordres d\'équipe, des missions prêtes et des leçons ; ses cartes s\'ouvrent aussi ici.</string>
 </resources>

@@ -472,6 +472,16 @@ void runCommand(const FluxWB::Command &c, CWorldBuilderDoc &doc, WbView3d &view)
 			view.Invalidate();
 		}
 		FluxWB::postEvent("starts", doc.checkStartPositions());
+	} else if (c.verb == "aipaths") {
+		// GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making: the AI roads button; answers
+		// "aipaths <players done>".
+		int made = 0;
+		if (!FluxWB::scriptsActive()) {
+			if (s_gestures) s_gestures->cancel(view);
+			made = doc.makeSkirmishPaths();
+			view.Invalidate();
+		}
+		FluxWB::postEvent("aipaths", std::to_string(made));
 	} else if (c.verb == "camera" && c.arg == "reset") {
 		view.setDefaultCamera();
 	} else if (c.verb == "tool") {

@@ -96,3 +96,17 @@ Send /help to the bot for the list: /news [lang] text, /link n url [text], /labe
   `المجدولة` (/scheduled), `الغي_جدولة 2` (/unschedule), `نتيجة_التصويت` (/pollresults).
 - Scheduled posts are published by a Cron Trigger (`[triggers] crons = ["*/5 * * * *"]` in wrangler.toml): up to
   5 minutes after the chosen time. Deploy once so the trigger is registered.
+
+## Bot 2 (Flux 06/12/2026 v1.5)
+
+Everything from buttons; the typed commands above still work.
+
+- Main menu: what is on show now, the open poll, new suggestions, scheduled posts.
+- 🧩 Templates (update with a download button, event, maintenance, warning) and a news kind (`kind` in `/v1/news`
+  and `/v1/news/history`: `""`, `update`, `event`, `maint`, `warn`), shown by the launcher as an icon and a colour.
+- Preview before publishing, with the picture; publish now or schedule (the kind is kept).
+- 🗞 News: edit text, kind, buttons (add / edit / remove), picture (set / remove), translations per language, show,
+  clear. 📊 Poll: new, results, close. 💬 Suggestions: pages of 5, mark read, delete. 📈 Statistics: Flux players
+  online, Quick Match per playlist, versions, suggestions, votes. ⚙️ Settings: suggestions box on/off and its question.
+- Undo (10 minutes) after every delete / clear / close.
+- Deploy: `npx wrangler deploy` in this folder (the tables get their new columns by themselves).

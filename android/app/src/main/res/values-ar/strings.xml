@@ -1369,4 +1369,31 @@
     <string name="ona_el_color">اللون</string>
     <string name="ona_el_size">الحجم: %1$d%%</string>
     <string name="ona_key_none">ولا حاجة</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 news kinds (bot templates) -->
+    <string name="news_kind_update">تحديث</string>
+    <string name="news_kind_event">فعالية</string>
+    <string name="news_kind_maint">صيانة</string>
+    <string name="news_kind_warn">تحذير</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 custom theme colours -->
+    <string name="setup_theme_custom">مخصص</string>
+    <string name="theme_custom_title">ألوان مخصصة</string>
+    <string name="theme_custom_edit">تعديل الألوان المخصصة</string>
+    <string name="theme_custom_main">الأساسي</string>
+    <string name="theme_custom_background">الخلفية</string>
+    <string name="theme_custom_text">النص</string>
+    <string name="theme_custom_hex">أو اكتب رمز اللون (RRGGBB)</string>
+    <string name="theme_custom_preview_title">Flux</string>
+    <string name="theme_custom_preview_body">هكذا سيبدو المشغل.</string>
+    <string name="theme_custom_preview_button">العب</string>
+    <string name="theme_custom_adjusted">عُدّلت قليلًا ليبقى النص واضحًا.</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making (World Builder) -->
+    <string name="wb_menu_ai_paths">طرق الكمبيوتر</string>
+    <string name="wb_ai_paths_done">اتعملت طرق الكمبيوتر لـ %1$d لاعبين. التراجع بيشيلها.</string>
+    <string name="wb_ai_paths_none">مفيش حاجة تتعمل: حط نقطتين بداية على الأقل، أو كل اللاعبين عندهم طرق.</string>
+    <string name="wb_set_easy">الوضع السهل</string>
+    <string name="wb_set_easy_desc">أدوات اليد والرفع والخفض والتنعيم والكائنات بس.</string>
+    <string name="wb_guide_8_title">طرق الكمبيوتر</string>
+    <string name="wb_guide_8_body">عشان الكمبيوتر يهاجم ويدافع صح على خريطتك: القائمة ← طرق الكمبيوتر. كل لاعب بياخد ٣ طرق من النص للقاعدة (Center وFlank وBackdoor) ومنطقتين حوالين القاعدة. اللاعب اللي عنده طرق بيتساب زي ما هو.</string>
+    <string name="wb_guide_9_title">الوضع السهل ومحرر HTML</string>
+    <string name="wb_guide_9_body">الإعدادات ← الوضع السهل بيظهر الأدوات اللي أول خريطة محتاجاها بس. محرر الخرائط في اللانشر فيه خرائط جاهزة (صحرا، جبال، نهر، جزر، مدينة)، رسم بالمراية، أوامر للفرق، مهمات جاهزة ودروس، وخرائطه بتتفتح هنا كمان.</string>
 </resources>

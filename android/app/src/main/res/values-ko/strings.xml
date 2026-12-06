@@ -1358,4 +1358,31 @@
     <string name="ona_el_color">색상</string>
     <string name="ona_el_size">크기: %1$d%%</string>
     <string name="ona_key_none">없음</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 news kinds (bot templates) -->
+    <string name="news_kind_update">업데이트</string>
+    <string name="news_kind_event">이벤트</string>
+    <string name="news_kind_maint">점검</string>
+    <string name="news_kind_warn">경고</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 custom theme colours -->
+    <string name="setup_theme_custom">사용자 지정</string>
+    <string name="theme_custom_title">사용자 지정 색상</string>
+    <string name="theme_custom_edit">사용자 지정 색상 편집</string>
+    <string name="theme_custom_main">기본</string>
+    <string name="theme_custom_background">배경</string>
+    <string name="theme_custom_text">텍스트</string>
+    <string name="theme_custom_hex">또는 색상 코드 입력 (RRGGBB)</string>
+    <string name="theme_custom_preview_title">Flux</string>
+    <string name="theme_custom_preview_body">런처가 이렇게 보입니다.</string>
+    <string name="theme_custom_preview_button">플레이</string>
+    <string name="theme_custom_adjusted">텍스트가 잘 보이도록 조금 조정했습니다.</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making (World Builder) -->
+    <string name="wb_menu_ai_paths">컴퓨터 경로</string>
+    <string name="wb_ai_paths_done">%1$d명의 컴퓨터 경로를 만들었습니다. 실행 취소로 지울 수 있습니다.</string>
+    <string name="wb_ai_paths_none">할 일이 없습니다: 시작 지점을 2개 이상 놓거나, 모든 플레이어에게 이미 경로가 있습니다.</string>
+    <string name="wb_set_easy">쉬운 모드</string>
+    <string name="wb_set_easy_desc">손, 올리기, 내리기, 다듬기, 오브젝트 도구만.</string>
+    <string name="wb_guide_8_title">컴퓨터 경로</string>
+    <string name="wb_guide_8_body">컴퓨터가 내 맵에서 잘 공격하고 방어하려면: 메뉴, 컴퓨터 경로. 플레이어마다 중앙에서 기지까지 세 길(Center, Flank, Backdoor)과 기지 주변 두 구역이 생깁니다. 이미 있는 플레이어는 그대로 둡니다.</string>
+    <string name="wb_guide_9_title">쉬운 모드와 HTML 편집기</string>
+    <string name="wb_guide_9_body">설정, 쉬운 모드는 첫 맵에 필요한 도구만 보여줍니다. 런처의 맵 편집기에는 준비된 맵(사막, 산, 강, 섬, 도시), 거울 그리기, 팀 명령, 준비된 미션과 강의가 있고, 그 맵은 여기서도 열립니다.</string>
 </resources>

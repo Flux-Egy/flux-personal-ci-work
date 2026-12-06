@@ -1358,4 +1358,31 @@
     <string name="ona_el_color">Barva</string>
     <string name="ona_el_size">Veličina: %1$d%%</string>
     <string name="ona_key_none">Ničto</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 news kinds (bot templates) -->
+    <string name="news_kind_update">Obnovjenje</string>
+    <string name="news_kind_event">Događaj</string>
+    <string name="news_kind_maint">Održavanje</string>
+    <string name="news_kind_warn">Upozorjenje</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 custom theme colours -->
+    <string name="setup_theme_custom">Svoje</string>
+    <string name="theme_custom_title">Svoje boje</string>
+    <string name="theme_custom_edit">Izměniti svoje boje</string>
+    <string name="theme_custom_main">Glavna</string>
+    <string name="theme_custom_background">Fon</string>
+    <string name="theme_custom_text">Tekst</string>
+    <string name="theme_custom_hex">Ili napiši kod boje (RRGGBB)</string>
+    <string name="theme_custom_preview_title">Flux</string>
+    <string name="theme_custom_preview_body">Tako bude izgledati launcher.</string>
+    <string name="theme_custom_preview_button">Igrati</string>
+    <string name="theme_custom_adjusted">Malo izměnjeno, da tekst ostane čitlivy.</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making (World Builder) -->
+    <string name="wb_menu_ai_paths">Puti kompjutera</string>
+    <string name="wb_ai_paths_done">Puti kompjutera sut sdělane za %1$d igračev. Otměna jih odstranjaje.</string>
+    <string name="wb_ai_paths_none">Ničego dělati: postavi najmenje 2 točky starta, ili vsi igrači uže imajut puti.</string>
+    <string name="wb_set_easy">Lehky režim</string>
+    <string name="wb_set_easy_desc">Jedino ruka, podnesti, spustiti, gladiti i objekty.</string>
+    <string name="wb_guide_8_title">Puti kompjutera</string>
+    <string name="wb_guide_8_body">Da kompjuter dobro napadaje i branit se na tvojej karte: Meni, Puti kompjutera. Každy igrač dostaje tri dorogi od srediny do bazy (Center, Flank, Backdoor) i dva oblasti okolo bazy. Igrači, ktori uže imajut je, ostajut bez izměny.</string>
+    <string name="wb_guide_9_title">Lehky režim i HTML-redaktor</string>
+    <string name="wb_guide_9_body">Nastavjenja, Lehky režim pokazuje jedino instrumenty za prvu kartu. Redaktor kart v launcheru imaje gotove karty (pustynja, gory, rěka, ostrovy, grad), zrcalno malovanje, prikazy komandam, gotove misije i lekcije; jego karty se otvarjajut i tu.</string>
 </resources>

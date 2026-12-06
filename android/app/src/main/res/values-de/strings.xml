@@ -1358,4 +1358,31 @@
     <string name="ona_el_color">Farbe</string>
     <string name="ona_el_size">Größe: %1$d%%</string>
     <string name="ona_key_none">Keine</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 news kinds (bot templates) -->
+    <string name="news_kind_update">Update</string>
+    <string name="news_kind_event">Event</string>
+    <string name="news_kind_maint">Wartung</string>
+    <string name="news_kind_warn">Warnung</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 v1.5 custom theme colours -->
+    <string name="setup_theme_custom">Eigene</string>
+    <string name="theme_custom_title">Eigene Farben</string>
+    <string name="theme_custom_edit">Eigene Farben bearbeiten</string>
+    <string name="theme_custom_main">Hauptfarbe</string>
+    <string name="theme_custom_background">Hintergrund</string>
+    <string name="theme_custom_text">Text</string>
+    <string name="theme_custom_hex">Oder Farbcode eingeben (RRGGBB)</string>
+    <string name="theme_custom_preview_title">Flux</string>
+    <string name="theme_custom_preview_body">So sieht der Launcher aus.</string>
+    <string name="theme_custom_preview_button">Spielen</string>
+    <string name="theme_custom_adjusted">Leicht angepasst, damit der Text lesbar bleibt.</string>
+    <!-- GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making (World Builder) -->
+    <string name="wb_menu_ai_paths">Computer-Wege</string>
+    <string name="wb_ai_paths_done">Computer-Wege für %1$d Spieler erstellt. Rückgängig entfernt sie.</string>
+    <string name="wb_ai_paths_none">Nichts zu tun: mindestens 2 Startpunkte setzen, oder alle Spieler haben schon Wege.</string>
+    <string name="wb_set_easy">Einfacher Modus</string>
+    <string name="wb_set_easy_desc">Nur Hand, Anheben, Absenken, Glätten und Objekte.</string>
+    <string name="wb_guide_8_title">Computer-Wege</string>
+    <string name="wb_guide_8_body">Damit der Computer auf deiner Karte gut angreift und verteidigt: Menü, Computer-Wege. Jeder Spieler bekommt drei Wege von der Mitte zur Basis (Center, Flank, Backdoor) und zwei Bereiche um die Basis. Spieler mit Wegen bleiben unverändert.</string>
+    <string name="wb_guide_9_title">Einfacher Modus und HTML-Editor</string>
+    <string name="wb_guide_9_body">Einstellungen, Einfacher Modus zeigt nur die Werkzeuge für eine erste Karte. Der Karteneditor im Launcher hat fertige Karten (Wüste, Berge, Fluss, Inseln, Stadt), Spiegelmalen, Teambefehle, fertige Missionen und Lektionen; seine Karten öffnen sich auch hier.</string>
 </resources>

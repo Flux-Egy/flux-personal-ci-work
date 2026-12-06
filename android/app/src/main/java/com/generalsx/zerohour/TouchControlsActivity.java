@@ -797,7 +797,7 @@ public class TouchControlsActivity extends Activity {
             // on the Day palette too).
             this.paint.setStyle(Paint.Style.STROKE);
             this.paint.setStrokeWidth(1.0f);
-            this.paint.setColor(ThemeColors.withAlpha(
+            this.paint.setColor(UiKit.withAlpha(
                 UiKit.color(TouchControlsActivity.this, R.color.gzh_outline_variant), 0x66));
             // GeneralsX v1.4.2 review: in the screen-shaped area the buttons are placed on.
             for (int i = 1; i < 10; i++) {
@@ -848,7 +848,7 @@ public class TouchControlsActivity extends Activity {
 
                 boolean selected = (i == TouchControlsActivity.this.selectedIndex);
                 this.paint.setStyle(Paint.Style.FILL);
-                int fill = ThemeColors.overlayFill(TouchControlsActivity.this, spec.fillColor);
+                int fill = spec.fillColor; // GeneralsX @refactor Flux Build 06/12/2026 v1.5 the old custom-colour code (ThemeColors, inert) is gone
                 this.paint.setColor(selected ? lighten(fill, 0.16f) : fill);
                 this.paint.setAlpha(selected ? Math.min(255, alpha + 45) : alpha);
                 drawShape(canvas, rect, spec, this.paint);
@@ -927,9 +927,7 @@ public class TouchControlsActivity extends Activity {
 
         /** Mirrors HotkeyOverlayView.defaultTextColor() so the preview shows the themed ink. */
         private int defaultPreviewTextColor(int specTextColor) {
-            return (specTextColor == -1 || specTextColor == Color.WHITE)
-                && ThemeColors.hasText(TouchControlsActivity.this)
-                ? ThemeColors.text(TouchControlsActivity.this) : specTextColor;
+            return specTextColor; // GeneralsX @refactor Flux Build 06/12/2026 v1.5 ThemeColors (inert: no custom text colour) removed
         }
 
         private int lighten(int color, float amount) {

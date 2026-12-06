@@ -3965,7 +3965,7 @@ public class SetupActivity extends Activity {
         int[] names = { R.string.setup_theme_tactical, R.string.setup_theme_gdi, R.string.setup_theme_nod,
             R.string.setup_theme_gla, R.string.setup_theme_desert, R.string.setup_theme_gray,
             R.string.setup_theme_amoled, R.string.setup_theme_camo, R.string.setup_theme_cyber,
-            R.string.setup_theme_green };
+            R.string.setup_theme_green, R.string.setup_theme_custom };
         // Background / accent of each theme for its swatch (colors.xml, colors_flux_themes.xml).
         int[][] swatches = {
             { R.color.gzh_background, R.color.gzh_primary },
@@ -3978,6 +3978,7 @@ public class SetupActivity extends Activity {
             { R.color.gzh_camo_background, R.color.gzh_camo_primary },
             { R.color.gzh_cyber_background, R.color.gzh_cyber_primary },
             { R.color.gzh_green_background, R.color.gzh_green_primary },
+            { 0, 0 }, // GeneralsX @feature Flux Build 06/12/2026 v1.5 Custom: its own colours (below)
         };
         android.widget.RadioGroup group = new android.widget.RadioGroup(this);
         group.setOrientation(android.widget.RadioGroup.VERTICAL);
@@ -3991,14 +3992,29 @@ public class SetupActivity extends Activity {
             option.setMinHeight(UiKit.dp(this, 44));
             android.graphics.drawable.GradientDrawable swatch = new android.graphics.drawable.GradientDrawable();
             swatch.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            swatch.setColor(getColor(swatches[i][0]));
-            swatch.setStroke(UiKit.dp(this, 4), getColor(swatches[i][1]));
+            if (i == ThemeHelper.CUSTOM) {
+                int[] cc = ThemeHelper.readable(ThemeHelper.customColors(this)[0], ThemeHelper.customColors(this)[1], ThemeHelper.customColors(this)[2]);
+                swatch.setColor(cc[1]);
+                swatch.setStroke(UiKit.dp(this, 4), cc[0]);
+            } else {
+                swatch.setColor(getColor(swatches[i][0]));
+                swatch.setStroke(UiKit.dp(this, 4), getColor(swatches[i][1]));
+            }
             int size = UiKit.dp(this, 22);
             swatch.setSize(size, size);
             option.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, swatch, null);
             option.setCompoundDrawablePadding(UiKit.dp(this, 12));
             final int mode = i;
+            final int previous = current;
             option.setOnClickListener(v -> {
+                if (mode == ThemeHelper.CUSTOM) {
+                    // GeneralsX @feature Flux Build 06/12/2026 v1.5 the colours are chosen first; Cancel keeps the old theme.
+                    showCustomThemeDialog(() -> {
+                        android.view.View prev = group.getChildAt(previous);
+                        if (prev != null) group.check(prev.getId());
+                    });
+                    return;
+                }
                 if (ThemeHelper.getMode(this) != mode) {
                     ThemeHelper.setMode(this, mode);
                     // onSaveInstanceState keeps the open tab across the restart.
@@ -4012,7 +4028,180 @@ public class SetupActivity extends Activity {
             }
         }
         card.addView(group);
+        if (current == ThemeHelper.CUSTOM) {
+            UiKit.button(card, UiKit.BTN_TONAL, R.drawable.ic_gzh_sliders, getString(R.string.theme_custom_edit),
+                () -> showCustomThemeDialog(null));
+        }
         UiKit.helpText(card, getString(R.string.setup_theme_help));
+    }
+
+    // GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) Custom theme colours: the main colour, the background and the
+    // text, each from the swatches or as a hex code, with a live preview that shows them as the launcher will (made
+    // readable by ThemeHelper.readable). OK saves them and rebuilds the screen in them.
+    private static final int[] CUSTOM_THEME_SWATCHES = {
+        0x6FB3BD, 0x1E88E5, 0x00BCD4, 0x43A047, 0xFDD835, 0xFB8C00, 0xE53935, 0xD81B60, 0x8E24AA, 0x795548,
+        0x000000, 0x0B0F10, 0x101826, 0x1B1B1B, 0x2B2118, 0x0F1F14, 0xF4EEE1, 0xECEFF1, 0xFFF8E1, 0xFFFFFF,
+    };
+
+    private void showCustomThemeDialog(final Runnable onCancel) {
+        final int[] chosen = ThemeHelper.customColors(this).clone();
+        final int[] role = { 0 };
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = UiKit.dp(this, 20);
+        box.setPadding(pad, UiKit.dp(this, 8), pad, 0);
+
+        // The preview: the background, a title and a line of text, and a button in the main colour.
+        final LinearLayout preview = new LinearLayout(this);
+        preview.setOrientation(LinearLayout.VERTICAL);
+        int pp = UiKit.dp(this, 14);
+        preview.setPadding(pp, pp, pp, pp);
+        final TextView pTitle = new TextView(this);
+        pTitle.setText(R.string.theme_custom_preview_title);
+        pTitle.setTextSize(18);
+        pTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        final TextView pBody = new TextView(this);
+        pBody.setText(R.string.theme_custom_preview_body);
+        final TextView pButton = new TextView(this);
+        pButton.setText(R.string.theme_custom_preview_button);
+        pButton.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        pButton.setGravity(android.view.Gravity.CENTER);
+        int bp = UiKit.dp(this, 10);
+        pButton.setPadding(bp * 2, bp, bp * 2, bp);
+        preview.addView(pTitle);
+        preview.addView(pBody);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = UiKit.dp(this, 10);
+        preview.addView(pButton, blp);
+        final TextView adjusted = new TextView(this);
+        adjusted.setTextSize(12);
+        adjusted.setTextColor(UiKit.color(this, R.color.gzh_on_surface_variant));
+
+        // The three roles; the one being chosen is outlined.
+        final int[] roleNames = { R.string.theme_custom_main, R.string.theme_custom_background, R.string.theme_custom_text };
+        final TextView[] roleViews = new TextView[3];
+        LinearLayout roles = new LinearLayout(this);
+        roles.setOrientation(LinearLayout.HORIZONTAL);
+        final android.widget.EditText hex = new android.widget.EditText(this);
+        final View[] swatches = new View[CUSTOM_THEME_SWATCHES.length];
+
+        final Runnable refresh = () -> {
+            int[] r = ThemeHelper.readable(chosen[0], chosen[1], chosen[2]);
+            android.graphics.drawable.GradientDrawable pbg = new android.graphics.drawable.GradientDrawable();
+            pbg.setCornerRadius(UiKit.dp(this, 14));
+            pbg.setColor(r[1]);
+            pbg.setStroke(UiKit.dp(this, 1), ThemeHelper.blend(r[1], r[2], 0.2f));
+            preview.setBackground(pbg);
+            pTitle.setTextColor(r[2]);
+            pBody.setTextColor(ThemeHelper.blend(r[2], r[1], 0.28f));
+            android.graphics.drawable.GradientDrawable bbg = new android.graphics.drawable.GradientDrawable();
+            bbg.setCornerRadius(UiKit.dp(this, 20));
+            bbg.setColor(r[0]);
+            pButton.setBackground(bbg);
+            pButton.setTextColor(ThemeHelper.contrast(0xFFFFFFFF, r[0]) >= ThemeHelper.contrast(0xFF000000, r[0]) ? 0xFFFFFFFF : 0xFF000000);
+            boolean changed = r[0] != (chosen[0] | 0xFF000000) || r[2] != (chosen[2] | 0xFF000000);
+            adjusted.setText(changed ? getString(R.string.theme_custom_adjusted) : "");
+            adjusted.setVisibility(changed ? View.VISIBLE : View.GONE);
+            for (int k = 0; k < 3; k++) {
+                android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+                d.setCornerRadius(UiKit.dp(this, 18));
+                d.setColor(UiKit.withAlpha(chosen[k], 0xFF));
+                d.setStroke(UiKit.dp(this, k == role[0] ? 4 : 1), k == role[0] ? UiKit.color(this, R.color.gzh_primary) : 0xFF808080);
+                roleViews[k].setBackground(d);
+                roleViews[k].setTextColor(ThemeHelper.contrast(0xFFFFFFFF, chosen[k] | 0xFF000000) >= ThemeHelper.contrast(0xFF000000, chosen[k] | 0xFF000000) ? 0xFFFFFFFF : 0xFF000000);
+            }
+            int cur = chosen[role[0]] & 0xFFFFFF;
+            for (int k = 0; k < swatches.length; k++) {
+                android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+                d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                d.setColor(0xFF000000 | CUSTOM_THEME_SWATCHES[k]);
+                d.setStroke(UiKit.dp(this, CUSTOM_THEME_SWATCHES[k] == cur ? 4 : 1),
+                    CUSTOM_THEME_SWATCHES[k] == cur ? UiKit.color(this, R.color.gzh_primary) : 0xFF808080);
+                swatches[k].setBackground(d);
+            }
+        };
+        final boolean[] typing = { false };
+        for (int k = 0; k < 3; k++) {
+            final int rk = k;
+            TextView rv = new TextView(this);
+            rv.setText(roleNames[k]);
+            rv.setGravity(android.view.Gravity.CENTER);
+            rv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            int rp = UiKit.dp(this, 8);
+            rv.setPadding(rp, rp, rp, rp);
+            rv.setOnClickListener(v -> {
+                role[0] = rk;
+                typing[0] = true;
+                hex.setText(String.format(java.util.Locale.US, "%06X", chosen[rk] & 0xFFFFFF));
+                typing[0] = false;
+                refresh.run();
+            });
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            rlp.setMarginEnd(k < 2 ? UiKit.dp(this, 6) : 0);
+            roles.addView(rv, rlp);
+            roleViews[k] = rv;
+        }
+
+        android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        grid.setColumnCount(5);
+        int size = UiKit.dp(this, 36);
+        for (int k = 0; k < CUSTOM_THEME_SWATCHES.length; k++) {
+            final int rgb = CUSTOM_THEME_SWATCHES[k];
+            View sw = new View(this);
+            sw.setContentDescription(String.format(java.util.Locale.US, "#%06X", rgb));
+            sw.setOnClickListener(v -> {
+                chosen[role[0]] = 0xFF000000 | rgb;
+                typing[0] = true;
+                hex.setText(String.format(java.util.Locale.US, "%06X", rgb));
+                typing[0] = false;
+                refresh.run();
+            });
+            android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+            lp.width = size;
+            lp.height = size;
+            int m = UiKit.dp(this, 5);
+            lp.setMargins(m, m, m, m);
+            grid.addView(sw, lp);
+            swatches[k] = sw;
+        }
+        hex.setSingleLine(true);
+        hex.setHint(R.string.theme_custom_hex);
+        hex.setFilters(new android.text.InputFilter[] { new android.text.InputFilter.LengthFilter(7) });
+        hex.setText(String.format(java.util.Locale.US, "%06X", chosen[0] & 0xFFFFFF));
+        hex.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void afterTextChanged(android.text.Editable ed) {
+                if (typing[0]) return;
+                String t = ed.toString().trim();
+                if (t.startsWith("#")) t = t.substring(1);
+                if (t.matches("[0-9A-Fa-f]{6}")) {
+                    chosen[role[0]] = 0xFF000000 | Integer.parseInt(t, 16);
+                    refresh.run();
+                }
+            }
+        });
+
+        box.addView(preview);
+        box.addView(adjusted);
+        LinearLayout.LayoutParams rolesLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rolesLp.topMargin = UiKit.dp(this, 12);
+        box.addView(roles, rolesLp);
+        box.addView(grid);
+        box.addView(hex);
+        refresh.run();
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(box);
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.theme_custom_title)
+            .setView(scroll)
+            .setPositiveButton(android.R.string.ok, (d, w) -> {
+                ThemeHelper.setCustom(this, chosen[0], chosen[1], chosen[2]);
+                recreate();
+            })
+            .setNegativeButton(android.R.string.cancel, (d, w) -> { if (onCancel != null) onCancel.run(); })
+            .setOnCancelListener(d -> { if (onCancel != null) onCancel.run(); })
+            .show();
     }
 
     private void buildLanguageSection(LinearLayout root) {

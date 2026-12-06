@@ -568,6 +568,112 @@ bool CWorldBuilderDoc::fixStartPositions()
 	return true;
 }
 
+// GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making: one button for the skirmish AI's
+// roads. The AI defends and attacks along "Center<N>" / "Flank<N>" / "Backdoor<N>" toward player N
+// (AISkirmishPlayer.cpp, getClosestWaypointOnPath) and its scripts use "InnerPerimeter<N>" /
+// "OuterPerimeter<N>" (ScriptEngine.cpp). Players that already have a Center path are left alone.
+int CWorldBuilderDoc::makeSkirmishPaths()
+{
+	if (!m_heightMap || m_broken) return 0;
+	Real w, h;
+	getPlayableSize(&w, &h);
+	const MapObject *start[MAX_START + 1] = {};
+	bool hasPath[MAX_START + 1] = {};
+	Int starts = 0;
+	for (MapObject *pObj = MapObject::getFirstMapObject(); pObj; pObj = pObj->getNext()) {
+		if (!pObj->isWaypoint()) continue;
+		const Int n = StartWaypointPlayer(pObj->getWaypointName());
+		if (n && !start[n]) { start[n] = pObj; ++starts; }
+		Bool exists = false;
+		const AsciiString label = pObj->getProperties()->getAsciiString(TheKey_waypointPathLabel1, &exists);
+		Int p = 0;
+		char tail = 0;
+		if (exists && sscanf(label.str(), "Center%d%c", &p, &tail) == 1 && p >= 1 && p <= MAX_START) hasPath[p] = true;
+	}
+	if (starts < 2) return 0;
+	const Int border = m_heightMap->getBorderSize();
+	auto onGround = [&](Real x, Real y) {
+		Coord3D pt;
+		const Real margin = 6 * MAP_XY_FACTOR;
+		pt.x = std::min(std::max(x, margin), w - margin);
+		pt.y = std::min(std::max(y, margin), h - margin);
+		pt.z = m_heightMap->getHeight((Int)(pt.x / MAP_XY_FACTOR) + border, (Int)(pt.y / MAP_XY_FACTOR) + border) * MAP_HEIGHT_SCALE;
+		return pt;
+	};
+	auto areaExists = [](const AsciiString &name) {
+		for (PolygonTrigger *t = PolygonTrigger::getFirstPolygonTrigger(); t; t = t->getNext()) {
+			if (t->getTriggerName() == name) return true;
+		}
+		return false;
+	};
+	MultipleUndoable *pAll = new MultipleUndoable;
+	std::vector<std::pair<Int, Int>> links;
+	int made = 0;
+	const Real cx = w / 2, cy = h / 2;
+	for (Int n = 1; n <= MAX_START; ++n) {
+		if (!start[n] || hasPath[n]) continue;
+		const Coord3D *s = start[n]->getLocation();
+		Real dx = cx - s->x, dy = cy - s->y, d = sqrtf(dx * dx + dy * dy);
+		if (d < 100) { dx = w / 4; dy = 0; d = w / 4; }
+		const Real px = -dy / d, py = dx / d;
+		static const char *kLabels[3] = { "Center", "Flank", "Backdoor" };
+		static const Real kSide[3] = { 0, 1, -1 };
+		static const Real kT[4] = { 0.95f, 0.72f, 0.48f, 0.25f };
+		for (Int k = 0; k < 3; ++k) {
+			AsciiString label;
+			label.format("%s%d", kLabels[k], n);
+			Int prev = 0;
+			for (Int i = 0; i < 4; ++i) {
+				const Real bend = kSide[k] * d * 0.5f * sinf(PI * kT[i]);
+				Coord3D pt = onGround(s->x + dx * kT[i] + px * bend, s->y + dy * kT[i] + py * bend);
+				MapObject *wp = newInstance(MapObject)(pt, "*Waypoints/Waypoint", 0, 0, nullptr, nullptr);
+				const Int id = getNextWaypointID();
+				AsciiString name;
+				name.format("%s_%d", label.str(), i + 1);
+				wp->setIsWaypoint();
+				wp->setWaypointID(id);
+				wp->setWaypointName(name);
+				wp->getProperties()->setAsciiString(TheKey_originalOwner, "team");
+				wp->getProperties()->setAsciiString(TheKey_waypointPathLabel1, label);
+				Undoable *pUndo = new AddObjectUndoable(this, wp);
+				pAll->addUndoable(pUndo);
+				REF_PTR_RELEASE(pUndo); // belongs to pAll now.
+				if (prev) links.push_back(std::make_pair(prev, id));
+				prev = id;
+			}
+		}
+		for (Int k = 0; k < 2; ++k) {
+			AsciiString name;
+			name.format(k ? "OuterPerimeter%d" : "InnerPerimeter%d", n);
+			if (areaExists(name)) continue;
+			const Real r = std::min<Real>(k ? 650.0f : 400.0f, d * (k ? 0.55f : 0.35f));
+			PolygonTrigger *pTrig = newInstance(PolygonTrigger)(8);
+			pTrig->setTriggerName(name);
+			for (Int i = 0; i < 8; ++i) {
+				const Coord3D c = onGround(s->x + r * cosf(i * PI / 4), s->y + r * sinf(i * PI / 4));
+				ICoord3D loc;
+				loc.x = (Int)floorf(c.x + 0.5f);
+				loc.y = (Int)floorf(c.y + 0.5f);
+				loc.z = (Int)floorf(c.z + 0.5f);
+				pTrig->addPoint(loc);
+			}
+			Undoable *pUndo = new AddPolygonUndoable(pTrig);
+			pAll->addUndoable(pUndo);
+			REF_PTR_RELEASE(pUndo);
+		}
+		++made;
+	}
+	if (made) {
+		AddAndDoUndoable(pAll);
+		// Links as EA's waypoint tool makes them (not undo steps); a link whose waypoint was undone
+		// is dropped by compressWaypointIds when the map is saved.
+		for (const auto &l : links) addWaypointLink(l.first, l.second);
+		m_waypointTableNeedsUpdate = true;
+	}
+	REF_PTR_RELEASE(pAll);
+	return made;
+}
+
 // ---------------------------------------------------------------------------------------------
 // CWorldBuilderDoc::validate and its name helpers (EA, without ReplaceUnitDialog).
 // ---------------------------------------------------------------------------------------------
