@@ -719,6 +719,8 @@ private:
 	DisplayString*			m_constructDisplayString;  ///< string to display construction % complete
 	DisplayString*			m_productionDisplayString;	///< GeneralsX @feature Flux Build 04/12/2026 v1.5 the production percent (allocated on first use)
 	Int									m_lastProductionDisplayed;	///< the percent in m_productionDisplayString
+	DisplayString*			m_containDisplayString;		///< GeneralsX @feature Flux Build 06/12/2026 v1.5 "3/5" under a transport (allocated on first use)
+	Int									m_lastContainDisplayed;		///< the count in m_containDisplayString
 	DisplayString*			m_captionDisplayString;		///< string to display caption
 	DisplayString*			m_groupNumber;						///< string to display the group number of this drawable
 
@@ -760,6 +762,7 @@ private:
 	// "icon" drawing methods **************
 	void drawConstructPercent( const IRegion2D *healthBarRegion );  ///< display % construction complete
 	void drawProductionQueue( const IRegion2D *healthBarRegion );   ///< GeneralsX @feature Flux Build 04/12/2026 v1.5 observers: the queue above a factory
+	void drawContainedUnits( const IRegion2D *healthBarRegion );    ///< GeneralsX @feature Flux Build 06/12/2026 v1.5 observers: who rides in a transport / sits in a building
 	void drawCaption( const IRegion2D *healthBarRegion );						///< draw caption
 	void drawAmmo( const IRegion2D *healthBarRegion );							///< draw icons
 	void drawContained( const IRegion2D *healthBarRegion );					///< draw icons

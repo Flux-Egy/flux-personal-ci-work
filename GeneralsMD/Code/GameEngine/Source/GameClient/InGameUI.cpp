@@ -101,6 +101,9 @@
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
+#include "GameLogic/Module/BehaviorModule.h"	// GeneralsX @feature Flux Build 06/12/2026 v1.5 observer details
+#include "Common/Upgrade.h"
+#include <algorithm>
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/SupplyWarehouseDockUpdate.h"
 #include "GameLogic/Module/MobMemberSlavedUpdate.h"//ML
@@ -7369,6 +7372,17 @@ void InGameUI::cleanupObserverOverlay()
 		}
 	}
 
+	// GeneralsX @feature Flux Build 06/12/2026 v1.5 observer details count texts (made again on the next gather)
+	for (Int plrIndex = 0; plrIndex < MAX_SLOTS; ++plrIndex)
+	{
+		for (Int i = 0; i < OBS_MAX_UNIT_TYPES; ++i)
+		{
+			if (m_obsDetails[plrIndex].countStrings[i] != nullptr)
+				TheDisplayStringManager->freeDisplayString(m_obsDetails[plrIndex].countStrings[i]);
+			m_obsDetails[plrIndex].countStrings[i] = nullptr;
+		}
+	}
+
 	if (m_observerStatsString != nullptr)
 	{
 		TheDisplayStringManager->freeDisplayString(m_observerStatsString);
@@ -7774,6 +7788,321 @@ UnicodeString factionShortName(const AsciiString& side)
 }
 } // namespace
 
+// GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) observer details panel. All of it is client UI: game state is
+// only read (players, objects, special power modules, upgrades), about once a logic second; nothing is written back.
+extern const Image *GXUpgradeButtonImage(const UpgradeTemplate *upgrade); // Drawable.cpp
+
+// the command button picture of a special power, looked up once per power
+static const Image *gxPowerButtonImage(const SpecialPowerTemplate *power)
+{
+	static std::map<const SpecialPowerTemplate *, const Image *> s_images;
+	std::map<const SpecialPowerTemplate *, const Image *>::const_iterator it = s_images.find(power);
+	if (it != s_images.end())
+		return it->second;
+	const Image *image = nullptr;
+	if (TheControlBar != nullptr)
+	{
+		for (const CommandButton *button = TheControlBar->getCommandButtons(); button != nullptr; button = button->getNext())
+		{
+			if (button->getSpecialPowerTemplate() == power && button->getButtonImage() != nullptr)
+			{
+				image = button->getButtonImage();
+				break;
+			}
+		}
+	}
+	s_images[power] = image;
+	return image;
+}
+
+static Bool gxObsCountsAsUnit(const Object *obj)
+{
+	if (obj->isKindOf(KINDOF_STRUCTURE) || obj->isKindOf(KINDOF_PORTABLE_STRUCTURE) || obj->isKindOf(KINDOF_PROJECTILE))
+		return FALSE;
+	if (!obj->isKindOf(KINDOF_INFANTRY) && !obj->isKindOf(KINDOF_VEHICLE) && !obj->isKindOf(KINDOF_AIRCRAFT))
+		return FALSE;
+	if (obj->getStatusBits().test(OBJECT_STATUS_UNDER_CONSTRUCTION))
+		return FALSE;
+	return obj->getTemplate() != nullptr && obj->getTemplate()->getButtonImage() != nullptr;
+}
+
+void InGameUI::gatherObserverDetails(UnsignedInt currentFrame)
+{
+	if (ThePlayerList == nullptr || TheGameLogic == nullptr || TheNameKeyGenerator == nullptr)
+		return;
+
+	// a new game (or a replay started again): forget the last counts so no false "lost" line comes out
+	if (currentFrame < m_obsDetailsFrame)
+	{
+		for (Int s = 0; s < MAX_SLOTS; ++s)
+		{
+			m_obsDetails[s].lastUnitCounts.clear();
+			m_obsDetails[s].haveLastCounts = false;
+		}
+	}
+	m_obsDetailsFrame = currentFrame;
+
+	Player *players[MAX_SLOTS];
+	for (Int s = 0; s < MAX_SLOTS; ++s)
+	{
+		players[s] = nullptr;
+		m_obsDetails[s].present = false;
+		const GameSlot *slot = TheGameInfo ? TheGameInfo->getConstSlot(s) : nullptr;
+		if (!slot || !slot->isOccupied())
+			continue;
+		AsciiString nameKeyStr;
+		nameKeyStr.format("player%d", s);
+		Player *p = ThePlayerList->findPlayerWithNameKey(TheNameKeyGenerator->nameToKey(nameKeyStr));
+		if (!p || !p->isPlayerActive() || p->isPlayerObserver())
+			continue;
+		players[s] = p;
+	}
+
+	std::map<const ThingTemplate *, Int> counts[MAX_SLOTS];
+	std::map<const SpecialPowerTemplate *, ObsPower> powers[MAX_SLOTS];
+
+	// one pass over the objects: units by type, and the general powers / superweapons each player owns
+	for (Object *obj = TheGameLogic->getFirstObject(); obj != nullptr; obj = obj->getNextObject())
+	{
+		if (obj->isEffectivelyDead())
+			continue;
+		Player *owner = obj->getControllingPlayer();
+		Int s = 0;
+		while (s < MAX_SLOTS && (players[s] == nullptr || players[s] != owner))
+			++s;
+		if (s >= MAX_SLOTS)
+			continue;
+
+		if (gxObsCountsAsUnit(obj))
+			++counts[s][obj->getTemplate()];
+
+		BehaviorModule **modules = obj->getBehaviorModules();
+		for (; modules != nullptr && *modules != nullptr; ++modules)
+		{
+			SpecialPowerModuleInterface *sp = (*modules)->getSpecialPower();
+			if (sp == nullptr)
+				continue;
+			const SpecialPowerTemplate *spt = sp->getSpecialPowerTemplate();
+			if (spt == nullptr || spt->getReloadTime() == 0)
+				continue;
+			const ScienceType science = spt->getRequiredScience();
+			if (science == SCIENCE_INVALID ? !spt->hasPublicTimer() : !owner->hasScience(science))
+				continue;
+			if (obj->getStatusBits().test(OBJECT_STATUS_UNDER_CONSTRUCTION))
+				continue;
+			const Image *image = gxPowerButtonImage(spt);
+			if (image == nullptr)
+				continue;
+			const UnsignedInt ready = sp->getReadyFrame();
+			std::map<const SpecialPowerTemplate *, ObsPower>::iterator it = powers[s].find(spt);
+			if (it == powers[s].end())
+			{
+				ObsPower power;
+				power.image = image;
+				power.readyFrame = ready;
+				power.reloadFrames = spt->getReloadTime();
+				powers[s][spt] = power;
+			}
+			else if (ready < it->second.readyFrame)
+				it->second.readyFrame = ready;
+		}
+	}
+
+	const Bool earlyGame = currentFrame < 10 * LOGICFRAMES_PER_SECOND;
+	for (Int s = 0; s < MAX_SLOTS; ++s)
+	{
+		ObsDetails &d = m_obsDetails[s];
+		Player *p = players[s];
+		if (p == nullptr)
+		{
+			d.haveLastCounts = false;
+			d.lastUnitCounts.clear();
+			continue;
+		}
+		d.present = true;
+		d.color = p->getPlayerColor();
+
+		// unit types, most numerous first
+		std::vector<std::pair<Int, const ThingTemplate *> > sorted;
+		for (std::map<const ThingTemplate *, Int>::const_iterator it = counts[s].begin(); it != counts[s].end(); ++it)
+			sorted.push_back(std::make_pair(it->second, it->first));
+		std::sort(sorted.begin(), sorted.end(),
+			[](const std::pair<Int, const ThingTemplate *> &a, const std::pair<Int, const ThingTemplate *> &b) { return a.first > b.first; });
+		d.unitTypes = 0;
+		for (size_t i = 0; i < sorted.size() && d.unitTypes < OBS_MAX_UNIT_TYPES; ++i)
+		{
+			d.units[d.unitTypes].image = sorted[i].second->getButtonImage();
+			d.units[d.unitTypes].count = sorted[i].first;
+			++d.unitTypes;
+		}
+
+		d.powers = 0;
+		for (std::map<const SpecialPowerTemplate *, ObsPower>::const_iterator it = powers[s].begin(); it != powers[s].end() && d.powers < OBS_MAX_POWERS; ++it)
+			d.power[d.powers++] = it->second;
+
+		d.upgrades = 0;
+		if (TheUpgradeCenter != nullptr)
+		{
+			for (const UpgradeTemplate *u = TheUpgradeCenter->firstUpgradeTemplate(); u != nullptr && d.upgrades < OBS_MAX_UPGRADES; u = u->friend_getNext())
+			{
+				if (u->getUpgradeType() != UPGRADE_TYPE_PLAYER || !p->hasUpgradeComplete(u))
+					continue;
+				const Image *image = GXUpgradeButtonImage(u);
+				if (image != nullptr)
+					d.upgrade[d.upgrades++] = image;
+			}
+		}
+
+		// battle log: unit types that went down since the last look ("lost 3 Ranger, 1 Humvee"), up to three types a line
+		if (d.haveLastCounts && !earlyGame && TheGlobalData->m_observerNotificationMilestone)
+		{
+			std::vector<std::pair<Int, const ThingTemplate *> > lost;
+			for (std::map<const ThingTemplate *, Int>::const_iterator it = d.lastUnitCounts.begin(); it != d.lastUnitCounts.end(); ++it)
+			{
+				std::map<const ThingTemplate *, Int>::const_iterator now = counts[s].find(it->first);
+				const Int nowCount = now != counts[s].end() ? now->second : 0;
+				if (nowCount < it->second)
+					lost.push_back(std::make_pair(it->second - nowCount, it->first));
+			}
+			if (!lost.empty())
+			{
+				std::sort(lost.begin(), lost.end(),
+					[](const std::pair<Int, const ThingTemplate *> &a, const std::pair<Int, const ThingTemplate *> &b) { return a.first > b.first; });
+				UnicodeString what;
+				for (size_t i = 0; i < lost.size() && i < 3; ++i)
+				{
+					UnicodeString part;
+					part.format(L"%ls%d %ls", i > 0 ? L", " : L"", lost[i].first, lost[i].second->getDisplayName().str());
+					what.concat(part);
+				}
+				if (lost.size() > 3)
+					what.concat(L" ...");
+				const UnsignedInt seconds = currentFrame / LOGICFRAMES_PER_SECOND;
+				UnicodeString line;
+				line.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverNotifyLost", L"%ls lost %ls").str(),
+					p->getPlayerDisplayName().str(), what.str());
+				UnicodeString stamped;
+				stamped.format(L"[%u:%02u] %ls", seconds / 60, seconds % 60, line.str());
+				addObserverNotificationRaw(stamped, d.color);
+			}
+		}
+		d.lastUnitCounts = counts[s];
+		d.haveLastCounts = true;
+
+		// count texts: made once, text set only when the number changes
+		for (Int i = 0; i < OBS_MAX_UNIT_TYPES; ++i)
+		{
+			if (d.countStrings[i] == nullptr && m_observerStatsString != nullptr && TheDisplayStringManager != nullptr)
+			{
+				d.countStrings[i] = TheDisplayStringManager->newDisplayString();
+				if (d.countStrings[i] != nullptr)
+					d.countStrings[i]->setFont(m_observerStatsString->getFont());
+				d.shownCounts[i] = -1;
+			}
+			if (i < d.unitTypes && d.countStrings[i] != nullptr && d.shownCounts[i] != d.units[i].count)
+			{
+				UnicodeString text;
+				text.format(L"%d", d.units[i].count);
+				d.countStrings[i]->setText(text);
+				d.shownCounts[i] = d.units[i].count;
+			}
+		}
+	}
+}
+
+// one row a player, above the stats table: [colour] powers | upgrades | units with their counts
+void InGameUI::drawObserverDetails(Int left, Int right, Int bottomY, Real scale, Int lineHeight, UnsignedInt currentFrame)
+{
+	const Int icon = max(Int(22 * scale), lineHeight);
+	const Int gap = max(2, Int(3 * scale));
+	const Int groupGap = max(6, Int(10 * scale));
+	const Int pad = max(4, Int(6 * scale));
+	const Int countW = icon; // room after a unit picture for its number
+
+	Int rows = 0;
+	Int widest = 0;
+	for (Int s = 0; s < MAX_SLOTS; ++s)
+	{
+		const ObsDetails &d = m_obsDetails[s];
+		if (!d.present || (d.unitTypes == 0 && d.powers == 0 && d.upgrades == 0))
+			continue;
+		Int w = gap * 2; // colour bar
+		if (d.powers > 0) w += groupGap + d.powers * (icon + gap);
+		if (d.upgrades > 0) w += groupGap + d.upgrades * (icon + gap);
+		if (d.unitTypes > 0) w += groupGap + d.unitTypes * (icon + countW + gap);
+		widest = max(widest, w);
+		++rows;
+	}
+	if (rows == 0)
+		return;
+
+	const Int rowH = icon + gap;
+	const Int panelW = min(widest + pad * 2, right - left);
+	const Int panelH = rows * rowH + pad * 2 - gap;
+	const Int panelX = left + ((right - left) - panelW) / 2;
+	const Int panelY = bottomY - panelH;
+	TheDisplay->drawFillRect(panelX, panelY, panelW, panelH, GameMakeColor(0, 0, 0, 150));
+	TheDisplay->drawOpenRect(panelX, panelY, panelW, panelH, 1.0f, GameMakeColor(255, 255, 255, 110));
+
+	const Color white = GameMakeColor(255, 255, 255, 255);
+	const Color shadow = GameMakeColor(0, 0, 0, 220);
+	const Int clipRight = panelX + panelW - pad;
+	Int y = panelY + pad;
+	for (Int s = 0; s < MAX_SLOTS; ++s)
+	{
+		const ObsDetails &d = m_obsDetails[s];
+		if (!d.present || (d.unitTypes == 0 && d.powers == 0 && d.upgrades == 0))
+			continue;
+		Int x = panelX + pad;
+		TheDisplay->drawFillRect(x, y, gap, icon, d.color);
+		x += gap * 2;
+
+		if (d.powers > 0)
+		{
+			x += groupGap;
+			for (Int i = 0; i < d.powers && x + icon <= clipRight; ++i)
+			{
+				const ObsPower &pw = d.power[i];
+				TheDisplay->drawImage(pw.image, x, y, x + icon, y + icon);
+				if (currentFrame < pw.readyFrame && pw.reloadFrames > 0)
+				{
+					// still recharging: the part not yet charged is dark, from the top
+					Real left01 = (Real)(pw.readyFrame - currentFrame) / (Real)pw.reloadFrames;
+					if (left01 > 1.0f) left01 = 1.0f;
+					TheDisplay->drawFillRect(x, y, icon, Int(icon * left01), GameMakeColor(0, 0, 0, 170));
+				}
+				else
+					TheDisplay->drawOpenRect(x, y, icon, icon, 1.0f, GameMakeColor(80, 230, 80, 255)); // ready
+				x += icon + gap;
+			}
+		}
+
+		if (d.upgrades > 0)
+		{
+			x += groupGap;
+			for (Int i = 0; i < d.upgrades && x + icon <= clipRight; ++i)
+			{
+				TheDisplay->drawImage(d.upgrade[i], x, y, x + icon, y + icon);
+				x += icon + gap;
+			}
+		}
+
+		if (d.unitTypes > 0)
+		{
+			x += groupGap;
+			for (Int i = 0; i < d.unitTypes && x + icon + countW <= clipRight; ++i)
+			{
+				TheDisplay->drawImage(d.units[i].image, x, y, x + icon, y + icon);
+				DisplayString *ds = d.countStrings[i];
+				if (ds != nullptr)
+					ds->draw(x + icon + gap, y + (icon - lineHeight) / 2, white, shadow);
+				x += icon + countW + gap;
+			}
+		}
+		y += rowH;
+	}
+}
+
 void InGameUI::drawObserverStats(Int & x, Int & y)
 {
 	if (TheWindowManager == nullptr || TheGlobalData == nullptr || TheGameLogic == nullptr || ThePlayerList == nullptr)
@@ -7971,6 +8300,8 @@ void InGameUI::drawObserverStats(Int & x, Int & y)
 			totalWidth += colWidths[i];
 		}
 
+		gatherObserverDetails(currentFrame); // GeneralsX @feature Flux Build 06/12/2026 v1.5
+
 		isUpdating = false;
 	}
 
@@ -8016,6 +8347,8 @@ void InGameUI::drawObserverStats(Int & x, Int & y)
 
 	Int contentX = baseX + padX;
 	Int contentY = baseY + padY;
+
+	drawObserverDetails(safeLeft, safeRight, baseY - Int(4 * scale), scale, lineHeight, currentFrame); // GeneralsX @feature Flux Build 06/12/2026 v1.5
 
 	// Draw background
 	TheWindowManager->winFillRect(TheWindowManager->winMakeColor(0, 0, 0, 150), 1, baseX, baseY, baseX + bgW, baseY + bgH);

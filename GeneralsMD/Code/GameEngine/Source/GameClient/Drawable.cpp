@@ -49,6 +49,7 @@
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "Common/Upgrade.h"
+#include <map>	// GeneralsX @feature Flux Build 06/12/2026 v1.5 gxUpgradeQueueImage
 #include "GameLogic/Module/ProductionUpdate.h" // GeneralsX @feature Flux Build 04/12/2026 v1.5 drawProductionQueue
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
@@ -391,6 +392,8 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatusBits statu
 	m_lastConstructDisplayed = -1.0f;
 	m_productionDisplayString = nullptr; // GeneralsX @feature Flux Build 04/12/2026 v1.5
 	m_lastProductionDisplayed = -1;
+	m_containDisplayString = nullptr; // GeneralsX @feature Flux Build 06/12/2026 v1.5
+	m_lastContainDisplayed = -1;
 	//Fix for the building percent
 	m_constructDisplayString = TheDisplayStringManager->newDisplayString();
 	if (m_constructDisplayString)
@@ -563,6 +566,9 @@ Drawable::~Drawable()
 	if( m_productionDisplayString ) // GeneralsX @feature Flux Build 04/12/2026 v1.5
 		TheDisplayStringManager->freeDisplayString( m_productionDisplayString );
 	m_productionDisplayString = nullptr;
+	if( m_containDisplayString ) // GeneralsX @feature Flux Build 06/12/2026 v1.5
+		TheDisplayStringManager->freeDisplayString( m_containDisplayString );
+	m_containDisplayString = nullptr;
 
 	if ( m_captionDisplayString )
 		TheDisplayStringManager->freeDisplayString( m_captionDisplayString );
@@ -2796,6 +2802,7 @@ void Drawable::drawIconUI()
 		drawCaption( healthBarRegion );
 		drawConstructPercent( healthBarRegion );
 		drawProductionQueue( healthBarRegion ); // GeneralsX @feature Flux Build 04/12/2026 v1.5
+		drawContainedUnits( healthBarRegion ); // GeneralsX @feature Flux Build 06/12/2026 v1.5
 
 		//All Icons Below only draw on ALIVE things, so  bail here -------------------------
 		if( obj->isEffectivelyDead() || obj->isKindOf( KINDOF_IGNORED_IN_GUI )) // object explicitly wants nothing to do with these icons, so...
@@ -3667,6 +3674,35 @@ void Drawable::drawDisabled(const IRegion2D* healthBarRegion)
 // players see what each building is producing: a row of the queued units' / upgrades' button pictures above it (at
 // most 9, "+n" after), a progress bar for the item being built and its percent. Client drawing only: the queue is
 // read, never changed (no logic state, no logic random, no CRC/xfer).
+// GeneralsX @bugfix Flux Build 06/12/2026 v1.5 (owner test of 12224: the Capture Building upgrade on a GLA barracks never
+// showed in the row) an upgrade without its own ButtonImage in Upgrade.ini was skipped by the row; it takes the picture of
+// the command button that researches it instead (looked up once per upgrade).
+const Image *GXUpgradeButtonImage( const UpgradeTemplate *upgrade ) // also used by the observer details panel (InGameUI.cpp)
+{
+	if( upgrade == nullptr )
+		return nullptr;
+	if( upgrade->getButtonImage() != nullptr )
+		return upgrade->getButtonImage();
+	static std::map<const UpgradeTemplate *, const Image *> s_fromButtons;
+	std::map<const UpgradeTemplate *, const Image *>::const_iterator it = s_fromButtons.find( upgrade );
+	if( it != s_fromButtons.end() )
+		return it->second;
+	const Image *image = nullptr;
+	if( TheControlBar != nullptr )
+	{
+		for( const CommandButton *button = TheControlBar->getCommandButtons(); button != nullptr; button = button->getNext() )
+		{
+			if( button->getUpgradeTemplate() == upgrade && button->getButtonImage() != nullptr )
+			{
+				image = button->getButtonImage();
+				break;
+			}
+		}
+	}
+	s_fromButtons[ upgrade ] = image;
+	return image;
+}
+
 void Drawable::drawProductionQueue( const IRegion2D *healthBarRegion )
 {
 	if( healthBarRegion == nullptr || TheGlobalData == nullptr || !TheGlobalData->m_observerProductionQueue || ThePlayerList == nullptr )
@@ -3701,7 +3737,7 @@ void Drawable::drawProductionQueue( const IRegion2D *healthBarRegion )
 		if( entry->getProductionObject() != nullptr )
 			image = entry->getProductionObject()->getButtonImage();
 		else if( entry->getProductionUpgrade() != nullptr )
-			image = entry->getProductionUpgrade()->getButtonImage();
+			image = GXUpgradeButtonImage( entry->getProductionUpgrade() );	// GeneralsX @bugfix Flux Build 06/12/2026 v1.5
 		if( image == nullptr )
 			continue;
 		if( iconCount < MAX_ICONS )
@@ -3770,6 +3806,106 @@ void Drawable::drawProductionQueue( const IRegion2D *healthBarRegion )
 	}
 	const Int textW = m_productionDisplayString->getWidth();
 	m_productionDisplayString->draw( centerX - textW / 2, top + rowH, GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
+}
+
+// GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) who is inside: under a transport (Helix, Humvee, Troop Crawler,
+// Ambulance, Chinook, Battle Bus ...) or a garrisoned building, the passengers' button pictures (at most 8, "+n" after)
+// and "count/room". Observers, replays and defeated players see everyone's; a player sees only his own (an enemy's
+// passengers stay hidden from him). Overlord / Helix add-ons (portable structures) are not passengers. Client drawing
+// only: the contain list is read, never changed (no logic state, no logic random, no CRC/xfer). Same Options switch as
+// the production row.
+void Drawable::drawContainedUnits( const IRegion2D *healthBarRegion )
+{
+	if( healthBarRegion == nullptr || TheGlobalData == nullptr || !TheGlobalData->m_observerProductionQueue || ThePlayerList == nullptr )
+		return;
+	const Player *localPlayer = ThePlayerList->getLocalPlayer();
+	Object *obj = getObject();
+	if( localPlayer == nullptr || obj == nullptr || obj->isEffectivelyDead() )
+		return;
+	const Bool watching = localPlayer->isPlayerObserver() || localPlayer->isPlayerDead();
+	if( !watching && obj->getControllingPlayer() != localPlayer )
+		return;
+	if( obj->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) || obj->getStatusBits().test( OBJECT_STATUS_SOLD ) )
+		return;
+
+	const ContainModuleInterface *contain = obj->getContain();
+	if( contain == nullptr || contain->getContainCount() == 0 )
+		return;
+	const ContainedItemsList *items = contain->getContainedItemsList();
+	if( items == nullptr )
+		return;
+
+	enum { MAX_ICONS = 8 };
+	const Image *icons[ MAX_ICONS ];
+	Int iconCount = 0;
+	Int extra = 0;
+	Int riders = 0;
+	for( ContainedItemsList::const_iterator it = items->begin(); it != items->end(); ++it )
+	{
+		const Object *rider = *it;
+		if( rider == nullptr || rider->isKindOf( KINDOF_PORTABLE_STRUCTURE ) )
+			continue;
+		++riders;
+		const Image *image = rider->getTemplate() ? rider->getTemplate()->getButtonImage() : nullptr;
+		if( image == nullptr )
+			continue;
+		if( iconCount < MAX_ICONS )
+			icons[ iconCount++ ] = image;
+		else
+			++extra;
+	}
+	if( riders == 0 )
+		return;
+
+	const Int screenH = (Int)TheDisplay->getHeight();
+	const Int icon = max( 12, screenH * 18 / 720 );
+	const Int pad = max( 2, icon / 8 );
+	const Int shown = max( 1, iconCount );
+	const Int rowW = shown * icon + ( shown - 1 ) * pad + 2 * pad;
+	const Int rowH = icon + 2 * pad;
+	const Int centerX = ( healthBarRegion->lo.x + healthBarRegion->hi.x ) / 2;
+	const Int left = centerX - rowW / 2;
+	const Int top = healthBarRegion->hi.y + pad * 2;
+
+	if( iconCount > 0 )
+	{
+		TheDisplay->drawFillRect( left, top, rowW, rowH, GameMakeColor( 0, 0, 0, 170 ) );
+		TheDisplay->drawOpenRect( left, top, rowW, rowH, 1.0f, GameMakeColor( 70, 160, 230, 255 ) );
+		for( Int i = 0; i < iconCount; ++i )
+		{
+			const Int x = left + pad + i * ( icon + pad );
+			TheDisplay->drawImage( icons[ i ], x, top + pad, x + icon, top + pad + icon );
+		}
+	}
+
+	// "3/5" (room from the contain module; no fixed room shows the count alone) and "+n"; rebuilt only on change
+	const Int room = contain->getContainMax();
+	const Int key = riders * 1000000 + max( 0, min( room, 999 ) ) * 1000 + min( extra, 999 );
+	if( m_containDisplayString == nullptr )
+	{
+		m_containDisplayString = TheDisplayStringManager->newDisplayString();
+		if( m_containDisplayString )
+			m_containDisplayString->setFont( ResolveDrawableCaptionFont() );
+		m_lastContainDisplayed = -1;
+	}
+	if( m_containDisplayString == nullptr )
+		return;
+	if( key != m_lastContainDisplayed )
+	{
+		UnicodeString text;
+		if( room > 0 && extra > 0 )
+			text.format( L"%d/%d  +%d", riders, room, extra );
+		else if( room > 0 )
+			text.format( L"%d/%d", riders, room );
+		else if( extra > 0 )
+			text.format( L"%d  +%d", riders, extra );
+		else
+			text.format( L"%d", riders );
+		m_containDisplayString->setText( text );
+		m_lastContainDisplayed = key;
+	}
+	const Int textW = m_containDisplayString->getWidth();
+	m_containDisplayString->draw( centerX - textW / 2, top + ( iconCount > 0 ? rowH : 0 ), GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
 }
 
 void Drawable::drawConstructPercent( const IRegion2D *healthBarRegion )

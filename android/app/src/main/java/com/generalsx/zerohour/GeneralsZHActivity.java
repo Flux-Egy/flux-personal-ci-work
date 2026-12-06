@@ -47,6 +47,8 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.DisplayCutout;
 import android.view.RoundedCorner;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -519,6 +521,7 @@ public class GeneralsZHActivity extends SDLActivity {
             HotkeyOverlayView.attach(this);
         }
         InGameHud.attach(this);
+        raiseOverlays(); // GeneralsX @bugfix Flux Build 06/12/2026 v1.5 (One UI buttons missing)
         // GeneralsX @feature Flux Build 22/10/2026 Hide the touch overlay the moment real
         // pointing hardware shows up (listener below), and bring it back when it is gone.
         registerHardwareInputMonitor();
@@ -547,7 +550,60 @@ public class GeneralsZHActivity extends SDLActivity {
         if (hasFocus) {
             applyImmersiveMode();
             applyFrameRateHint();
+            raiseOverlays(); // GeneralsX @bugfix Flux Build 06/12/2026 v1.5
         }
+    }
+
+    // GeneralsX @bugfix Flux Build 06/12/2026 v1.5 (owner: on Samsung One UI, any Android version, the on-screen
+    // buttons are missing even with "Always show the buttons" on; saved places are already kept inside the screen)
+    // Every fix that cannot hurt, at once:
+    // (1) the game surface is told, explicitly, to stay BELOW this window's views (setZOrderOnTop / MediaOverlay
+    //     false -- the defaults, but a vendor build may start it otherwise);
+    // (2) every view over the game is raised again (bringToFront, high translationZ) and redrawn, on each focus
+    //     gain and again a moment later, after the game surface exists;
+    // (3) with "Always show the buttons" on, a view over the game is never left hidden or near see-through
+    //     (VISIBLE, alpha at least 0.3).
+    private void raiseOverlays() {
+        try {
+            if (mSurface != null) {
+                mSurface.setZOrderOnTop(false);
+                mSurface.setZOrderMediaOverlay(false);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "surface z-order: " + e);
+        }
+        final View content = findViewById(android.R.id.content);
+        if (!(content instanceof ViewGroup)) {
+            return;
+        }
+        final Runnable raise = () -> {
+            ViewGroup root = (ViewGroup) content;
+            boolean alwaysShow = HudButtons.alwaysShow(this);
+            for (int i = 0; i < root.getChildCount(); ++i) {
+                View v = root.getChildAt(i);
+                if (v == mLayout) {
+                    continue; // the game's own layout (the surface) stays underneath
+                }
+                if (alwaysShow) {
+                    if (v.getVisibility() != View.VISIBLE && (v instanceof HotkeyOverlayView || v instanceof OnaOverlayView)) {
+                        v.setVisibility(View.VISIBLE);
+                    }
+                    if (v.getAlpha() < 0.3f) {
+                        v.setAlpha(0.3f);
+                    }
+                }
+                v.setTranslationZ(Math.max(v.getTranslationZ(), 1000.0f));
+                v.invalidate();
+            }
+            OnaOverlayView.bringToFrontIfAttached();
+            if (HotkeyOverlayView.getAttached() != null) {
+                HotkeyOverlayView.getAttached().bringToFront();
+            }
+            InGameHud.bringToFront();
+            content.invalidate();
+        };
+        content.post(raise);
+        content.postDelayed(raise, 2500);
     }
 
     // GeneralsX @feature Flux Build 08/11/2026 v1.4.2 Frame pacing: tell the compositor the game draws at a
@@ -809,6 +865,7 @@ public class GeneralsZHActivity extends SDLActivity {
         }
         hardwareInputUsed = true;
         Log.i(TAG, "Hardware input used: id=" + device.getId() + ", name='" + device.getName() + "'");
+        NetworkTrace.write(this, "[GX-HUD] buttons step aside: used " + describeInputDevice(device)); // GeneralsX @bugfix Flux Build 06/12/2026 v1.5
         refreshHardwareInputOverlay();
     }
 
@@ -855,6 +912,39 @@ public class GeneralsZHActivity extends SDLActivity {
         InGameHud.setHardwareInputActive(present);
         Log.i(TAG, "refreshHardwareInputOverlay: hardwarePresent=" + present + " (connected=" + connected
             + ", used=" + hardwareInputUsed + ", alwaysShow=" + alwaysShow + ")");
+        traceHudDecision(present, connected, alwaysShow);
+    }
+
+    // GeneralsX @bugfix Flux Build 06/12/2026 v1.5 (owner: the on-screen buttons still go missing, the reports are
+    // nearly all Samsung One UI, any Android version) Java's Log.i only reaches logcat, which players cannot send.
+    // The decision and every input device the phone lists (name, sources, external, keyboard type) go to
+    // generals-network.log -- the file the launcher's log export already sends -- each time the decision changes.
+    private String lastHudTrace;
+
+    private static String describeInputDevice(InputDevice d) {
+        if (d == null) {
+            return "null";
+        }
+        String ext = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? String.valueOf(d.isExternal()) : "?";
+        return "id=" + d.getId() + " '" + d.getName() + "' sources=0x" + Integer.toHexString(d.getSources())
+            + " virtual=" + d.isVirtual() + " external=" + ext + " kbd=" + d.getKeyboardType()
+            + " vid=" + d.getVendorId() + " pid=" + d.getProductId() + " counts=" + isHardwarePointerOrKeyboard(d);
+    }
+
+    private void traceHudDecision(boolean present, boolean connected, boolean alwaysShow) {
+        String head = "[GX-HUD] buttons " + (present ? "HIDDEN" : "shown") + " (connected=" + connected
+            + ", used=" + hardwareInputUsed + ", alwaysShow=" + alwaysShow + ") on " + Build.MANUFACTURER + " "
+            + Build.MODEL + ", Android " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")";
+        if (head.equals(lastHudTrace)) {
+            return;
+        }
+        lastHudTrace = head;
+        NetworkTrace.write(this, head);
+        if (hardwareInputManager != null) {
+            for (int deviceId : hardwareInputManager.getInputDeviceIds()) {
+                NetworkTrace.write(this, "[GX-HUD]   device " + describeInputDevice(hardwareInputManager.getInputDevice(deviceId)));
+            }
+        }
     }
 
     @Override
@@ -883,6 +973,43 @@ public class GeneralsZHActivity extends SDLActivity {
         }
         OnaOverlayView.bringToFrontIfAttached();
         InGameHud.bringToFront();
+        // GeneralsX @bugfix Flux Build 06/12/2026 v1.5 (One UI: buttons missing even with "Always show the buttons")
+        // where every on-screen view really is -- a few seconds in, once the game has laid out -- into the log.
+        final View content = findViewById(android.R.id.content);
+        if (content != null) {
+            content.postDelayed(this::traceOverlayViews, 6000);
+        }
+    }
+
+    // GeneralsX @bugfix Flux Build 06/12/2026 v1.5 the views over the game (class, shown, visibility, alpha, place,
+    // size) and the window/display size, so a log tells "not attached", "hidden", "see-through" and "off screen" apart.
+    private void traceOverlayViews() {
+        View content = findViewById(android.R.id.content);
+        if (!(content instanceof ViewGroup)) {
+            return;
+        }
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        NetworkTrace.write(this, "[GX-HUD] views on " + Build.MANUFACTURER + " " + Build.MODEL + ", Android "
+            + Build.VERSION.RELEASE + ": content " + content.getWidth() + "x" + content.getHeight() + ", display "
+            + dm.widthPixels + "x" + dm.heightPixels + " @" + dm.densityDpi + "dpi");
+        ViewGroup root = (ViewGroup) content;
+        for (int i = 0; i < root.getChildCount(); ++i) {
+            View v = root.getChildAt(i);
+            String inner = "";
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                int visibleKids = 0;
+                for (int k = 0; k < g.getChildCount(); ++k) {
+                    if (g.getChildAt(k).getVisibility() == View.VISIBLE) {
+                        ++visibleKids;
+                    }
+                }
+                inner = " children=" + g.getChildCount() + " visible=" + visibleKids;
+            }
+            NetworkTrace.write(this, "[GX-HUD]   view " + i + " " + v.getClass().getSimpleName() + " shown=" + v.isShown()
+                + " vis=" + v.getVisibility() + " alpha=" + v.getAlpha() + " at " + (int) v.getX() + "," + (int) v.getY()
+                + " size " + v.getWidth() + "x" + v.getHeight() + " z=" + v.getZ() + inner);
+        }
     }
 
     @Override

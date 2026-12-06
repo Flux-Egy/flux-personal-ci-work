@@ -44,6 +44,7 @@
 #include "Common/SubsystemInterface.h"
 #include "Common/UnicodeString.h"
 #include "GameClient/DisplayString.h"
+#include <map>	// GeneralsX @feature Flux Build 06/12/2026 v1.5 observer details
 #include "GameClient/Mouse.h"
 #include "GameClient/RadiusDecal.h"
 #include "GameClient/View.h"
@@ -59,6 +60,7 @@ class VideoBuffer;
 class VideoStreamInterface;
 class CommandButton;
 class SpecialPowerTemplate;
+class Image;	// GeneralsX @feature Flux Build 06/12/2026 v1.5 observer details
 class WindowLayout;
 class Anim2DTemplate;
 class Anim2D;
@@ -640,6 +642,11 @@ private:
 	// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer stats table, from GeneralsOnline genonline-client v2026.11 (GPL)
 	void drawObserverStats(Int &x, Int &y);
 	Bool m_observerStatsHidden = false;   ///< hide/show observer overlay
+	// GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) observer details panel above the stats table: each player's
+	// general powers (dark while recharging), finished player upgrades, unit counts by type, and a battle log line
+	// ("lost 3 Ranger, 1 Humvee") in the notifications. Client UI only: reads game state about once a logic second.
+	void gatherObserverDetails(UnsignedInt currentFrame);
+	void drawObserverDetails(Int left, Int right, Int bottomY, Real scale, Int lineHeight, UnsignedInt currentFrame);
 
 public:
 	// GeneralsX @feature Flux Build 04/12/2026 v1.5 observer overlay and notifications, from GeneralsOnline genonline-client v2026.11 (GPL).
@@ -958,6 +965,27 @@ protected:
 		DisplayString* playerCellStrings[numCols] = {};
 	};
 	ObsOverlayPlayerData m_mapOverlayPlayerData[MAX_SLOTS];
+	// GeneralsX @feature Flux Build 06/12/2026 v1.5 observer details panel data (see gatherObserverDetails)
+	enum { OBS_MAX_UNIT_TYPES = 8, OBS_MAX_POWERS = 8, OBS_MAX_UPGRADES = 10 };
+	struct ObsUnitType { const Image* image = nullptr; Int count = 0; };
+	struct ObsPower { const Image* image = nullptr; UnsignedInt readyFrame = 0; UnsignedInt reloadFrames = 0; };
+	struct ObsDetails
+	{
+		Bool present = false;
+		Color color = 0;
+		Int unitTypes = 0;
+		ObsUnitType units[OBS_MAX_UNIT_TYPES];
+		Int powers = 0;
+		ObsPower power[OBS_MAX_POWERS];
+		Int upgrades = 0;
+		const Image* upgrade[OBS_MAX_UPGRADES] = {};
+		DisplayString* countStrings[OBS_MAX_UNIT_TYPES] = {};
+		Int shownCounts[OBS_MAX_UNIT_TYPES] = {};
+		std::map<const ThingTemplate*, Int> lastUnitCounts;
+		Bool haveLastCounts = false;
+	};
+	ObsDetails m_obsDetails[MAX_SLOTS];
+	UnsignedInt m_obsDetailsFrame = 0;
 	UnsignedInt lastUpdateFrame = 0;
 	Int lastFontSize = -1;
 	std::vector<DisplayString*> m_headerStrings;
