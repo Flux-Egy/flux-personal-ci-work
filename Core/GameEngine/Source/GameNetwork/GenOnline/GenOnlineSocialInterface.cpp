@@ -581,7 +581,13 @@ void GenOnlineSocialInterface::OnRealtimeFriends(const GenOnlineRealtime::Friend
 		}
 		else
 		{
+#if defined(__ANDROID__)
+			// GeneralsX @tweak Flux Build 06/12/2026 2.0 (owner test of 12313) a phone has no F5 / INSERT: the
+			// communicator opens from the chat button of the dock at the bottom right.
+			strText = UnicodeString(L"Tap the chat button at the bottom right to open the communicator at any time (including in-game).");
+#else
 			strText = UnicodeString(L"Press F5 or INSERT to bring up the communicator at any time (including in-game).");
+#endif
 		}
 		if (numPending > 0)
 		{

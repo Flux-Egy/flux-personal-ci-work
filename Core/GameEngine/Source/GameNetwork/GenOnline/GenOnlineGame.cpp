@@ -474,7 +474,12 @@ void GenOnlineGame::launchGame(void)
 			if (pos != std::string::npos) { strMapName.erase(pos, strExt.size()); }
 
             UnicodeString msg;
+#if defined(__ANDROID__)
+            // GeneralsX @tweak Flux Build 06/12/2026 2.0 a phone has no F5 / INSERT (see GenOnlineSocialInterface.cpp)
+            msg.format(L"Map: %s\nTap the chat button to open the communicator.", from_utf8(strMapName).c_str());
+#else
             msg.format(L"Map: %s\nPress F5 or INSERT to open the communicator.", from_utf8(strMapName).c_str());
+#endif
             GenOnlineShowNotificationBox(AsciiString::TheEmptyString, msg, false);
 		}
 
