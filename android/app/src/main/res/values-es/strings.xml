@@ -1385,4 +1385,10 @@
     <string name="wb_guide_8_body">Para que la IA ataque y defienda bien en tu mapa: Menú, Rutas de la IA. Cada jugador recibe tres caminos del centro a la base (Center, Flank, Backdoor) y dos áreas alrededor de la base. Los jugadores que ya los tienen no cambian.</string>
     <string name="wb_guide_9_title">Modo fácil y editor HTML</string>
     <string name="wb_guide_9_body">Ajustes, Modo fácil muestra solo las herramientas para un primer mapa. El editor de mapas del launcher tiene mapas listos (desierto, montañas, río, islas, ciudad), pintura en espejo, órdenes de equipo, misiones listas y lecciones; sus mapas también se abren aquí.</string>
+    <string name="wb_menu_autopaint">Pintar solo</string>
+    <string name="wb_autopaint_desert">Desierto</string>
+    <string name="wb_autopaint_europe">Europa</string>
+    <string name="wb_autopaint_snow">Nieve</string>
+    <string name="wb_autopaint_done">Pintado por altura y pendiente. Deshacer lo revierte.</string>
+    <string name="wb_autopaint_fail">No se pudo pintar: faltan esas texturas en el juego.</string>
 </resources>

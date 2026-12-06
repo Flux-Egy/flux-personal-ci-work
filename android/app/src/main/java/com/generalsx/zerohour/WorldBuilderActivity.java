@@ -259,6 +259,7 @@ public class WorldBuilderActivity extends SDLActivity {
         menu.getMenu().add(0, 4, 3, R.string.wb_settings);
         // GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making: the skirmish AI's roads.
         menu.getMenu().add(0, 5, 4, R.string.wb_menu_ai_paths);
+        menu.getMenu().add(0, 6, 5, R.string.wb_menu_autopaint);
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1: guardUnsaved(this::onOpen); return true;
@@ -266,10 +267,23 @@ public class WorldBuilderActivity extends SDLActivity {
                 case 3: nativeCommand("camera", "reset"); return true;
                 case 4: showSettings(); return true;
                 case 5: nativeCommand("aipaths", ""); return true;
+                case 6: chooseAutoPaint(); return true;
                 default: return false;
             }
         });
         menu.show();
+    }
+
+    // GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making: paint the whole map by height and slope.
+    private void chooseAutoPaint() {
+        final String[] keys = { "desert", "europe", "snow" };
+        final CharSequence[] names = { getString(R.string.wb_autopaint_desert), getString(R.string.wb_autopaint_europe),
+            getString(R.string.wb_autopaint_snow) };
+        new MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.wb_menu_autopaint)
+            .setItems(names, (d, which) -> nativeCommand("autopaint", keys[which]))
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
     }
 
     private void showSettings() {
@@ -435,6 +449,10 @@ public class WorldBuilderActivity extends SDLActivity {
                 break;
             case "message":
                 gxToast(this, text, Toast.LENGTH_LONG).show();
+                break;
+            case "autopaint":
+                gxToast(this, getString("1".equals(text.trim()) ? R.string.wb_autopaint_done : R.string.wb_autopaint_fail),
+                    Toast.LENGTH_LONG).show();
                 break;
             case "aipaths": {
                 int made = 0;

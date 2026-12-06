@@ -7839,6 +7839,8 @@ void InGameUI::gatherObserverDetails(UnsignedInt currentFrame)
 		{
 			m_obsDetails[s].lastUnitCounts.clear();
 			m_obsDetails[s].haveLastCounts = false;
+			m_obsDetails[s].knownUpgrades.clear();
+			m_obsDetails[s].haveUpgrades = false;
 		}
 	}
 	m_obsDetailsFrame = currentFrame;
@@ -7861,6 +7863,9 @@ void InGameUI::gatherObserverDetails(UnsignedInt currentFrame)
 
 	std::map<const ThingTemplate *, Int> counts[MAX_SLOTS];
 	std::map<const SpecialPowerTemplate *, ObsPower> powers[MAX_SLOTS];
+	// GeneralsX @bugfix Flux Build 06/12/2026 v1.5 (owner test of 12320: upgrades bought at a building -- mines, add-ons --
+	// never showed) upgrades of one object (UPGRADE_TYPE_OBJECT) are on the objects, not the player: gathered here.
+	UpgradeMaskType objectUpgrades[MAX_SLOTS];
 
 	// one pass over the objects: units by type, and the general powers / superweapons each player owns
 	for (Object *obj = TheGameLogic->getFirstObject(); obj != nullptr; obj = obj->getNextObject())
@@ -7876,6 +7881,7 @@ void InGameUI::gatherObserverDetails(UnsignedInt currentFrame)
 
 		if (gxObsCountsAsUnit(obj))
 			++counts[s][obj->getTemplate()];
+		objectUpgrades[s].set(obj->getObjectCompletedUpgradeMask());
 
 		BehaviorModule **modules = obj->getBehaviorModules();
 		for (; modules != nullptr && *modules != nullptr; ++modules)
@@ -7944,14 +7950,50 @@ void InGameUI::gatherObserverDetails(UnsignedInt currentFrame)
 		d.upgrades = 0;
 		if (TheUpgradeCenter != nullptr)
 		{
-			for (const UpgradeTemplate *u = TheUpgradeCenter->firstUpgradeTemplate(); u != nullptr && d.upgrades < OBS_MAX_UPGRADES; u = u->friend_getNext())
+			std::vector<const UpgradeTemplate *> fresh;
+			for (const UpgradeTemplate *u = TheUpgradeCenter->firstUpgradeTemplate(); u != nullptr; u = u->friend_getNext())
 			{
-				if (u->getUpgradeType() != UPGRADE_TYPE_PLAYER || !p->hasUpgradeComplete(u))
-					continue;
-				const Image *image = GXUpgradeButtonImage(u);
-				if (image != nullptr)
+				const Bool done = u->getUpgradeType() == UPGRADE_TYPE_PLAYER ? p->hasUpgradeComplete(u)
+					: objectUpgrades[s].testForAny(u->getUpgradeMask());
+				const Image *image = done ? GXUpgradeButtonImage(u) : nullptr;
+				if (image == nullptr)
+					continue; // no picture: veterancy and other hidden upgrades
+				if (d.upgrades < OBS_MAX_UPGRADES)
 					d.upgrade[d.upgrades++] = image;
+				if (std::find(d.knownUpgrades.begin(), d.knownUpgrades.end(), u) == d.knownUpgrades.end())
+				{
+					d.knownUpgrades.push_back(u);
+					fresh.push_back(u);
+				}
 			}
+			// GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) "[12:34] Player finished Mines, TOW Missile" (the battle
+			// log's switch); the first look only learns what is already there.
+			if (d.haveUpgrades && !fresh.empty() && !earlyGame && TheGlobalData->m_observerNotificationMilestone)
+			{
+				UnicodeString what;
+				for (size_t i = 0; i < fresh.size() && i < 3; ++i)
+				{
+					const AsciiString &label = fresh[i]->getDisplayNameLabel();
+					UnicodeString name;
+					if (label.isNotEmpty())
+						name = TheGameText->fetch(label);
+					else
+						name.translate(fresh[i]->getUpgradeName());
+					UnicodeString part;
+					part.format(L"%ls%ls", i > 0 ? L", " : L"", name.str());
+					what.concat(part);
+				}
+				if (fresh.size() > 3)
+					what.concat(L" ...");
+				const UnsignedInt seconds = currentFrame / LOGICFRAMES_PER_SECOND;
+				UnicodeString line;
+				line.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:ObserverNotifyUpgrade", L"%ls finished %ls").str(),
+					p->getPlayerDisplayName().str(), what.str());
+				UnicodeString stamped;
+				stamped.format(L"[%u:%02u] %ls", seconds / 60, seconds % 60, line.str());
+				addObserverNotificationRaw(stamped, d.color);
+			}
+			d.haveUpgrades = true;
 		}
 
 		// battle log: unit types that went down since the last look ("lost 3 Ranger, 1 Humvee"), up to three types a line
@@ -8014,7 +8056,8 @@ void InGameUI::gatherObserverDetails(UnsignedInt currentFrame)
 // one row a player, above the stats table: [colour] powers | upgrades | units with their counts
 void InGameUI::drawObserverDetails(Int left, Int right, Int bottomY, Real scale, Int lineHeight, UnsignedInt currentFrame)
 {
-	const Int icon = max(Int(22 * scale), lineHeight);
+	// GeneralsX @tweak Flux Build 06/12/2026 v1.5 (owner) bigger pictures, numbers on a dark plate: clearer on a phone
+	const Int icon = max(Int(30 * scale), lineHeight + lineHeight / 2);
 	const Int gap = max(2, Int(3 * scale));
 	const Int groupGap = max(6, Int(10 * scale));
 	const Int pad = max(4, Int(6 * scale));
@@ -8096,7 +8139,11 @@ void InGameUI::drawObserverDetails(Int left, Int right, Int bottomY, Real scale,
 				TheDisplay->drawImage(d.units[i].image, x, y, x + icon, y + icon);
 				DisplayString *ds = d.countStrings[i];
 				if (ds != nullptr)
+				{
+					const Int tw = ds->getWidth();
+					TheDisplay->drawFillRect(x + icon, y + (icon - lineHeight) / 2, tw + gap * 2, lineHeight, GameMakeColor(0, 0, 0, 190));
 					ds->draw(x + icon + gap, y + (icon - lineHeight) / 2, white, shadow);
+				}
 				x += icon + countW + gap;
 			}
 		}

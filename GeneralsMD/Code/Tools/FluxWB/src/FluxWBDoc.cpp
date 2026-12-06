@@ -674,6 +674,53 @@ int CWorldBuilderDoc::makeSkirmishPaths()
 	return made;
 }
 
+// GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making: auto paint. Low ground, plain, steep
+// slopes and high ground each get one texture of the set; painted on a copy of the height map as EA's
+// tile tool does (TileTool.cpp: duplicate, setTileNdx, optimizeTiles, WBDocUndoable).
+bool CWorldBuilderDoc::autoPaint(const std::string &palette)
+{
+	if (!m_heightMap || m_broken) return false;
+	static const char *kSets[3][5] = {
+		{ "desert", "SandMediumType11", "DirtType1", "CliffLargeType10", "RocksType1" },
+		{ "europe", "DirtMediumType1", "GrassMediumType35", "CliffMediumType10", "RocksType2" },
+		{ "snow", "SnowType1", "DirtSnowType1", "CliffLargeType1snow", "RocksMediumType1Snow" },
+	};
+	Int set = 0;
+	while (set < 3 && palette != kSets[set][0]) ++set;
+	if (set >= 3) return false;
+	Int cls[4];
+	for (Int i = 0; i < 4; ++i) {
+		cls[i] = -1;
+		for (Int c = 0; c < WorldHeightMapEdit::getNumTexClasses(); ++c) {
+			if (WorldHeightMapEdit::getTexClassName(c) == kSets[set][i + 1]) { cls[i] = c; break; }
+		}
+		if (cls[i] < 0) return false;
+	}
+	WorldHeightMapEdit *copy = m_heightMap->duplicate();
+	const Int w = copy->getXExtent(), h = copy->getYExtent(), b = copy->getBorderSize();
+	Int mn = 255, mx = 0;
+	for (Int y = b; y < h - b; ++y) for (Int x = b; x < w - b; ++x) {
+		const Int v = copy->getHeight(x, y);
+		mn = std::min(mn, v);
+		mx = std::max(mx, v);
+	}
+	const Int range = mx - mn;
+	const Real lo = range > 8 ? mn + range * 0.18f : -1.0f, hi = range > 8 ? mn + range * 0.78f : 999.0f;
+	auto at = [&](Int x, Int y) { return (Int)copy->getHeight(std::max(0, std::min(w - 1, x)), std::max(0, std::min(h - 1, y))); };
+	for (Int y = 0; y < h; ++y) for (Int x = 0; x < w; ++x) {
+		const Int v = at(x, y);
+		const Real slope = std::max(abs(at(x + 1, y) - at(x - 1, y)), abs(at(x, y + 1) - at(x, y - 1))) / 2.0f;
+		const Int c = slope >= 3.2f ? cls[2] : v <= lo ? cls[0] : v >= hi ? cls[3] : cls[1];
+		copy->setTileNdx(x, y, c, true);
+	}
+	copy->optimizeTiles();
+	WBDocUndoable *pUndo = new WBDocUndoable(this, copy);
+	AddAndDoUndoable(pUndo);
+	REF_PTR_RELEASE(pUndo); // belongs to the document now.
+	REF_PTR_RELEASE(copy);
+	return true;
+}
+
 // ---------------------------------------------------------------------------------------------
 // CWorldBuilderDoc::validate and its name helpers (EA, without ReplaceUnitDialog).
 // ---------------------------------------------------------------------------------------------

@@ -721,6 +721,10 @@ private:
 	Int									m_lastProductionDisplayed;	///< the percent in m_productionDisplayString
 	DisplayString*			m_containDisplayString;		///< GeneralsX @feature Flux Build 06/12/2026 v1.5 "3/5" under a transport (allocated on first use)
 	Int									m_lastContainDisplayed;		///< the count in m_containDisplayString
+	// GeneralsX @tweak Flux Build 06/12/2026 v1.5 (owner) one picture a passenger type with an "x5" badge
+	enum { CONTAIN_GROUPS = 6 };
+	DisplayString*			m_containCountStrings[ CONTAIN_GROUPS ];	///< the badges (allocated on first use)
+	Int									m_containCountShown[ CONTAIN_GROUPS ];		///< the number in each badge
 	DisplayString*			m_captionDisplayString;		///< string to display caption
 	DisplayString*			m_groupNumber;						///< string to display the group number of this drawable
 

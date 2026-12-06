@@ -394,6 +394,11 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatusBits statu
 	m_lastProductionDisplayed = -1;
 	m_containDisplayString = nullptr; // GeneralsX @feature Flux Build 06/12/2026 v1.5
 	m_lastContainDisplayed = -1;
+	for( Int g = 0; g < CONTAIN_GROUPS; ++g ) // GeneralsX @tweak Flux Build 06/12/2026 v1.5
+	{
+		m_containCountStrings[ g ] = nullptr;
+		m_containCountShown[ g ] = -1;
+	}
 	//Fix for the building percent
 	m_constructDisplayString = TheDisplayStringManager->newDisplayString();
 	if (m_constructDisplayString)
@@ -569,6 +574,12 @@ Drawable::~Drawable()
 	if( m_containDisplayString ) // GeneralsX @feature Flux Build 06/12/2026 v1.5
 		TheDisplayStringManager->freeDisplayString( m_containDisplayString );
 	m_containDisplayString = nullptr;
+	for( Int g = 0; g < CONTAIN_GROUPS; ++g ) // GeneralsX @tweak Flux Build 06/12/2026 v1.5
+	{
+		if( m_containCountStrings[ g ] )
+			TheDisplayStringManager->freeDisplayString( m_containCountStrings[ g ] );
+		m_containCountStrings[ g ] = nullptr;
+	}
 
 	if ( m_captionDisplayString )
 		TheDisplayStringManager->freeDisplayString( m_captionDisplayString );
@@ -3837,8 +3848,11 @@ void Drawable::drawContainedUnits( const IRegion2D *healthBarRegion )
 	if( items == nullptr )
 		return;
 
-	enum { MAX_ICONS = 8 };
-	const Image *icons[ MAX_ICONS ];
+	// GeneralsX @tweak Flux Build 06/12/2026 v1.5 (owner) one picture a passenger type with its number ("x5") on it, so a
+	// full transport reads at a glance while playing or watching; up to six types, the rest as "+n".
+	const ThingTemplate *groupTemplate[ CONTAIN_GROUPS ];
+	const Image *icons[ CONTAIN_GROUPS ];
+	Int groupCount[ CONTAIN_GROUPS ];
 	Int iconCount = 0;
 	Int extra = 0;
 	Int riders = 0;
@@ -3848,11 +3862,22 @@ void Drawable::drawContainedUnits( const IRegion2D *healthBarRegion )
 		if( rider == nullptr || rider->isKindOf( KINDOF_PORTABLE_STRUCTURE ) )
 			continue;
 		++riders;
-		const Image *image = rider->getTemplate() ? rider->getTemplate()->getButtonImage() : nullptr;
+		const ThingTemplate *tmpl = rider->getTemplate();
+		const Image *image = tmpl ? tmpl->getButtonImage() : nullptr;
 		if( image == nullptr )
 			continue;
-		if( iconCount < MAX_ICONS )
-			icons[ iconCount++ ] = image;
+		Int g = 0;
+		while( g < iconCount && groupTemplate[ g ] != tmpl )
+			++g;
+		if( g < iconCount )
+			++groupCount[ g ];
+		else if( iconCount < CONTAIN_GROUPS )
+		{
+			groupTemplate[ iconCount ] = tmpl;
+			icons[ iconCount ] = image;
+			groupCount[ iconCount ] = 1;
+			++iconCount;
+		}
 		else
 			++extra;
 	}
@@ -3860,7 +3885,7 @@ void Drawable::drawContainedUnits( const IRegion2D *healthBarRegion )
 		return;
 
 	const Int screenH = (Int)TheDisplay->getHeight();
-	const Int icon = max( 12, screenH * 18 / 720 );
+	const Int icon = max( 14, screenH * 22 / 720 );
 	const Int pad = max( 2, icon / 8 );
 	const Int shown = max( 1, iconCount );
 	const Int rowW = shown * icon + ( shown - 1 ) * pad + 2 * pad;
@@ -3877,6 +3902,33 @@ void Drawable::drawContainedUnits( const IRegion2D *healthBarRegion )
 		{
 			const Int x = left + pad + i * ( icon + pad );
 			TheDisplay->drawImage( icons[ i ], x, top + pad, x + icon, top + pad + icon );
+			if( groupCount[ i ] < 2 )
+				continue;
+			// the "x5" badge in the picture's lower right corner; text set only when the number changes
+			if( m_containCountStrings[ i ] == nullptr )
+			{
+				m_containCountStrings[ i ] = TheDisplayStringManager->newDisplayString();
+				if( m_containCountStrings[ i ] == nullptr )
+					continue;
+				GameFont *caption = ResolveDrawableCaptionFont();
+				GameFont *bold = caption ? TheFontLibrary->getFont( caption->nameString, caption->pointSize, TRUE ) : nullptr;
+				m_containCountStrings[ i ]->setFont( bold ? bold : caption );
+				m_containCountShown[ i ] = -1;
+			}
+			DisplayString *badge = m_containCountStrings[ i ];
+			if( m_containCountShown[ i ] != groupCount[ i ] )
+			{
+				UnicodeString text;
+				text.format( L"x%d", groupCount[ i ] );
+				badge->setText( text );
+				m_containCountShown[ i ] = groupCount[ i ];
+			}
+			Int bw = 0, bh = 0;
+			badge->getSize( &bw, &bh );
+			const Int bx = x + icon - bw;
+			const Int by = top + pad + icon - bh;
+			TheDisplay->drawFillRect( bx - 1, by, bw + 2, bh, GameMakeColor( 0, 0, 0, 200 ) );
+			badge->draw( bx, by, GameMakeColor( 255, 230, 120, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
 		}
 	}
 

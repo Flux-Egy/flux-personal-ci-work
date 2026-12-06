@@ -1385,4 +1385,10 @@
     <string name="wb_guide_8_body">Pour que l\'IA attaque et défende bien sur votre carte : Menu, Chemins de l\'IA. Chaque joueur reçoit trois routes du centre à la base (Center, Flank, Backdoor) et deux zones autour de la base. Les joueurs qui en ont déjà ne changent pas.</string>
     <string name="wb_guide_9_title">Mode facile et éditeur HTML</string>
     <string name="wb_guide_9_body">Réglages, Mode facile n\'affiche que les outils d\'une première carte. L\'éditeur de cartes du launcher a des cartes prêtes (désert, montagnes, rivière, îles, ville), la peinture en miroir, des ordres d\'équipe, des missions prêtes et des leçons ; ses cartes s\'ouvrent aussi ici.</string>
+    <string name="wb_menu_autopaint">Peindre tout seul</string>
+    <string name="wb_autopaint_desert">Désert</string>
+    <string name="wb_autopaint_europe">Europe</string>
+    <string name="wb_autopaint_snow">Neige</string>
+    <string name="wb_autopaint_done">Peint selon la hauteur et la pente. Annuler revient en arrière.</string>
+    <string name="wb_autopaint_fail">Impossible de peindre : ces textures manquent dans le jeu.</string>
 </resources>

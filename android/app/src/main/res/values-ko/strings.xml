@@ -1385,4 +1385,10 @@
     <string name="wb_guide_8_body">컴퓨터가 내 맵에서 잘 공격하고 방어하려면: 메뉴, 컴퓨터 경로. 플레이어마다 중앙에서 기지까지 세 길(Center, Flank, Backdoor)과 기지 주변 두 구역이 생깁니다. 이미 있는 플레이어는 그대로 둡니다.</string>
     <string name="wb_guide_9_title">쉬운 모드와 HTML 편집기</string>
     <string name="wb_guide_9_body">설정, 쉬운 모드는 첫 맵에 필요한 도구만 보여줍니다. 런처의 맵 편집기에는 준비된 맵(사막, 산, 강, 섬, 도시), 거울 그리기, 팀 명령, 준비된 미션과 강의가 있고, 그 맵은 여기서도 열립니다.</string>
+    <string name="wb_menu_autopaint">자동 칠하기</string>
+    <string name="wb_autopaint_desert">사막</string>
+    <string name="wb_autopaint_europe">유럽</string>
+    <string name="wb_autopaint_snow">눈</string>
+    <string name="wb_autopaint_done">높이와 경사에 따라 칠했습니다. 실행 취소로 되돌릴 수 있습니다.</string>
+    <string name="wb_autopaint_fail">칠할 수 없음: 게임에 해당 텍스처가 없습니다.</string>
 </resources>

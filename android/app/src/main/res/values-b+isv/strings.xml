@@ -1385,4 +1385,10 @@
     <string name="wb_guide_8_body">Da kompjuter dobro napadaje i branit se na tvojej karte: Meni, Puti kompjutera. Každy igrač dostaje tri dorogi od srediny do bazy (Center, Flank, Backdoor) i dva oblasti okolo bazy. Igrači, ktori uže imajut je, ostajut bez izměny.</string>
     <string name="wb_guide_9_title">Lehky režim i HTML-redaktor</string>
     <string name="wb_guide_9_body">Nastavjenja, Lehky režim pokazuje jedino instrumenty za prvu kartu. Redaktor kart v launcheru imaje gotove karty (pustynja, gory, rěka, ostrovy, grad), zrcalno malovanje, prikazy komandam, gotove misije i lekcije; jego karty se otvarjajut i tu.</string>
+    <string name="wb_menu_autopaint">Avtomatično maljevanje</string>
+    <string name="wb_autopaint_desert">Pustynja</string>
+    <string name="wb_autopaint_europe">Evropa</string>
+    <string name="wb_autopaint_snow">Sněg</string>
+    <string name="wb_autopaint_done">Namaljevano po visokosti i nagibu. Otměna vraćaje.</string>
+    <string name="wb_autopaint_fail">Ne možno: igra ne imaje tyh tekstur.</string>
 </resources>

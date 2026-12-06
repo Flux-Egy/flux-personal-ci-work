@@ -1385,4 +1385,10 @@
     <string name="wb_guide_8_body">Щоб комп\'ютер добре атакував і захищався на вашій мапі: Меню, Шляхи комп\'ютера. Кожен гравець отримує три дороги від центру до бази (Center, Flank, Backdoor) і дві зони навколо бази. Гравці, які вже їх мають, не змінюються.</string>
     <string name="wb_guide_9_title">Простий режим і HTML-редактор</string>
     <string name="wb_guide_9_body">Налаштування, Простий режим показує лише інструменти для першої мапи. Редактор мап у лаунчері має готові мапи (пустеля, гори, річка, острови, місто), дзеркальне малювання, накази командам, готові місії та уроки; його мапи відкриваються й тут.</string>
+    <string name="wb_menu_autopaint">Розфарбувати саме</string>
+    <string name="wb_autopaint_desert">Пустеля</string>
+    <string name="wb_autopaint_europe">Європа</string>
+    <string name="wb_autopaint_snow">Сніг</string>
+    <string name="wb_autopaint_done">Розфарбовано за висотою й нахилом. Скасування поверне.</string>
+    <string name="wb_autopaint_fail">Не вдалося: у грі немає цих текстур.</string>
 </resources>

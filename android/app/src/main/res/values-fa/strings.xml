@@ -1385,4 +1385,10 @@
     <string name="wb_guide_8_body">برای اینکه کامپیوتر روی نقشه شما خوب حمله و دفاع کند: منو، مسیرهای کامپیوتر. هر بازیکن سه راه از وسط تا پایگاه (Center، Flank، Backdoor) و دو ناحیه دور پایگاه می‌گیرد. بازیکنانی که مسیر دارند تغییر نمی‌کنند.</string>
     <string name="wb_guide_9_title">حالت ساده و ویرایشگر HTML</string>
     <string name="wb_guide_9_body">تنظیمات، حالت ساده فقط ابزارهای لازم برای اولین نقشه را نشان می‌دهد. ویرایشگر نقشه در لانچر نقشه‌های آماده (بیابان، کوه، رودخانه، جزیره، شهر)، نقاشی آینه‌ای، دستور تیم، ماموریت آماده و درس دارد؛ نقشه‌هایش اینجا هم باز می‌شوند.</string>
+    <string name="wb_menu_autopaint">رنگ‌آمیزی خودکار</string>
+    <string name="wb_autopaint_desert">بیابان</string>
+    <string name="wb_autopaint_europe">اروپا</string>
+    <string name="wb_autopaint_snow">برف</string>
+    <string name="wb_autopaint_done">بر اساس ارتفاع و شیب رنگ شد. برگشت آن را برمی‌گرداند.</string>
+    <string name="wb_autopaint_fail">رنگ نشد: این بافت‌ها در بازی نیستند.</string>
 </resources>

@@ -1393,4 +1393,10 @@
     <string name="wb_guide_8_body">So the computer attacks and defends well on your map: Menu, Computer paths. Each player gets three roads from the middle to the base (Center, Flank, Backdoor) and two areas around the base. Players that already have them are left alone.</string>
     <string name="wb_guide_9_title">Easy mode and the HTML editor</string>
     <string name="wb_guide_9_body">Settings, Easy mode shows only the tools a first map needs. The map editor in the launcher has ready maps (desert, mountains, river, islands, city), mirror painting, team orders, ready missions and lessons; its maps open here too.</string>
+    <string name="wb_menu_autopaint">Auto paint</string>
+    <string name="wb_autopaint_desert">Desert</string>
+    <string name="wb_autopaint_europe">Europe</string>
+    <string name="wb_autopaint_snow">Snow</string>
+    <string name="wb_autopaint_done">Painted by height and slope. Undo brings it back.</string>
+    <string name="wb_autopaint_fail">Could not paint: this game lacks those textures.</string>
 </resources>

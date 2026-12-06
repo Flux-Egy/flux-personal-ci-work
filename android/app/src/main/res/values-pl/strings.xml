@@ -1385,4 +1385,10 @@
     <string name="wb_guide_8_body">Żeby komputer dobrze atakował i bronił się na twojej mapie: Menu, Ścieżki komputera. Każdy gracz dostaje trzy drogi od środka do bazy (Center, Flank, Backdoor) i dwa obszary wokół bazy. Gracze, którzy je mają, zostają bez zmian.</string>
     <string name="wb_guide_9_title">Tryb łatwy i edytor HTML</string>
     <string name="wb_guide_9_body">Ustawienia, Tryb łatwy pokazuje tylko narzędzia do pierwszej mapy. Edytor map w launcherze ma gotowe mapy (pustynia, góry, rzeka, wyspy, miasto), malowanie lustrzane, rozkazy drużyn, gotowe misje i lekcje; jego mapy otwierają się też tutaj.</string>
+    <string name="wb_menu_autopaint">Maluj automatycznie</string>
+    <string name="wb_autopaint_desert">Pustynia</string>
+    <string name="wb_autopaint_europe">Europa</string>
+    <string name="wb_autopaint_snow">Śnieg</string>
+    <string name="wb_autopaint_done">Pomalowano według wysokości i nachylenia. Cofnij przywraca.</string>
+    <string name="wb_autopaint_fail">Nie można pomalować: brak tych tekstur w grze.</string>
 </resources>

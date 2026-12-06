@@ -1385,4 +1385,10 @@
     <string name="wb_guide_8_body">让电脑在你的地图上好好进攻和防守：菜单，电脑路线。每个玩家得到从中间到基地的三条路（Center、Flank、Backdoor）和基地周围两个区域。已有路线的玩家保持不变。</string>
     <string name="wb_guide_9_title">简单模式和 HTML 编辑器</string>
     <string name="wb_guide_9_body">设置，简单模式只显示第一张地图需要的工具。启动器里的地图编辑器有现成地图（沙漠、山地、河流、岛屿、城市）、镜像绘制、队伍命令、现成任务和课程；它的地图也能在这里打开。</string>
+    <string name="wb_menu_autopaint">自动上色</string>
+    <string name="wb_autopaint_desert">沙漠</string>
+    <string name="wb_autopaint_europe">欧洲</string>
+    <string name="wb_autopaint_snow">雪地</string>
+    <string name="wb_autopaint_done">已按高度和坡度上色。撤销可恢复。</string>
+    <string name="wb_autopaint_fail">无法上色：游戏中缺少这些纹理。</string>
 </resources>

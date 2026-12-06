@@ -115,6 +115,10 @@ public:
 	 *  middle of the map to the base, AISkirmishPlayer.cpp) and the areas "InnerPerimeter<N>" /
 	 *  "OuterPerimeter<N>" (ScriptEngine.cpp), as one undo step. Returns how many players got them. */
 	int makeSkirmishPaths();
+	/** GeneralsX @feature Flux Build 06/12/2026 1.5: paints the whole map by height and slope with one
+	 *  of the colour sets "desert", "europe", "snow" (as the HTML map editor), one undo step.
+	 *  Returns false when the set's textures are not in this game. */
+	bool autoPaint(const std::string &palette);
 	/** The playable area in world units: 0..*w, 0..*h (the border lies around it). */
 	void getPlayableSize(Real *w, Real *h) const;
 	/** The game's player count (MAX_SLOTS). */

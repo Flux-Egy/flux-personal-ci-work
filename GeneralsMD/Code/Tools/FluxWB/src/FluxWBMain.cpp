@@ -472,6 +472,16 @@ void runCommand(const FluxWB::Command &c, CWorldBuilderDoc &doc, WbView3d &view)
 			view.Invalidate();
 		}
 		FluxWB::postEvent("starts", doc.checkStartPositions());
+	} else if (c.verb == "autopaint") {
+		// GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making: "autopaint desert|europe|snow";
+		// answers "autopaint 1" (done) or "autopaint 0".
+		bool done = false;
+		if (!FluxWB::scriptsActive()) {
+			if (s_gestures) s_gestures->cancel(view);
+			done = doc.autoPaint(c.arg);
+			view.Invalidate();
+		}
+		FluxWB::postEvent("autopaint", done ? "1" : "0");
 	} else if (c.verb == "aipaths") {
 		// GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making: the AI roads button; answers
 		// "aipaths <players done>".

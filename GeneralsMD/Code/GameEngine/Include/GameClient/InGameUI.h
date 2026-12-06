@@ -989,6 +989,9 @@ protected:
 		Int shownCounts[OBS_MAX_UNIT_TYPES] = {};
 		std::map<const ThingTemplate*, Int> lastUnitCounts;
 		Bool haveLastCounts = false;
+		// GeneralsX @feature Flux Build 06/12/2026 v1.5 (owner) upgrades already seen, for the "finished" notification
+		std::vector<const UpgradeTemplate*> knownUpgrades;
+		Bool haveUpgrades = false;
 	};
 	ObsDetails m_obsDetails[MAX_SLOTS];
 	UnsignedInt m_obsDetailsFrame = 0;
