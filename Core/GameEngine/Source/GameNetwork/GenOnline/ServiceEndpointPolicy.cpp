@@ -7,6 +7,12 @@
 #include <algorithm>
 #include <memory>
 #include <cstdint>
+#if defined(__ANDROID__)
+#include <dirent.h>	// GeneralsX @bugfix Flux Build 06/12/2026 the phone's own CA store for TLS (see AndroidCABundle)
+#include <fstream>
+#include <mutex>
+#include <sstream>
+#endif
 
 namespace ServiceConnection
 {
@@ -237,6 +243,47 @@ std::string CompatibilityProbePath()
 	return GenOnlineRealtime::RestCompatibilityPath(GENONLINE_CLIENT_ID, GenOnlineRealtime::CompatibilityVersion(GitReleaseTag, GitCommitDate));
 }
 
+#if defined(__ANDROID__)
+// GeneralsX @bugfix Flux Build 06/12/2026 GO port (owner test of 12312: "CANNOT CONNECT"; the log shows the
+// compatibility probe to api-test.generals.online failing with curl 60 in the TLS phase) CURLSSLOPT_NATIVE_CA reads the
+// system store only on Windows and Apple; curl's OpenSSL build on Android has no CA file at all, so every certificate
+// failed to verify. The phone's own trusted roots are PEM files in /apex/com.android.conscrypt/cacerts (Android 14+,
+// updated by Google Play) or /system/etc/security/cacerts; they are read once into one PEM bundle and handed to curl
+// from memory (CURLOPT_CAINFO_BLOB). Verification stays ON -- unlike the old port, which switched it off.
+static const std::string& AndroidCABundle()
+{
+	static std::string bundle;
+	static std::once_flag once;
+	std::call_once(once, [] {
+		static const char* dirs[] = { "/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts" };
+		for (const char* dir : dirs)
+		{
+			DIR* d = opendir(dir);
+			if (d == nullptr)
+				continue;
+			size_t files = 0;
+			while (dirent* e = readdir(d))
+			{
+				if (e->d_name[0] == '.')
+					continue;
+				std::ifstream in(std::string(dir) + "/" + e->d_name, std::ios::binary);
+				if (!in)
+					continue;
+				std::stringstream text;
+				text << in.rdbuf();
+				bundle += text.str();
+				bundle += "\n";
+				++files;
+			}
+			closedir(d);
+			if (files > 0)
+				break; // the first store that has certificates is the phone's current one
+		}
+	});
+	return bundle;
+}
+#endif
+
 bool ConfigureServiceTransport(CURL* curl, const std::string& url, std::string& error)
 {
 	error.clear();
@@ -260,6 +307,18 @@ bool ConfigureServiceTransport(CURL* curl, const std::string& url, std::string& 
 #else
 	constexpr long verifyPeer = 1L;
 	constexpr long verifyHost = 2L;
+#endif
+#if defined(__ANDROID__)
+	const std::string& caBundle = AndroidCABundle();
+	if (!caBundle.empty())
+	{
+		curl_blob blob;
+		blob.data = const_cast<char*>(caBundle.data());
+		blob.len = caBundle.size();
+		blob.flags = CURL_BLOB_NOCOPY; // the bundle lives for the whole process
+		if (!set(CURLOPT_CAINFO_BLOB, &blob) || !set(CURLOPT_PROXY_CAINFO_BLOB, &blob))
+			return false;
+	}
 #endif
 	return set(CURLOPT_SSL_VERIFYPEER, verifyPeer) && set(CURLOPT_SSL_VERIFYHOST, verifyHost) &&
 		set(CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA)) &&

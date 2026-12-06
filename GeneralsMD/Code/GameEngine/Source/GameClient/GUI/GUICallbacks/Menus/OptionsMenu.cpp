@@ -1087,10 +1087,31 @@ static void gxEnsureExtrasButton()
 	const Real unitRight = tabbed ? 744.0f : 642.0f;
 	const Real unitTop = tabbed ? 112.0f : 22.0f;
 	const Real unitBottom = tabbed ? 140.0f : 54.0f;
-	const Int left = (Int)transform.mapX(TheDisplay->getWidth() * unitLeft / 800.0f);
-	const Int right = (Int)transform.mapX(TheDisplay->getWidth() * unitRight / 800.0f);
-	const Int top = (Int)transform.mapY(TheDisplay->getHeight() * unitTop / 600.0f);
-	const Int bottom = (Int)transform.mapY(TheDisplay->getHeight() * unitBottom / 600.0f);
+	Int left = (Int)transform.mapX(TheDisplay->getWidth() * unitLeft / 800.0f);
+	Int right = (Int)transform.mapX(TheDisplay->getWidth() * unitRight / 800.0f);
+	Int top = (Int)transform.mapY(TheDisplay->getHeight() * unitTop / 600.0f);
+	Int bottom = (Int)transform.mapY(TheDisplay->getHeight() * unitBottom / 600.0f);
+	// GeneralsX @bugfix Flux Build 06/12/2026 2.0 (owner test of 12312: Extras sat over the "About this setting"
+	// panel, the GO build places the shell differently) with the tabbed layout the button is placed from the tab row
+	// as it really is on screen: right-aligned with the last tab, two tabs wide, one tab high, just above the row --
+	// the right end of the title band -- whatever scale or offset the screen got.
+	if (tabbed)
+	{
+		GameWindow *lastTab = TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey("OptionsMenu.wnd:ButtonTabNetwork"));
+		Int tx = 0, ty = 0, tw = 0, th = 0;
+		if (lastTab != nullptr)
+		{
+			lastTab->winGetScreenPosition(&tx, &ty);
+			lastTab->winGetSize(&tw, &th);
+		}
+		if (tw > 0 && th > 0 && ty - th - 2 > py)
+		{
+			right = tx + tw;
+			left = right - 2 * tw;
+			bottom = ty - 2;
+			top = bottom - th;
+		}
+	}
 	WinInstanceData inst;
 	inst.init();
 	inst.m_style = GWS_PUSH_BUTTON | GWS_MOUSE_TRACK;
