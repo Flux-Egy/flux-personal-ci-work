@@ -3746,9 +3746,10 @@ void Drawable::drawProductionQueue( const IRegion2D *healthBarRegion )
 	for( const ProductionEntry *entry = first; entry != nullptr; entry = production->nextProduction( entry ) )
 	{
 		const Image *image = nullptr;
-		if( entry->getProductionObject() != nullptr )
+		// Check the discriminated union tag before reading the object/upgrade pointer.
+		if( entry->getProductionType() == PRODUCTION_UNIT && entry->getProductionObject() != nullptr )
 			image = entry->getProductionObject()->getButtonImage();
-		else if( entry->getProductionUpgrade() != nullptr )
+		else if( entry->getProductionType() == PRODUCTION_UPGRADE && entry->getProductionUpgrade() != nullptr )
 			image = GXUpgradeButtonImage( entry->getProductionUpgrade() );	// GeneralsX @bugfix Flux Build 06/12/2026 v1.5
 		if( image == nullptr )
 			continue;

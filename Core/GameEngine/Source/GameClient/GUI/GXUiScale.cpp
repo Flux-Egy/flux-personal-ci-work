@@ -164,6 +164,7 @@ namespace
 		std::vector<Real> offset; // decision 3, per window: old centre x, y, new centre x, y, scale (fractions of the screen)
 		Int next;
 		GXUiScale::Transform transform;
+		Bool shellMode;
 		// GeneralsX @tweak Android port 19/10/2026 Fonts of a layout the rules do not scale, grown with
 		// the screen's resolution (the Extras popup's 12-point Arial was tiny at 2510x1156; realkot
 		// scales it the same way). 1 for every other layout.
@@ -464,6 +465,7 @@ static void analyzeShell( const char *layoutFile, const char *text, Int length, 
 		p.offset.push_back( 0.0f );
 		frames += frame ? 1 : 0;
 	}
+	p.shellMode = p.transform.active;
 	fprintf( stderr, "[GX-UISCALE] %s: shell mode s=%.3f (units %.3f x %.3f px), fonts x%.2f, %d frame(s) of %d windows, pixel aspect %.3f\n",
 		baseName( layoutFile ), p.transform.unitY, p.transform.unitX, p.transform.unitY, p.transform.fontK, frames, (Int)p.scaled.size(), GXUiScale::pixelAspect() );
 }
@@ -986,6 +988,7 @@ void beginLayout( const char *layoutFile, const char *text, Int length )
 	Parsing p;
 	p.next = 0;
 	p.transform = kIdentity;
+	p.shellMode = FALSE;
 	p.resolutionFontK = 1.0f;
 	if( TheDisplay && strcmp( baseName( layoutFile ), "ExtrasMenu.wnd" ) == 0 )
 		p.resolutionFontK = fmaxf( 1.0f, fminf( TheDisplay->getWidth() / 800.0f, TheDisplay->getHeight() / 600.0f ) );
@@ -1092,6 +1095,19 @@ Int scaleFontSize( Int size )
 	if( !p.transform.active || index < 0 || index >= (Int)p.scaled.size() || ( p.scaled[ index ] != 1 && p.scaled[ index ] != 4 && p.scaled[ index ] != 6 ) )
 		return size;
 	return (Int)floorf( size * p.transform.fontK + 0.5f );
+}
+
+Bool isShellMode()
+{
+	return !s_parsing.empty() && s_parsing.back().shellMode;
+}
+
+Bool hasResolutionScaledFont()
+{
+	if( s_parsing.empty() )
+		return FALSE;
+	const Parsing &p = s_parsing.back();
+	return p.shellMode || p.resolutionFontK != 1.0f;
 }
 
 } // namespace GXUiScale

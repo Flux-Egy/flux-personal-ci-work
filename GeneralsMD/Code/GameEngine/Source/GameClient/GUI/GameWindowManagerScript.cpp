@@ -71,6 +71,7 @@
 #include "GameClient/GadgetComboBox.h"
 #include "GameClient/GadgetSlider.h"
 #include "GameClient/GameText.h"
+#include "GameClient/GlobalLanguage.h"
 #include "GameClient/HeaderTemplate.h"
 #include "GXTrace.h"
 
@@ -496,6 +497,8 @@ static Bool parseTooltip( const char *token, WinInstanceData *instData,
 	* and adjust to make the screen rect coords relative to any parent
 	* if present */
 //=============================================================================
+static Int s_lastCreateResY = 0;
+
 static Bool parseScreenRect( const char *token, char *buffer,
 														 Int *x, Int *y, Int *width, Int *height )
 {
@@ -522,6 +525,7 @@ static Bool parseScreenRect( const char *token, char *buffer,
 	scanInt( c, createRes.x );
 	c = strtok( nullptr, seps );  // y creation resolution
 	scanInt( c, createRes.y );
+	s_lastCreateResY = createRes.y;
 
 	//
 	// shrink or expand the screen region by the ratio of the current
@@ -624,7 +628,18 @@ static Bool parseFont( const char *token, WinInstanceData *instData,
 	scanInt( c, fontBold );
 
 	// GeneralsX @feature Android port 01/10/2026 Text grows with a scaled layout (GXUiScale.h).
-	fontSize = GXUiScale::scaleFontSize( fontSize );
+	// For non-shell 800x600 layouts without HeaderTemplate (e.g. MapSelectMenu, GroupPanel, sliders),
+	// also scale by GlobalLanguage::adjustFontSize() so 10-14pt fonts don't stay tiny on HD screens.
+	if( !GXUiScale::hasResolutionScaledFont() && s_lastCreateResY > 0 && s_lastCreateResY <= 720 && TheGlobalLanguageData )
+	{
+		const Int adjustedSize = TheGlobalLanguageData->adjustFontSize( fontSize );
+		const Int uiScaledSize = GXUiScale::scaleFontSize( fontSize );
+		fontSize = MAX( adjustedSize, uiScaledSize );
+	}
+	else
+	{
+		fontSize = GXUiScale::scaleFontSize( fontSize );
+	}
 
 	if( TheFontLibrary )
 	{
@@ -2357,6 +2372,7 @@ static GameWindow *parseWindow( File *inFile, char *buffer )
 	inputFunc = nullptr;
 	tooltipFunc = nullptr;
 	drawFunc = nullptr;
+	s_lastCreateResY = 0;
 	theSystemString.clear();
 	theInputString.clear();
 	theTooltipString.clear();
@@ -2465,8 +2481,13 @@ static GameWindow *parseWindow( File *inFile, char *buffer )
 			else if (asciibuf.compare("END") == 0)
 			{
 				// Check to see if we have a header template, if so, set the font equal to that.
-				if(TheHeaderTemplateManager->getFontFromTemplate(instData.m_headerTemplateName))
-					instData.m_font = TheHeaderTemplateManager->getFontFromTemplate(instData.m_headerTemplateName);
+				// Shell-mode online layouts keep GXUiScale's tuned 0.9*s font scale to avoid clipping labels/tabs.
+				if( !GXUiScale::isShellMode() && TheHeaderTemplateManager )
+				{
+					GameFont *headerFont = TheHeaderTemplateManager->getFontFromTemplate( instData.m_headerTemplateName );
+					if( headerFont )
+						instData.m_font = headerFont;
+				}
 
 				// Create a window using the current description
 				if( window == nullptr )

@@ -83,4 +83,8 @@ namespace GXUiScale
 	// parseScreenRect / parseFont: the next window of the layout being parsed.
 	void mapNextWindowRect( Int *loX, Int *loY, Int *hiX, Int *hiY );
 	Int scaleFontSize( Int size );
+	// True when the current layout scales raw point sizes with display resolution (shell-mode
+	// online screens), or ExtrasMenu's resolutionFontK, so adjustFontSize() must not double-scale.
+	Bool isShellMode();
+	Bool hasResolutionScaledFont();
 }

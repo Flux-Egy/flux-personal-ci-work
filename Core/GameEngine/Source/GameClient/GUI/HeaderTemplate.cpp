@@ -177,6 +177,21 @@ HeaderTemplate *HeaderTemplateManager::findHeaderTemplate( AsciiString name )
 			return hTemplate;
 		++it;
 	}
+	// GeneralsX @bugfix: GO menus reference "GO*" templates (GOTitle, GOMainButton, GOLabelRegular, etc.)
+	// without shipping Data/GeneralsOnline INI definitions; alias to the retail template so text scales.
+	const char *raw = name.str();
+	if(raw && raw[0] == 'G' && raw[1] == 'O' && raw[2] != '\0')
+	{
+		AsciiString fallback(raw + 2);
+		it = m_headerTemplateList.begin();
+		while(it != m_headerTemplateList.end())
+		{
+			HeaderTemplate *hTemplate = *it;
+			if(hTemplate->m_name.compare(fallback) == 0)
+				return hTemplate;
+			++it;
+		}
+	}
 	return nullptr;
 }
 
