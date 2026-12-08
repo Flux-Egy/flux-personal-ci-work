@@ -980,6 +980,7 @@ bool GameLogic::onNewGame(MAYBE_UNUSED GameMessage *msg)
 	if ( msg->getArgumentCount() >= 3 )
 		rankPoints = msg->getArgument( 2 )->integer;
 
+	Int gxRequestedFps = 0;
 	if ( msg->getArgumentCount() >= 4 )
 	{
 		Int maxFPS = msg->getArgument( 3 )->integer;
@@ -1007,6 +1008,7 @@ bool GameLogic::onNewGame(MAYBE_UNUSED GameMessage *msg)
 			maxFPS *= GENERALS_ONLINE_HIGH_FPS_FRAME_MULTIPLIER;
 #endif
 		}
+		gxRequestedFps = maxFPS;
 		DEBUG_LOG(("Setting max FPS limit to %d FPS", maxFPS));
 		TheFramePacer->setFramesPerSecondLimit(maxFPS);
 		TheWritableGlobalData->m_useFpsLimit = true;
@@ -1024,9 +1026,11 @@ bool GameLogic::onNewGame(MAYBE_UNUSED GameMessage *msg)
 	// unaffected. In a network game the network clocks the logic (getActualLogicTimeScaleFps returns
 	// the network rate first) and GameEngine::update sets the render limit each frame. The shell
 	// map's battle keeps the original coupling.
+	// Note: use gxRequestedFps directly because setFramesPerSecondLimit() clamps upward to
+	// GENERALS_ONLINE_HIGH_FPS_LIMIT for rendering, which otherwise erased slow speeds (< 30).
 	if (gameMode != GAME_SHELL && gameMode != GAME_NONE && TheGlobalData->m_useFpsLimit)
 	{
-		const Int gxLogicFps = TheFramePacer->getFramesPerSecondLimit();
+		const Int gxLogicFps = gxRequestedFps > 0 ? gxRequestedFps : TheFramePacer->getFramesPerSecondLimit();
 		const Int gxRenderFps = max(gxRenderLimit(), gxLogicFps);
 		TheFramePacer->setLogicTimeScaleFps(gxLogicFps);
 		TheFramePacer->enableLogicTimeScale(TRUE);
