@@ -83,8 +83,9 @@ static std::string gxResolveCustomMapPath(const std::string& receivedMapPath)
 // checksum (GlobalData.cpp, signed pc_crossplay gate), so the server would turn the join away anyway.
 static bool gxIsForeignClientLobby(const LobbyEntry& lobby)
 {
-	// 0: not known on this side (a lobby the server arranged); the server checks that join itself.
-	return TheGlobalData != nullptr && lobby.exe_crc != 0 && lobby.exe_crc != TheGlobalData->m_exeCRC;
+	// Allow joining lobbies across different/older client builds instead of refusing by exe_crc.
+	(void)lobby;
+	return false;
 }
 
 
@@ -1192,17 +1193,10 @@ void NGMP_OnlineServices_LobbyInterface::JoinLobby(LobbyEntry lobbyInfo, std::st
 		return;
 	}
 
-	if (gxIsForeignClientLobby(lobbyInfo))
+	if (TheGlobalData != nullptr && lobbyInfo.exe_crc != 0 && lobbyInfo.exe_crc != TheGlobalData->m_exeCRC)
 	{
-		NetworkLog(ELogVerbosity::LOG_RELEASE, "[NGMP] Join refused: lobby %d is hosted by another client (exe_crc=%u, ours %u); this release is Android-only",
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[NGMP] Joining lobby %d with different exe_crc (host=%u, ours=%u)",
 			lobbyInfo.lobbyID, lobbyInfo.exe_crc, TheGlobalData->m_exeCRC);
-		// As a refused join response would: the menu stops waiting for this lobby.
-		ResetLobbyTryingToJoin();
-		if (m_callbackJoinedLobby != nullptr)
-		{
-			m_callbackJoinedLobby(EJoinLobbyResult::JoinLobbyResult_JoinFailed);
-		}
-		return;
 	}
 
 	m_bAttemptingToJoinLobby = true;

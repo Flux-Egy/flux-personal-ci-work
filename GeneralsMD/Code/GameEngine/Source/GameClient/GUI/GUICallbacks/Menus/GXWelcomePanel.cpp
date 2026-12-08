@@ -9,6 +9,7 @@
 #include "GameClient/GXWelcomePanel.h"
 #include "GameClient/GXUIKit.h"
 #include "GameClient/GXUIDraw.h"
+#include "Common/NameKeyGenerator.h"
 
 #include "GameClient/Display.h"
 #include "GameClient/DisplayString.h"
@@ -33,9 +34,9 @@
 namespace
 {
 
-// 800x600 layout units: the content frame left of the button column (buttons start at x=581, header sits above y=41)
+// 800x600 layout units: the content frame left of the button column (buttons start at x=581, header sits above y=81)
 constexpr Int AREA_LEFT = 47;
-constexpr Int AREA_TOP = 44;
+constexpr Int AREA_TOP = 89;
 constexpr Int AREA_RIGHT = 570;
 constexpr Int AREA_BOTTOM = 555;
 constexpr Int ARMIES = 12;
@@ -300,7 +301,7 @@ void drawCard(Int left, Int top, Int right, Int bottom)
 	// progress "x / y to <next rank>"
 	const Int barWidth = textRight - textLeft;
 	const Int barH = barHeight();
-	TheDisplay->drawFillRect(textLeft, y, barWidth, barH, GameMakeColor(14, 18, 52, 255));
+	TheDisplay->drawFillRect(textLeft, y, barWidth, barH, GameMakeColor(38, 52, 98, 235));
 	UnicodeString progress;
 	if (s_hasStats && TheRankPointValues != nullptr && rankIndex + 1 < MAX_RANKS)
 	{
@@ -378,7 +379,7 @@ void drawArmies(Int left, Int top, Int right, Int bottom)
 		const Int barY = line + GXUITextHeight(s_textTiny) + GXUIScaleY(2);
 		const Int barW = cr - cl;
 		const Int barH = (std::max)(2, GXUIScaleY(3));
-		TheDisplay->drawFillRect(cl, barY, barW, barH, GameMakeColor(14, 18, 52, 255));
+		TheDisplay->drawFillRect(cl, barY, barW, barH, GameMakeColor(38, 52, 98, 235));
 		TheDisplay->drawFillRect(cl, barY, (Int)(barW * fraction), barH, GameMakeColor(186, 255, 12, 255));
 	}
 }
@@ -421,7 +422,7 @@ void drawMotd(Int left, Int top, Int right, Int bottom)
 		{
 			if (raw.getLength() > 0 && raw.getCharAt(raw.getLength() - 1) == '\r') raw.removeLastChar();
 			raw.trim();
-			Color color = GameMakeColor(220, 224, 240, 255);
+			Color color = GameMakeColor(245, 248, 255, 255);
 			if (raw.startsWith("\\\\"))
 			{
 				const AsciiString rest(raw.str() + 1); // a temporary: assigning raw.str()+n to raw overlaps itself
@@ -488,15 +489,25 @@ void drawPanel(GameWindow *window, WinInstanceData *)
 	const Int right = GXUIPosX(AREA_RIGHT);
 	Int y = GXUIPosY(AREA_TOP);
 	const Int bottom = GXUIPosY(AREA_BOTTOM);
-	window->winSetPosition(left, y);
+	Int parentX = 0, parentY = 0;
+	if (GameWindow *parent = window->winGetParent())
+	{
+		parent->winGetScreenPosition(&parentX, &parentY);
+	}
+	window->winSetPosition(left - parentX, y - parentY);
 	window->winSetSize(right - left, bottom - y);
 
-	// header
-	const UnicodeString welcome = text("GUI:GOWelcomeBack", L"Welcome back,");
-	UnicodeString full;
-	full.format(L"%s %s", welcome.str(), s_name.c_str());
-	drawFit(s_textBig, full, left, y + GXUIScaleY(4), right, GameMakeColor(255, 255, 255, 255));
-	y += GXUIScaleY(4) + GXUITextHeight(s_textBig) + GXUIScaleY(6); // GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 measured, not fixed
+	// Header title ("Welcome to Generals Online, ...") already renders in WOLWelcomeMenu.wnd:StaticTextTitle above y=81;
+	// only draw the fallback greeting here if StaticTextTitle is absent or hidden.
+	GameWindow *titleWin = TheWindowManager ? TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("WOLWelcomeMenu.wnd:StaticTextTitle")) : nullptr;
+	if (titleWin == nullptr || titleWin->winIsHidden())
+	{
+		const UnicodeString welcome = text("GUI:GOWelcomeBack", L"Welcome back,");
+		UnicodeString full;
+		full.format(L"%s %s", welcome.str(), s_name.c_str());
+		drawFit(s_textBig, full, left, y + GXUIScaleY(4), right, GameMakeColor(255, 255, 255, 255));
+		y += GXUIScaleY(4) + GXUITextHeight(s_textBig) + GXUIScaleY(6); // GeneralsX @bugfix Flux Build 05/12/2026 v1.5 12224 measured, not fixed
+	}
 
 	const Int gap = GXUIScaleY(6);
 	const Int stripH = stripHeight();
@@ -551,10 +562,18 @@ void GXWelcomePanelShow()
 	s_nextRefresh = Clock::time_point();
 	s_hasStats = FALSE;
 	s_armyKnown = FALSE;
-	// top-level, draw only: the layout's buttons keep their taps, and nothing of the layout is drawn over it
-	GameWindow *parent = nullptr;
+	// Attach as newest child of WOLWelcomeMenuParent (drawn after GadgetParent's dark scrim so text stays full brightness,
+	// while still staying behind popups/modals brought forward above WOLWelcomeMenuParent).
+	GameWindow *parent = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("WOLWelcomeMenu.wnd:WOLWelcomeMenuParent"));
+	Int parentX = 0, parentY = 0;
+	if (parent != nullptr)
+	{
+		parent->winGetScreenPosition(&parentX, &parentY);
+	}
+	const Int winLeft = GXUIPosX(AREA_LEFT);
+	const Int winTop = GXUIPosY(AREA_TOP);
 	s_window = TheWindowManager->winCreate(parent, WIN_STATUS_ENABLED | WIN_STATUS_NO_INPUT | WIN_STATUS_NO_FOCUS,
-		GXUIPosX(AREA_LEFT), GXUIPosY(AREA_TOP), GXUIPosX(AREA_RIGHT) - GXUIPosX(AREA_LEFT), GXUIPosY(AREA_BOTTOM) - GXUIPosY(AREA_TOP), nullptr, nullptr);
+		winLeft - parentX, winTop - parentY, GXUIPosX(AREA_RIGHT) - winLeft, GXUIPosY(AREA_BOTTOM) - winTop, nullptr, nullptr);
 	if (s_window == nullptr)
 	{
 		return;

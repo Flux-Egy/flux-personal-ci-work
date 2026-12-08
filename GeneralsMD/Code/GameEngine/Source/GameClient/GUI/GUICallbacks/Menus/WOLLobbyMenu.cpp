@@ -2738,24 +2738,13 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 							// JoinLobby's own refusal behind it, are unchanged.
 							if (Lobby.exe_crc != TheGlobalData->m_exeCRC || Lobby.ini_crc != TheGlobalData->m_iniCRC)
 							{
-								GXIniManifest::dumpOnce("join refused");
+								GXIniManifest::dumpOnce("join version/crc differs (allowed)");
 								const Bool androidHost = Lobby.name.find("[Android]") != std::string::npos;
-								fprintf(stderr, "[GX-INI] join refused: lobby '%s' exe %u ini %u, ours exe %u ini %u -> %s\n",
+								fprintf(stderr, "[GX-INI] join notice: lobby '%s' exe %u ini %u, ours exe %u ini %u (%s) -- allowing join\n",
 									Lobby.name.c_str(), Lobby.exe_crc, Lobby.ini_crc, TheGlobalData->m_exeCRC, TheGlobalData->m_iniCRC,
-									Lobby.exe_crc != TheGlobalData->m_exeCRC ? (androidHost ? "Android, other version or mod scripts" : "PC lobby")
+									Lobby.exe_crc != TheGlobalData->m_exeCRC ? (androidHost ? "Android, other version or mod scripts" : "other host/version")
 										: "INI files differ");
 								fflush(stderr);
-								if (Lobby.exe_crc != TheGlobalData->m_exeCRC)
-								{
-									GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"),
-										TheGameText->fetch(androidHost ? "GX:JoinAndroidOtherFiles" : "GX:JoinPcHost"));
-								}
-								else
-								{
-									GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"),
-										TheGameText->fetch("GX:JoinIniDiffers"));
-								}
-								break;
 							}
 
 							// GeneralsX @feature Flux Build 05/11/2026 Performance Guard: a device with 3

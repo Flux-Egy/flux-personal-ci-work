@@ -1179,40 +1179,8 @@ static void StartPressed()
 
 	if(isReady)
 	{
-		// GeneralsX @feature Flux Build 05/12/2026 v1.5 netv2: no match with a peer on the old netcode (or one whose HELLO is
-		// still missing). Only before the match starts; nothing in a running match depends on this.
-		if (NetworkMesh* pVersionMesh = NGMP_OnlineServicesManager::GetNetworkMesh())
-		{
-			std::vector<NetworkMesh::StartBlocker> versionBlockers;
-			pVersionMesh->GetVersionBlockers(versionBlockers);
-			if (!versionBlockers.empty())
-			{
-				for (const NetworkMesh::StartBlocker& blocker : versionBlockers)
-				{
-					std::wstring strName = L"A player";
-					if (pLobbyInterface != nullptr)
-					{
-						LobbyMemberEntry blockedMember = pLobbyInterface->GetRoomMemberFromID(blocker.userID);
-						if (blockedMember.user_id != -1)
-						{
-							strName = from_utf8(blockedMember.display_name);
-						}
-					}
-					UnicodeString strBlocked;
-					if (blocker.legacy)
-					{
-						strBlocked = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:FluxPeerOutOfDate", L"%ls is using an older Flux and cannot play online with this version. They must update.", strName.c_str());
-					}
-					else
-					{
-						strBlocked = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:FluxVersionChecking", L"Still checking the Flux version of %ls, please try again in a moment.", strName.c_str());
-					}
-					GadgetListBoxAddEntryText(listboxGameSetupChat, strBlocked, GameMakeColor(255, 0, 0, 255), -1, -1);
-				}
-				return;
-			}
-		}
-
+		// Allow starting matches across different/older Flux versions: PlayerConnection::SendGamePacket() and
+		// ConnectionManager automatically fall back per peer to legacy channel 0 (v1) when IsPeerV2() is false.
 		// start full mesh connection check
 		UnicodeString strInform = UnicodeString(L"Starting full mesh connectivity checks...");
 		GadgetListBoxAddEntryText(listboxGameSetupChat, strInform, GameMakeColor(255, 194, 15, 255), -1, -1);

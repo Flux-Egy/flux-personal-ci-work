@@ -1335,14 +1335,8 @@ void NetworkMesh::OnHello(int64_t userID, const uint8_t* data, size_t len)
 
 	if (protocol > GXNetV2::kProtocol)
 	{
-		// the peer runs a newer netcode than this client: this client is the old one
-		static bool s_bShownNewer = false;
-		NGMP_OnlineServices_LobbyInterface* pLobby = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-		if (!s_bShownNewer && pLobby != nullptr && pLobby->m_OnChatCallback != nullptr)
-		{
-			s_bShownNewer = true;
-			pLobby->m_OnChatCallback(TheGameText->FETCH_OR_SUBSTITUTE("GUI:FluxOutOfDate", L"Your Flux is out of date -- update to play online."), GameMakeColor(255, 0, 0, 255));
-		}
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[NETV2] user %lld runs newer netcode protocol %u (ours %u); continuing with compatible fallback",
+			static_cast<long long>(userID), protocol, (unsigned)GXNetV2::kProtocol);
 	}
 }
 
@@ -1385,70 +1379,14 @@ void NetworkMesh::NotifyLegacyPeer(int64_t userID)
 	{
 		return;
 	}
-	NGMP_OnlineServices_LobbyInterface* pLobby = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-	if (pLobby == nullptr)
-	{
-		return;
-	}
-	std::wstring strName = L"A player";
-	for (const auto& member : pLobby->GetCurrentLobby().members)
-	{
-		if (member.user_id == userID)
-		{
-			strName = from_utf8(member.display_name);
-			break;
-		}
-	}
 	m_setAnnouncedLegacy.insert(userID);
-
-	const bool bHost = pLobby->IsHost();
-	if (bHost || userID == pLobby->GetCurrentLobby().owner)
-	{
-		if (pLobby->m_OnChatCallback != nullptr)
-		{
-			pLobby->m_OnChatCallback(TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:FluxPeerOutOfDate", L"%ls is using an older Flux and cannot play online with this version. They must update.", strName.c_str()), GameMakeColor(255, 0, 0, 255));
-		}
-	}
-	if (bHost)
-	{
-		UnicodeString strAnnounce = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:FluxOutOfDateAnnounce", L"%ls: your Flux is out of date -- update to play online.", strName.c_str());
-		pLobby->SendAnnouncementMessageToCurrentLobby(strAnnounce, false);
-	}
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[NETV2] user %lld is using legacy/unhandshake netcode; allowing cross-version fallback", static_cast<long long>(userID));
 }
 
 void NetworkMesh::GetVersionBlockers(std::vector<StartBlocker>& blockers)
 {
+	// Never block match start when peers run older or different versions; links without HELLO use channel 0 (v1).
 	blockers.clear();
-	if (!GXNetV2::enabled())
-	{
-		return;
-	}
-	NGMP_OnlineServices_LobbyInterface* pLobby = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_LobbyInterface>();
-	NGMP_OnlineServices_AuthInterface* pAuth = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_AuthInterface>();
-	if (pLobby == nullptr || pAuth == nullptr)
-	{
-		return;
-	}
-	for (const auto& member : pLobby->GetCurrentLobby().members)
-	{
-		if (!member.IsHuman() || member.user_id == pAuth->GetUserID())
-		{
-			continue;
-		}
-		PlayerConnection* pConnection = GetConnectionForUser(member.user_id);
-		if (pConnection == nullptr || pConnection->GetState() != EConnectionState::CONNECTED_DIRECT)
-		{
-			continue; // the connectivity check reports a missing link
-		}
-		if (pConnection->m_peerLegacy)
-		{
-			blockers.push_back({ member.user_id, true });
-		}
-		else if (!pConnection->IsPeerV2())
-		{
-			blockers.push_back({ member.user_id, false });
-		}
-	}
 }
 
 PlayerConnection::PlayerConnection(int64_t userID, HSteamNetConnection hSteamConnection)

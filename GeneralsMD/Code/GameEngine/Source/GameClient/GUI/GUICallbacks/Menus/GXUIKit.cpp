@@ -139,7 +139,7 @@ void GXUIDrawKitButton(Int left, Int top, Int width, Int height, Bool lit)
 		return;
 	}
 	// Theme art missing: GO-coloured fill and frame.
-	TheDisplay->drawFillRect(left, top, width, height, lit ? GameMakeColor(30, 40, 110, 255) : GameMakeColor(14, 18, 52, 255));
+	TheDisplay->drawFillRect(left, top, width, height, lit ? GameMakeColor(52, 74, 155, 235) : GameMakeColor(30, 46, 92, 220));
 	GXUIDrawFrame(lit ? GXUIKitTextColor(TRUE) : GXUIColorLine(), left, top, width, height);
 }
 
@@ -165,15 +165,15 @@ void GXUIPlayKitClick()
 
 Color GXUIColorMuted()
 {
-	return GameMakeColor(154, 163, 199, 255);
+	return GameMakeColor(210, 222, 248, 255);
 }
 
 Color GXUIColorLine()
 {
-	return GameMakeColor(47, 55, 168, 255);
+	return GameMakeColor(90, 128, 235, 255);
 }
 
 Color GXUIColorPanelFill()
 {
-	return GameMakeColor(5, 7, 15, 242);
+	return GameMakeColor(28, 42, 74, 165);
 }

@@ -163,7 +163,7 @@ void GXUIDrawChatBubble(Int left, Int top, Int width, Int height, Color color)
 
 void GXUIDrawAvatar(DisplayString *string, const UnicodeString &name, Int left, Int top, Int width, Int height)
 {
-	TheDisplay->drawFillRect(left, top, width, height, GameMakeColor(14, 18, 52, 255));
+	TheDisplay->drawFillRect(left, top, width, height, GameMakeColor(32, 48, 92, 235));
 	GXUIDrawFrame(GXUIColorLine(), left, top, width, height);
 	if (name.getLength() > 0 && string != nullptr)
 	{
