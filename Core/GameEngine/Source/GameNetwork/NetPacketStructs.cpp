@@ -317,7 +317,7 @@ size_t NetPacketAckCommandBase::copyBytes(UnsignedByte *buffer, const NetCommand
 	base.playerId.playerId = msg->getPlayerID();
 	//base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -355,7 +355,7 @@ size_t NetPacketFrameCommandBase::copyBytes(UnsignedByte *buffer, const NetComma
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -393,7 +393,7 @@ size_t NetPacketPlayerLeaveCommandBase::copyBytes(UnsignedByte *buffer, const Ne
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -495,7 +495,7 @@ size_t NetPacketRunAheadMetricsCommandBase::copyBytes(UnsignedByte *buffer, cons
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -536,7 +536,7 @@ size_t NetPacketRunAheadCommandBase::copyBytes(UnsignedByte *buffer, const NetCo
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -574,7 +574,7 @@ size_t NetPacketDestroyPlayerCommandBase::copyBytes(UnsignedByte *buffer, const 
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -591,7 +591,7 @@ size_t NetPacketKeepAliveCommandBase::copyBytes(UnsignedByte *buffer, const NetC
 	base.playerId.playerId = msg->getPlayerID();
 	//base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -608,7 +608,7 @@ size_t NetPacketDisconnectKeepAliveCommandBase::copyBytes(UnsignedByte *buffer, 
 	base.playerId.playerId = msg->getPlayerID();
 	//base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -668,7 +668,7 @@ size_t NetPacketDisconnectPlayerCommandBase::copyBytes(UnsignedByte *buffer, con
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -685,7 +685,7 @@ size_t NetPacketRouterQueryCommandBase::copyBytes(UnsignedByte *buffer, const Ne
 	base.playerId.playerId = msg->getPlayerID();
 	//base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -702,7 +702,7 @@ size_t NetPacketRouterAckCommandBase::copyBytes(UnsignedByte *buffer, const NetC
 	base.playerId.playerId = msg->getPlayerID();
 	//base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -743,7 +743,7 @@ size_t NetPacketDisconnectVoteCommandBase::copyBytes(UnsignedByte *buffer, const
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -802,7 +802,7 @@ size_t NetPacketChatCommandBase::copyBytes(UnsignedByte *buffer, const NetComman
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -856,7 +856,7 @@ size_t NetPacketDisconnectChatCommandBase::copyBytes(UnsignedByte *buffer, const
 	base.playerId.playerId = msg->getPlayerID();
 	//base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -914,7 +914,7 @@ size_t NetPacketGameCommandData::getSize(const NetCommandMsg &msg)
 			size += arg->getArgCount() * sizeof(UnsignedInt);
 			break;
 		case ARGUMENTDATATYPE_WIDECHAR:
-			size += arg->getArgCount() * sizeof(WideChar);
+			size += arg->getArgCount() * sizeof(network::NetWireWideChar); // GeneralsX @bugfix Flux Build v1.2.9 2-byte UTF-16 wire format
 			break;
 		}
 		arg = arg->getNext();
@@ -983,8 +983,11 @@ size_t NetPacketGameCommandData::copyBytes(UnsignedByte *buffer, const NetComman
 			size += network::writePrimitive(buffer + size, arg.timestamp);
 			break;
 		case ARGUMENTDATATYPE_WIDECHAR:
-			size += network::writePrimitive(buffer + size, arg.wChar);
+		{
+			const network::NetWireWideChar wc = (arg.wChar > 0xFFFF) ? static_cast<network::NetWireWideChar>(0xFFFD) : static_cast<network::NetWireWideChar>(arg.wChar);
+			size += network::writePrimitive(buffer + size, wc);
 			break;
+		}
 		}
 	}
 
@@ -1070,8 +1073,12 @@ size_t NetPacketGameCommandData::readMessage(NetCommandRef &ref, NetPacketBuf bu
 			size += network::readObject(arg.timestamp, buf.offset(size));
 			break;
 		case ARGUMENTDATATYPE_WIDECHAR:
-			size += network::readObject(arg.wChar, buf.offset(size));
+		{
+			network::NetWireWideChar wc = 0;
+			size += network::readObject(wc, buf.offset(size));
+			arg.wChar = static_cast<WideChar>(wc);
 			break;
+		}
 		}
 
 		if (size > sizeBefore)
@@ -1114,7 +1121,7 @@ size_t NetPacketGameCommandBase::copyBytes(UnsignedByte *buffer, const NetComman
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1185,7 +1192,7 @@ size_t NetPacketWrapperCommandBase::copyBytes(UnsignedByte *buffer, const NetCom
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1243,7 +1250,7 @@ size_t NetPacketFileCommandBase::copyBytes(UnsignedByte *buffer, const NetComman
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1314,7 +1321,7 @@ size_t NetPacketFileAnnounceCommandBase::copyBytes(UnsignedByte *buffer, const N
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1355,7 +1362,7 @@ size_t NetPacketFileProgressCommandBase::copyBytes(UnsignedByte *buffer, const N
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1393,7 +1400,7 @@ size_t NetPacketProgressCommandBase::copyBytes(UnsignedByte *buffer, const NetCo
 	base.playerId.playerId = msg->getPlayerID();
 	//base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1410,7 +1417,7 @@ size_t NetPacketLoadCompleteCommandBase::copyBytes(UnsignedByte *buffer, const N
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1427,7 +1434,7 @@ size_t NetPacketTimeOutGameStartCommandBase::copyBytes(UnsignedByte *buffer, con
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1465,7 +1472,7 @@ size_t NetPacketDisconnectFrameCommandBase::copyBytes(UnsignedByte *buffer, cons
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1503,7 +1510,7 @@ size_t NetPacketDisconnectScreenOffCommandBase::copyBytes(UnsignedByte *buffer, 
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1541,7 +1548,7 @@ size_t NetPacketFrameResendRequestCommandBase::copyBytes(UnsignedByte *buffer, c
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 #if defined(GENONLINE)
 
@@ -1590,7 +1597,7 @@ size_t NetPacketSignedFrameCommandBase::copyBytes(UnsignedByte *buffer, const Ne
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 
 size_t NetPacketSignaturesCommandData::getSize(const NetCommandMsg &msg)
@@ -1643,6 +1650,6 @@ size_t NetPacketSignaturesCommandBase::copyBytes(UnsignedByte *buffer, const Net
 	base.playerId.playerId = msg->getPlayerID();
 	base.commandId.commandId = msg->getID();
 
-	return network::writeCommandBase(buffer, base, ref.getRelay());
+	return network::writeObject(buffer, base);
 }
 #endif

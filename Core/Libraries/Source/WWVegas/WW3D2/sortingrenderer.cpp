@@ -485,8 +485,11 @@ void SortingRendererClass::Flush_Sorting_Pool()
 		vertexAllocCount = DEFAULT_SORTING_VERTEX_COUNT;	//make sure that we force the DX8 dynamic vertex buffer to maximum size
 	if (overlapping_vertex_count > vertexAllocCount)
 		vertexAllocCount = overlapping_vertex_count;
+	// DynamicVBAccessClass takes an unsigned short vertex count (max 65535); never wrap.
+	if (vertexAllocCount > 65535)
+		vertexAllocCount = 65535;
 	WWASSERT(DEFAULT_SORTING_VERTEX_COUNT == 1 || vertexAllocCount <= DEFAULT_SORTING_VERTEX_COUNT);
-	DynamicVBAccessClass dyn_vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_fvf_type,vertexAllocCount/*overlapping_vertex_count*/);
+	DynamicVBAccessClass dyn_vb_access(BUFFER_TYPE_DYNAMIC_DX8,dynamic_fvf_type,static_cast<unsigned short>(vertexAllocCount));
 	{
 		DynamicVBAccessClass::WriteLockClass lock(&dyn_vb_access);
 		VertexFormatXYZNDUV2* dest_verts=(VertexFormatXYZNDUV2 *)lock.Get_Formatted_Vertex_Array();
@@ -504,10 +507,21 @@ void SortingRendererClass::Flush_Sorting_Pool()
 			src_verts+=state->sorting_state.index_base_offset;
 			src_verts+=state->min_vertex_index;
 
-			// If you have a crash in here and "dest_verts" points to illegal memory area,
-			// it is because D3D is in illegal state, and the only known cure is rebooting.
-			// This illegal state is usually caused by Quake3-engine powered games such as MOHAA.
-			memcpy(dest_verts, src_verts, sizeof(VertexFormatXYZNDUV2)*state->vertex_count);
+			// GeneralsX @bugfix Guard against out-of-bounds src/dest vertex copies on heavy particle scenes
+			const unsigned srcBase = (unsigned)state->sorting_state.vba_offset
+				+ (unsigned)state->sorting_state.index_base_offset
+				+ (unsigned)state->min_vertex_index;
+			const bool validSrc = (srcBase + state->vertex_count <= vertex_buffer->Get_Vertex_Count())
+				&& (vertex_array_offset + state->vertex_count <= vertexAllocCount);
+			if (validSrc)
+			{
+				memcpy(dest_verts, src_verts, sizeof(VertexFormatXYZNDUV2)*state->vertex_count);
+			}
+			else if (vertex_array_offset + state->vertex_count <= vertexAllocCount)
+			{
+				memset(dest_verts, 0, sizeof(VertexFormatXYZNDUV2)*state->vertex_count);
+			}
+			const VertexFormatXYZNDUV2* safe_src_verts = validSrc ? src_verts : dest_verts;
 			dest_verts += state->vertex_count;
 
 			D3DXMATRIX d3d_mtx=(D3DXMATRIX&)state->sorting_state.world*(D3DXMATRIX&)state->sorting_state.view;
@@ -530,9 +544,12 @@ void SortingRendererClass::Flush_Sorting_Pool()
 					WWASSERT(idx1<state->vertex_count);
 					WWASSERT(idx2<state->vertex_count);
 					WWASSERT(idx3<state->vertex_count);
-					const VertexFormatXYZNDUV2 *v1 = src_verts + idx1;
-					const VertexFormatXYZNDUV2 *v2 = src_verts + idx2;
-					const VertexFormatXYZNDUV2 *v3 = src_verts + idx3;
+					if (idx1 >= state->vertex_count) idx1 = 0;
+					if (idx2 >= state->vertex_count) idx2 = 0;
+					if (idx3 >= state->vertex_count) idx3 = 0;
+					const VertexFormatXYZNDUV2 *v1 = safe_src_verts + idx1;
+					const VertexFormatXYZNDUV2 *v2 = safe_src_verts + idx2;
+					const VertexFormatXYZNDUV2 *v3 = safe_src_verts + idx3;
 					unsigned array_index=i+polygon_array_offset;
 					WWASSERT(array_index<overlapping_polygon_count);
 					TempIndexStruct *tis_ptr = tis + array_index;
@@ -552,9 +569,12 @@ void SortingRendererClass::Flush_Sorting_Pool()
 					WWASSERT(idx1<state->vertex_count);
 					WWASSERT(idx2<state->vertex_count);
 					WWASSERT(idx3<state->vertex_count);
-					const VertexFormatXYZNDUV2 *v1 = src_verts + idx1;
-					const VertexFormatXYZNDUV2 *v2 = src_verts + idx2;
-					const VertexFormatXYZNDUV2 *v3 = src_verts + idx3;
+					if (idx1 >= state->vertex_count) idx1 = 0;
+					if (idx2 >= state->vertex_count) idx2 = 0;
+					if (idx3 >= state->vertex_count) idx3 = 0;
+					const VertexFormatXYZNDUV2 *v1 = safe_src_verts + idx1;
+					const VertexFormatXYZNDUV2 *v2 = safe_src_verts + idx2;
+					const VertexFormatXYZNDUV2 *v3 = safe_src_verts + idx3;
 					unsigned array_index=i+polygon_array_offset;
 					WWASSERT(array_index<overlapping_polygon_count);
 					TempIndexStruct *tis_ptr = tis + array_index;
@@ -710,6 +730,16 @@ void SortingRendererClass::Flush()
 
 		if ((state->sorting_state.index_buffer_type==BUFFER_TYPE_SORTING || state->sorting_state.index_buffer_type==BUFFER_TYPE_DYNAMIC_SORTING) &&
 			(state->sorting_state.vertex_buffer_types[0]==BUFFER_TYPE_SORTING || state->sorting_state.vertex_buffer_types[0]==BUFFER_TYPE_DYNAMIC_SORTING)) {
+			// GeneralsX @bugfix Flush the sorting pool batch before hitting MAX_OVERLAPPING_NODES or
+			// the 16-bit vertex/index limit (65535), preventing uint16 wraparound & memcpy SIGSEGV.
+			if (overlapping_node_count > 0 &&
+				(overlapping_node_count >= MAX_OVERLAPPING_NODES ||
+				 overlapping_vertex_count + state->vertex_count > 65535)) {
+				bool old_enable=DX8Wrapper::_Is_Triangle_Draw_Enabled();
+				DX8Wrapper::_Enable_Triangle_Draw(_EnableTriangleDraw);
+				Flush_Sorting_Pool();
+				DX8Wrapper::_Enable_Triangle_Draw(old_enable);
+			}
 			Insert_To_Sorting_Pool(state);
 		}
 		else {

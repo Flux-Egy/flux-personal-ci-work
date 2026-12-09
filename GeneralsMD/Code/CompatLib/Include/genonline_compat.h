@@ -216,4 +216,30 @@ static inline void *_aligned_malloc(size_t size, size_t alignment)
 }
 static inline void _aligned_free(void *p) { free(p); }
 
+#ifndef LOCALE_USER_DEFAULT
+#define LOCALE_USER_DEFAULT 0x0400
+#endif
+#ifndef DATE_SHORTDATE
+#define DATE_SHORTDATE 0x00000001
+#endif
+#ifndef TIME_NOSECONDS
+#define TIME_NOSECONDS 0x00000002
+#endif
+inline int GetDateFormatW(DWORD, DWORD, const SYSTEMTIME *lpDate, const wchar_t *, wchar_t *lpDateStr, int cchDate)
+{
+	if (lpDate == nullptr || lpDateStr == nullptr || cchDate <= 0)
+		return 0;
+	const int written = swprintf(lpDateStr, static_cast<size_t>(cchDate), L"%04u-%02u-%02u",
+		static_cast<unsigned>(lpDate->wYear), static_cast<unsigned>(lpDate->wMonth), static_cast<unsigned>(lpDate->wDay));
+	return written > 0 ? written + 1 : 0;
+}
+inline int GetTimeFormatW(DWORD, DWORD, const SYSTEMTIME *lpTime, const wchar_t *, wchar_t *lpTimeStr, int cchTime)
+{
+	if (lpTime == nullptr || lpTimeStr == nullptr || cchTime <= 0)
+		return 0;
+	const int written = swprintf(lpTimeStr, static_cast<size_t>(cchTime), L"%02u:%02u",
+		static_cast<unsigned>(lpTime->wHour), static_cast<unsigned>(lpTime->wMinute));
+	return written > 0 ? written + 1 : 0;
+}
+
 #endif // GENONLINE && !_WIN32

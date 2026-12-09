@@ -806,7 +806,14 @@ void DynamicVBAccessClass::Allocate_Sorting_Dynamic_Buffer()
 	_DynamicSortingVertexArrayInUse=true;
 
 	unsigned new_vertex_count=_DynamicSortingVertexArrayOffset+VertexCount;
-	WWASSERT(new_vertex_count<65536);
+	// GeneralsX @bugfix Prevent 16-bit unsigned short wraparound in Release builds when heavy
+	// particle battles/mods exceed 65535 sorting vertices before Flush(). Existing nodes hold
+	// their own ref-counted SortingVertexBufferClass, so releasing and restarting at 0 is safe.
+	if (new_vertex_count>65535) {
+		REF_PTR_RELEASE(_DynamicSortingVertexArray);
+		_DynamicSortingVertexArrayOffset=0;
+		new_vertex_count=VertexCount;
+	}
 	if (new_vertex_count>_DynamicSortingVertexArraySize) {
 		REF_PTR_RELEASE(_DynamicSortingVertexArray);
 		_DynamicSortingVertexArraySize=new_vertex_count;

@@ -2872,6 +2872,21 @@ void InGameUI::messageColor( const RGBColor *rgbColor, UnicodeString format, ...
 	addMessageText( formattedMessage, rgbColor );
 }
 
+#if defined(GENONLINE)
+void InGameUI::messageColor( bool bIsChatMsg, const RGBColor *rgbColor, UnicodeString format, ... )
+{
+	(void)bIsChatMsg;
+	UnicodeString formattedMessage;
+
+	va_list args;
+	va_start( args, format );
+	formattedMessage.format_va(format, args);
+	va_end(args);
+
+	addMessageText( formattedMessage, rgbColor );
+}
+#endif
+
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void InGameUI::addMessageText( const UnicodeString& formattedMessage, const RGBColor *rgbColor )

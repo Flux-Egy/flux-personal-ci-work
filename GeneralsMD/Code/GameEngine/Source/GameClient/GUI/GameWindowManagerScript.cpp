@@ -649,7 +649,7 @@ static Bool parseFont( const char *token, WinInstanceData *instData,
 
 #if defined(GENONLINE)
 	// GenOnline @tweak arcticdolphin 08/11/2026 Layout text scales with the screen height like the layout rows.
-	if( GameWindowManager::winUseLegacyLayoutFonts() == FALSE )
+	if( !GXUiScale::currentWindowUsesOwnFontScale() && GameWindowManager::winUseLegacyLayoutFonts() == FALSE )
 		fontSize = GameWindowManager::winScaleLayoutFontSize( fontSize );
 
 #endif

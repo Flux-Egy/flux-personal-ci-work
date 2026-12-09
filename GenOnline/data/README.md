@@ -1,17 +1,12 @@
-# GeneralsOnline data (GO port, Flux Build 05/12/2026)
+# GeneralsOnline data (GO port, 1:1 PC UI)
 
-GeneralsOnline's GenOnline/data (genonline-client posix branch, v2026.11.0-rc.4-19-gc68d21200, GPL-3.0-or-later):
-the screens (.wnd), UI images and UI-only INI its menus use. Packed into one archive by
-scripts/build/android/package-android-zh.sh (GenOnline/tools/pack_genonline_data.py) and mounted by Zero Hour only.
+GeneralsOnline's GenOnline/data (genonline-client main, v2026.12.1, GPL-3.0-or-later):
+all screens (.wnd), ControlBar, in-game HUD layouts, UI images and UI-only INI packed into
+`genonline_zerohour.big` by `scripts/build/android/package-android-zh.sh` (`GenOnline/tools/pack_genonline_data.py`).
 
-Left out on purpose: GenOnline_LoadLogo (GO's logo; Flux carries no GO branding, the load screen falls back to the
-retail one), the hand cursor (Android has no mouse cursor) and ZZ_GenOnline_Logo.INI (it redefines the retail
-GeneralsLogo and would cover a mod's own logo).
+Only the PC mouse cursor files are excluded so Android's cursor/touch behavior stays unchanged:
+- `core/Art/Textures/GenOnline_CursorHand.tga`
+- `core/Data/Cursors/GenOnline_CursorHand.ani`
+- `core/Data/INI/MappedImages/TextureSize_512/ZZ_GenOnline_Cursor.INI`
+- `core/Data/INI/Mouse/GenOnline_Cursor.ini`
 
-Also left out (Flux Build 06/12/2026, owner test of 12313: the in-game bar came out broken with ControlBar Pro in the
-game folder): GO's copies of the retail in-game screens ControlBar, ControlBarPopupDescription, GeneralsExpPoints,
-GenPowersShortcutBar{China,GLA,US}, IMECandidateWindow, IMEStatusWindow, InGameChat, InGamePopupMessage, MOTD and
-ReplayControl. Compared with the retail WindowZH.big ones they change only highlight colours or move a window by one
-pixel, and the pack is mounted over every archive -- so they replaced a HUD mod's layout while its pictures and
-ControlBarScheme.ini stayed. Without them the retail or the player's mod screens are used. Diplomacy.wnd stays: GO
-rebuilt it for its match report.

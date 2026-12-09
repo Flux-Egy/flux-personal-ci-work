@@ -304,12 +304,23 @@ static const GXUiScale::Transform &ensureLayoutTransform( const char *layoutFile
 // a skirmish map list in the stretched look over a centred skirmish screen overlapped its player list).
 static const char *const kShellLayouts[] =
 {
+	// GenOnline v2026.12.1 1:1 PC shell, online, 12-player and modal layouts:
+	"GenOnlineWelcomeMenu.wnd", "GenOnlineCustomLobby.wnd", "GenOnlineGameOptionsMenu.wnd", "GenOnlineGameOptionsMenu12.wnd",
+	"GenOnlineMapSelectMenu.wnd", "GenOnlineMapSelectMenu12.wnd", "GenOnlineQuickMatchMenu.wnd", "GenOnlineLoginProfile.wnd",
+	"GenOnlineLoginQuick.wnd", "GenOnlinePopupHostGame.wnd", "GenOnlinePopupJoinGame.wnd", "GenOnlinePopupPlayerInfo.wnd",
+	"GenOnlinePopupBuddyListNotification.wnd", "GenOnlineBuddyOverlay.wnd", "GenOnlineInGamePanel.wnd", "GenOnlineSanctionDialog.wnd",
+	"GenOnlineRCRemoveMenu.wnd", "GenOnlineRCBuddiesMenu.wnd", "GenOnlineRCBuddyRequestMenu.wnd", "GenOnlineRCLocalPlayerMenu.wnd",
+	"GenOnlineRCMessageMenu.wnd", "GenOnlineRCNoProfileMenu.wnd", "GenOnlineRCNonBuddiesMenu.wnd", "GenOnlineRCReportMenu.wnd",
+	"GOSignInDialog.wnd", "GOShellQuitMessageBox.wnd", "ProxyLogin.wnd", "DownloadMenu.wnd",
+	"DisconnectScreen.wnd", "DisconnectScreen12.wnd", "ScoreScreen.wnd", "ScoreScreen12.wnd",
+	"MapTransferScreen.wnd", "MapTransferScreen12.wnd", "Diplomacy.wnd", "Diplomacy12.wnd",
+	// Legacy WOL names kept as fallbacks:
 	"WOLWelcomeMenu.wnd", "WOLCustomLobby.wnd", "GameSpyGameOptionsMenu.wnd", "WOLMapSelectMenu.wnd",
 	"WOLQuickMatchMenu.wnd", "WOLLoginMenu.wnd", "PopupHostGame.wnd", "PopupJoinGame.wnd", "PopupPlayerInfo.wnd",
 	"WOLBuddyOverlay.wnd", "WOLLadderScreen.wnd", "WOLMessageWindow.wnd", "WOLStatusMenu.wnd", "PopupGameSpyCreateGame.wnd",
 	"PopupLadderSelect.wnd", "PopupLocaleSelect.wnd", "PopupLadderDetails.wnd", "WOLQMScoreScreen.wnd",
 	"WOLCustomScoreScreen.wnd",
-	// GeneralsX @feature Flux Build 05/12/2026 v1.5 12225 the PC client's Options window and message boxes, 1:1
+	// PC Options window and message boxes, 1:1:
 	"OptionsMenu.wnd", "MessageBox.wnd", nullptr
 };
 
@@ -1100,6 +1111,19 @@ Int scaleFontSize( Int size )
 	if( !p.transform.active || index < 0 || index >= (Int)p.scaled.size() || ( p.scaled[ index ] != 1 && p.scaled[ index ] != 4 && p.scaled[ index ] != 6 ) )
 		return size;
 	return (Int)floorf( size * p.transform.fontK + 0.5f );
+}
+
+Bool currentWindowUsesOwnFontScale()
+{
+	if( s_parsing.empty() )
+		return FALSE;
+	const Parsing &p = s_parsing.back();
+	if( p.resolutionFontK != 1.0f )
+		return TRUE;
+	const Int index = p.next - 1;
+	return p.transform.active && index >= 0 && index < (Int)p.scaled.size()
+		&& ( p.scaled[ index ] == 1 || p.scaled[ index ] == 4 || p.scaled[ index ] == 6 )
+		&& p.transform.fontK != 1.0f;
 }
 
 } // namespace GXUiScale

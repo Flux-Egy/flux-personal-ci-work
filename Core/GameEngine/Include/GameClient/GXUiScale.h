@@ -83,4 +83,7 @@ namespace GXUiScale
 	// parseScreenRect / parseFont: the next window of the layout being parsed.
 	void mapNextWindowRect( Int *loX, Int *loY, Int *hiX, Int *hiY );
 	Int scaleFontSize( Int size );
+	// True when scaleFontSize() already applied a layout/resolution font factor for the
+	// current window so GameWindowManager::winScaleLayoutFontSize() does not scale it twice.
+	Bool currentWindowUsesOwnFontScale();
 }

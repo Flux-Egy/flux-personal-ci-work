@@ -333,18 +333,19 @@ void		FileSystem::init()
 	TheLocalFileSystem->init();
 	TheArchiveFileSystem->init();
 #if defined(GENONLINE)
-	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 2: v1.5's own online screens (loose files the launcher put
-	// in the game folder) were made for Flux's old online menus; GO's menus take GO's or the retail screens instead.
+	// GeneralsX @feature Flux Build 1.6 1:1 PC UI: exclude all legacy bundled loose .wnd
+	// files (previously copied from assets/gamedata/Window/) so GenOnline/data (ControlBar,
+	// in-game HUD, and all PC menus inside genonline_zerohour.big) loads unmodified, while
+	// keeping Android-only GroupPanel.wnd and ExtrasMenu.wnd accessible.
 	std::vector<std::string> oldOnlineScreens;
-	oldOnlineScreens.push_back("game:Window/Menus/WOL*.wnd");
-	oldOnlineScreens.push_back("game:Window/Menus/PopupCommunicator.wnd");
-	oldOnlineScreens.push_back("game:Window/Menus/PopupGameSpyCreateGame.wnd");
-	oldOnlineScreens.push_back("game:Window/Menus/PopupHostGame.wnd");
-	oldOnlineScreens.push_back("game:Window/Menus/PopupJoinGame.wnd");
-	oldOnlineScreens.push_back("game:Window/Menus/PopupLadderDetails.wnd");
-	oldOnlineScreens.push_back("game:Window/Menus/PopupLadderSelect.wnd");
-	oldOnlineScreens.push_back("game:Window/Menus/PopupPlayerInfo.wnd");
-	oldOnlineScreens.push_back("game:Window/Menus/GameSpyGameOptionsMenu.wnd");
+	oldOnlineScreens.push_back("game:Window/Menus/*.wnd");
+	oldOnlineScreens.push_back("game:Window/ControlBar*.wnd");
+	oldOnlineScreens.push_back("game:Window/GenPowersShortcutBar*.wnd");
+	oldOnlineScreens.push_back("game:Window/GeneralsExpPoints.wnd");
+	oldOnlineScreens.push_back("game:Window/IME*.wnd");
+	oldOnlineScreens.push_back("game:Window/InGame*.wnd");
+	oldOnlineScreens.push_back("game:Window/MOTD.wnd");
+	oldOnlineScreens.push_back("game:Window/ReplayControl.wnd");
 	setExcludedPaths(oldOnlineScreens);
 #endif
 }

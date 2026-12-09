@@ -231,7 +231,7 @@ static void drawRankCard(GameWindow *window, WinInstanceData *)
 	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
 	const Color muted = GOUIColor(GOUICOLOR_MUTED, GameMakeColor(154, 163, 199, 255));
 	const Color white = GameMakeColor(255, 255, 255, 255);
-	TheWindowManager->winFillRect(GameMakeColor(22, 36, 66, 145), 1.0f, left, top, left + width, top + height);
+	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
 	GadgetListBoxDrawKitFrame(line, left, top, width, height);
 
 	const Int padding = cardX(8);
@@ -299,7 +299,7 @@ static void drawCounts(GameWindow *window, WinInstanceData *)
 	window->winGetScreenPosition(&left, &top);
 	window->winGetSize(&width, &height);
 	const Color line = GOUIColor(GOUICOLOR_LINE, GameMakeColor(47, 55, 168, 255));
-	TheWindowManager->winFillRect(GameMakeColor(22, 36, 66, 145), 1.0f, left, top, left + width, top + height);
+	TheWindowManager->winFillRect(GameMakeColor(5, 7, 15, 242), 1.0f, left, top, left + width, top + height);
 	GadgetListBoxDrawKitFrame(line, left, top, width, height);
 
 	const Int padding = cardX(8);

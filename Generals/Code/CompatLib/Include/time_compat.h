@@ -6,7 +6,7 @@
 
 #ifndef _SYSTEMTIME_DEFINED
 #define _SYSTEMTIME_DEFINED
-struct SYSTEMTIME
+typedef struct _SYSTEMTIME
 {
 	uint16_t wYear;
 	uint16_t wMonth;
@@ -16,7 +16,7 @@ struct SYSTEMTIME
 	uint16_t wMinute;
 	uint16_t wSecond;
 	uint16_t wMilliseconds;
-};
+} SYSTEMTIME;
 #endif
 
 typedef int MMRESULT;

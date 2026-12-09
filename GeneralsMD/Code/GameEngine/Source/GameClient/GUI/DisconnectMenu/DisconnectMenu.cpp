@@ -153,7 +153,7 @@ void DisconnectMenu::showPlayerControls(Int slot) {
 		control->winEnable(TRUE);
 	}
 
-	id = TheNameKeyGenerator->nameToKey(m_playerVoteCountControlNames[slot]);
+	id = playerControlKey(m_playerVoteCountControlFormat, slot);
 	control = TheWindowManager->winGetWindowFromId(nullptr, id);
 	if (control != nullptr) {
 		control->winHide(FALSE);
@@ -161,26 +161,26 @@ void DisconnectMenu::showPlayerControls(Int slot) {
 }
 
 void DisconnectMenu::hidePlayerControls(Int slot) {
-	NameKeyType id = TheNameKeyGenerator->nameToKey(m_playerNameTextControlNames[slot]);
+	NameKeyType id = playerControlKey(m_playerNameTextControlFormat, slot);
 	GameWindow *control = TheWindowManager->winGetWindowFromId(nullptr, id);
 	if (control != nullptr) {
 		control->winHide(TRUE);
 	}
 
-	id = TheNameKeyGenerator->nameToKey(m_playerTimeoutTextControlNames[slot]);
+	id = playerControlKey(m_playerTimeoutTextControlFormat, slot);
 	control = TheWindowManager->winGetWindowFromId(nullptr, id);
 	if (control != nullptr) {
 		control->winHide(TRUE);
 	}
 
-	id = TheNameKeyGenerator->nameToKey(m_playerVoteButtonControlNames[slot]);
+	id = playerControlKey(m_playerVoteButtonControlFormat, slot);
 	control = TheWindowManager->winGetWindowFromId(nullptr, id);
 	if (control != nullptr) {
 		control->winHide(TRUE);
 		control->winEnable(TRUE);
 	}
 
-	id = TheNameKeyGenerator->nameToKey(m_playerVoteCountControlNames[slot]);
+	id = playerControlKey(m_playerVoteCountControlFormat, slot);
 	control = TheWindowManager->winGetWindowFromId(nullptr, id);
 	if (control != nullptr) {
 		control->winHide(TRUE);
