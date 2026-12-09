@@ -50,6 +50,9 @@
 #include "GameClient/DebugDisplay.h"	// for AudioDebugDisplay
 #include "GameClient/GameText.h"
 #include "GameClient/MetaEvent.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineDefaultKeys.h"
+#endif
 
 #include "GameLogic/GameLogic.h" // for TheGameLogic->getFrame()
 
@@ -159,6 +162,23 @@ static const LookupListRec GameMessageMetaTypeNames[] =
 	{ "TOGGLE_LOWER_DETAILS",											GameMessage::MSG_META_TOGGLE_LOWER_DETAILS },
 	{ "TOGGLE_CONTROL_BAR",												GameMessage::MSG_META_TOGGLE_CONTROL_BAR },
 	{ "TOGGLE_PLAYER_OBSERVER",										GameMessage::MSG_META_TOGGLE_PLAYER_OBSERVER },
+#if defined(GENONLINE)
+	{ "INCREASE_OBSERVER_STATS_FONT",                           GameMessage::MSG_META_INCREASE_OBSERVER_STATS_FONT },
+	{ "DECREASE_OBSERVER_STATS_FONT",                           GameMessage::MSG_META_DECREASE_OBSERVER_STATS_FONT },
+	{ "INCREASE_OBSERVER_NOTIFICATION_FONT",                    GameMessage::MSG_META_INCREASE_OBSERVER_NOTIFICATION_FONT },
+	{ "DECREASE_OBSERVER_NOTIFICATION_FONT",                    GameMessage::MSG_META_DECREASE_OBSERVER_NOTIFICATION_FONT },
+	{ "TOGGLE_QUICK_OPTIONS",                                   GameMessage::MSG_META_TOGGLE_QUICK_OPTIONS },
+	{ "TOGGLE_COMMUNICATOR",                                    GameMessage::MSG_META_TOGGLE_COMMUNICATOR },
+	{ "TOGGLE_NETWORK_DETAILS",                                 GameMessage::MSG_META_TOGGLE_NETWORK_DETAILS },
+	{ "ALT_TOGGLE_COMMUNICATOR",                                GameMessage::MSG_META_ALT_TOGGLE_COMMUNICATOR },
+	{ "CAMERA_PITCH_STEP_UP",                                   GameMessage::MSG_META_CAMERA_PITCH_STEP_UP },
+	{ "CAMERA_PITCH_STEP_DOWN",                                 GameMessage::MSG_META_CAMERA_PITCH_STEP_DOWN },
+	{ "ALT_CAMERA_PITCH_STEP_UP",                               GameMessage::MSG_META_ALT_CAMERA_PITCH_STEP_UP },
+	{ "ALT_CAMERA_PITCH_STEP_DOWN",                             GameMessage::MSG_META_ALT_CAMERA_PITCH_STEP_DOWN },
+	{ "CAMERA_ZOOM_STEP_IN",                                    GameMessage::MSG_META_CAMERA_ZOOM_STEP_IN },
+	{ "CAMERA_ZOOM_STEP_OUT",                                   GameMessage::MSG_META_CAMERA_ZOOM_STEP_OUT },
+	{ "TOGGLE_ALL_INTERFACE",                                   GameMessage::MSG_META_TOGGLE_ALL_INTERFACE },
+#endif
 	{ "BEGIN_PATH_BUILD",													GameMessage::MSG_META_BEGIN_PATH_BUILD },
 	{ "END_PATH_BUILD",														GameMessage::MSG_META_END_PATH_BUILD },
 	{ "BEGIN_FORCEATTACK",												GameMessage::MSG_META_BEGIN_FORCEATTACK },
@@ -886,6 +906,20 @@ void MetaMap::generateMetaMap()
 			map->m_usableIn = COMMANDUSABLE_GAME;
 		}
 	}
+
+#if defined(GENONLINE)
+	for (const GenOnlineDefaultKey& key : GenOnlineDefaultKeys)
+	{
+		MetaMapRec* map = TheMetaMap->getMetaMapRec(key.meta);
+		if (map->m_key == MK_NONE)
+		{
+			map->m_key = key.key;
+			map->m_transition = DOWN;
+			map->m_modState = key.modState;
+			map->m_usableIn = key.usableIn;
+		}
+	}
+#endif
 
 #if defined(RTS_DEBUG)
 	{

@@ -1,8 +1,49 @@
 #include "GameNetwork/GenOnline/WifiLowLatency.h"
 #include "GameNetwork/GenOnline/GenOnlineInclude.h"
 
-#if !defined(_WIN32)
-// Wi-Fi media streaming mode is a Windows WLAN setting. POSIX has no equivalent yet.
+#if defined(__ANDROID__)
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+
+namespace
+{
+void SetAndroidOnlineWifiLowLatencyLock(bool held)
+{
+	JNIEnv* jni = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+	if (jni == nullptr || activity == nullptr)
+	{
+		return;
+	}
+	jclass activityClass = jni->GetObjectClass(activity);
+	if (activityClass != nullptr)
+	{
+		jmethodID method = jni->GetMethodID(activityClass, "setOnlineWifiLowLatencyLock", "(Z)V");
+		if (method != nullptr)
+		{
+			jni->CallVoidMethod(activity, method, held ? JNI_TRUE : JNI_FALSE);
+		}
+		jni->DeleteLocalRef(activityClass);
+	}
+	if (jni->ExceptionCheck())
+	{
+		jni->ExceptionClear();
+	}
+	jni->DeleteLocalRef(activity);
+}
+} // namespace
+
+void WifiLowLatency::Begin()
+{
+	SetAndroidOnlineWifiLowLatencyLock(true);
+}
+
+void WifiLowLatency::End()
+{
+	SetAndroidOnlineWifiLowLatencyLock(false);
+}
+#elif !defined(_WIN32)
+// Wi-Fi media streaming mode is a Windows WLAN setting. Non-Android POSIX has no equivalent yet.
 void WifiLowLatency::Begin()
 {
 }

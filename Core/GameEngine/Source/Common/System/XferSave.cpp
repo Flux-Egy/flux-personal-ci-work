@@ -331,8 +331,18 @@ void XferSave::xferUnicodeString( UnicodeString *unicodeStringData )
 	xferUnsignedByte( &len );
 
 	// save string data
+#ifdef _WIN32
 	if( len > 0 )
 		xferUser( (void *)unicodeStringData->str(), sizeof( WideChar ) * len );
+#else
+	if( len > 0 )
+	{
+		UnsignedShort diskBuffer[ 256 ];
+		for( Int i = 0; i < len; ++i )
+			diskBuffer[ i ] = (UnsignedShort)(unicodeStringData->str()[ i ] > 0xFFFF ? 0xFFFD : unicodeStringData->str()[ i ]);
+		xferUser( diskBuffer, sizeof( UnsignedShort ) * len );
+	}
+#endif
 
 }
 

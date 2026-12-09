@@ -163,6 +163,11 @@ public:
 	AsciiString getMapExtension() const;
 
 	const MapMetaData *findMap(AsciiString mapName);
+#if defined(GENONLINE) && !defined(_WIN32)
+	using std::map<AsciiString, MapMetaData>::find;
+	// GenOnline @bugfix bobtista 07/12/2026 Cache keys and map names can use either separator off Windows, so a lookup that misses tries the name with the other separator.
+	iterator find(const AsciiString& mapName);
+#endif
 	// GeneralsX @bugfix Flux Build 12/11/2026 Same map path with either separator ('/' or '\\'), nothing looser:
 	// no suffix or leaf-name match. Returns the cache entry or end().
 	std::map<AsciiString, MapMetaData>::iterator findMapByPath(AsciiString mapName);
@@ -180,6 +185,7 @@ private:
 	Bool clearUnseenMaps(const AsciiString &mapDir);
 #if defined(GENONLINE)
 	Bool loadMapsFromMapCacheINI(const AsciiString &mapDir); // returns false if the cache file was unreadable
+	void loadGenOnlineMapCacheINI(const AsciiString &mapDir);
 #else
 	void loadMapsFromMapCacheINI(const AsciiString &mapDir);
 #endif
@@ -188,6 +194,9 @@ private:
 	void writeCacheINI(const AsciiString &mapDir);
 
 	static const char *const m_mapCacheName;
+#if defined(GENONLINE)
+	static const char *const m_genOnlineMapCacheName;
+#endif
 
 	MapNameSet m_allowedMaps;
 	Bool m_doCreateStandardMapCacheINI;

@@ -100,6 +100,7 @@
 #include "GameNetwork/NetworkInterface.h"
 #include "GameNetwork/RankPointValue.h"
 #if defined(GENONLINE)
+#include "GameNetwork/GameInfo.h"
 #include "../GenOnlineInit.h"
 #include "../GenOnlineStatsInterface.h"
 #endif
@@ -1918,35 +1919,10 @@ void ChallengeLoadScreen::setProgressRange( Int min, Int max )
 ShellGameLoadScreen::ShellGameLoadScreen()
 {
 	m_progressBar = nullptr;
-#if defined(GENONLINE)
-	m_creditWindow = nullptr;
-	m_creditUrl = nullptr;
-	m_creditLogo = nullptr;
-	m_creditStartMs = 0;
-	m_creditEscArmed = FALSE;
-	m_creditSkipped = FALSE;
-#endif
 }
 
 ShellGameLoadScreen::~ShellGameLoadScreen()
 {
-#if defined(GENONLINE)
-	// GenOnline @feature arcticdolphin 09/11/2026 The credit window goes with the load screen window and must not reach this object.
-	if (m_creditWindow != nullptr)
-	{
-		m_creditWindow->winSetUserData(nullptr);
-		m_creditWindow->winHide(TRUE);
-	}
-	if (m_creditUrl != nullptr)
-	{
-		TheDisplayStringManager->freeDisplayString(m_creditUrl);
-	}
-	// GenOnline @feature arcticdolphin 09/11/2026 The splash rows go with the credit that drew them.
-	if (m_creditWindow != nullptr)
-	{
-		freeGoSplashRows();
-	}
-#endif
 }
 
 void ShellGameLoadScreen::init( GameInfo *game )
@@ -1978,198 +1954,11 @@ void ShellGameLoadScreen::init( GameInfo *game )
 	}
 	m_progressBar->winHide(FALSE);
 #if defined(GENONLINE)
-
-	// GenOnline @tweak arcticdolphin 21/11/2026 The Generals Online credit is on the intro again, so the load screen stays the retail one.
-	// GenOnline @tweak arcticdolphin 09/11/2026 On the GO credit screen the bar is the road the radar van drives, and later shell loads keep the plain bar.
-	if (m_creditLogo != nullptr && findGoLoadBarImage() != nullptr)
-	{
-		m_progressBar->winSetDrawFunc(drawGoShellLoadBar);
-		const Int screenWidth = TheDisplay->getWidth();
-		const Int screenHeight = TheDisplay->getHeight();
-		m_progressBar->winSetPosition(goLayoutScale(GENONLINE_ROAD_LEFT, screenWidth, 800), goLayoutScale(GENONLINE_ROAD_TOP, screenHeight, 600));
-		m_progressBar->winSetSize(goLayoutScale(GENONLINE_ROAD_RIGHT - GENONLINE_ROAD_LEFT, screenWidth, 800), goLayoutScale(GENONLINE_ROAD_BOTTOM - GENONLINE_ROAD_TOP, screenHeight, 600));
-	}
-	else if (findGoLoadBarImage() != nullptr)
+	// GenOnline @tweak arcticdolphin 09/11/2026 The shell load bar takes the kit frame and fill when the GO bar art is present.
+	if (findGoLoadBarImage() != nullptr)
 	{
 		m_progressBar->winSetDrawFunc(drawGoShellPlainBar);
 	}
-}
-
-void ShellGameLoadScreen::initCredit()
-{
-	// Please be kind and do not remove the custom logo screen when building a client that includes Generals Online.
-	const Real fontScale = GlobalLanguage::getResolutionFontSizeScale(GlobalLanguage::ResolutionFontSizeMethod_Strict);
-	const Int screenWidth = TheDisplay->getWidth();
-	const Int screenHeight = TheDisplay->getHeight();
-
-	// "Consolas" is Windows Vista native, can be installed in 2000, XP
-	m_creditUrl = TheDisplayStringManager->newDisplayString();
-	m_creditUrl->setText(UnicodeString(L"www.generals.online"));
-	m_creditUrl->setFont(TheFontLibrary->getFont("Consolas", Int(14 * fontScale), FALSE));
-	m_creditUrl->setWordWrap(screenWidth);
-	m_creditLogo = TheMappedImageCollection->findImageByName("GOLoadLogo");
-	// GenOnline @tweak arcticdolphin 09/11/2026 The GO logo replaces the title art when the logo art is present.
-	if (m_creditLogo != nullptr)
-	{
-		m_loadScreen->winSetEnabledImage(0, nullptr);
-	}
-	// GenOnline @tweak arcticdolphin 09/11/2026 The GO branded screen leaves out the retail legal text, which also keeps the room over the bar for the radar van.
-	if (m_creditLogo != nullptr)
-	{
-		GameWindow *legal = TheWindowManager->winGetWindowFromId(m_loadScreen, TheNameKeyGenerator->nameToKey("ShellGameLoadScreen.wnd:StaticTextLegal"));
-		if (legal != nullptr)
-		{
-			legal->winHide(TRUE);
-		}
-	}
-	// GenOnline @feature arcticdolphin 09/11/2026 With the GO logo a splash line, picked once per launch from the clock, never from a game random stream.
-	if (m_creditLogo != nullptr)
-	{
-		if (s_goSplashLine < 0)
-		{
-			s_goSplashLine = (Int)(timeGetTime() % (sizeof(GENONLINE_LOAD_SPLASHES) / sizeof(GENONLINE_LOAD_SPLASHES[0])));
-		}
-		// GenOnline @bugfix arcticdolphin 09/11/2026 Break the line into rows here, each measured as it is drawn, so the bubble fits its text. The centred wrap of the engine counts every space twice.
-		freeGoSplashRows();
-		GameFont *font = TheFontLibrary->getFont("Consolas", Int(GENONLINE_SPLASH_FONT_SIZE * fontScale), TRUE);
-		const Int wrap = REAL_TO_INT(GENONLINE_BUBBLE_WRAP * fontScale);
-		UnicodeString rest = TheGameText->FETCH_OR_SUBSTITUTE(GENONLINE_LOAD_SPLASHES[s_goSplashLine].label, GENONLINE_LOAD_SPLASHES[s_goSplashLine].text);
-		UnicodeString word;
-		while (rest.nextToken(&word, L" "))
-		{
-			if (s_goSplashRowCount > 0)
-			{
-				DisplayString *last = s_goSplashRows[s_goSplashRowCount - 1];
-				const UnicodeString previous = last->getText();
-				UnicodeString candidate = previous;
-				candidate.concat(L' ');
-				candidate.concat(word);
-				last->setText(candidate);
-				Int width = 0;
-				last->getSize(&width, nullptr);
-				if (width < wrap || s_goSplashRowCount == GENONLINE_SPLASH_MAX_ROWS)
-				{
-					continue;
-				}
-				last->setText(previous);
-			}
-			DisplayString *row = TheDisplayStringManager->newDisplayString();
-			row->setFont(font);
-			row->setText(word);
-			s_goSplashRows[s_goSplashRowCount++] = row;
-		}
-	}
-
-	m_creditWindow = TheWindowManager->winCreate(m_loadScreen, WIN_STATUS_ENABLED | WIN_STATUS_NO_INPUT, 0, 0, screenWidth, screenHeight, nullptr);
-	if (m_creditWindow != nullptr)
-	{
-		m_creditWindow->winSetUserData(this);
-		m_creditWindow->winSetDrawFunc(drawCreditWindow);
-	}
-	m_creditStartMs = timeGetTime();
-	m_creditEscArmed = FALSE;
-	m_creditSkipped = FALSE;
-}
-
-#if !defined(_WIN32)
-// GeneralsX @feature Flux Build 05/12/2026 GO port phase 6: SDL3's call, declared here so Core needs no SDL header.
-extern "C" uint32_t SDL_GetMouseState(float *x, float *y);
-#endif
-
-void ShellGameLoadScreen::pollCreditSkip()
-{
-	// A fresh Esc press only because a key still held from skipping the intro must be released first
-#if defined(_WIN32)
-	const Bool escDown = GetForegroundWindow() == ApplicationHWnd && (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
-#else
-	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 6: Android has no Esc key; a touch (SDL's mouse
-	// emulation) skips the credits, with the same press-after-release rule.
-	const Bool escDown = SDL_GetMouseState(nullptr, nullptr) != 0;
-#endif
-	if (!escDown)
-	{
-		m_creditEscArmed = TRUE;
-	}
-	else if (m_creditEscArmed)
-	{
-		m_creditSkipped = TRUE;
-	}
-}
-
-Int ShellGameLoadScreen::creditPercent() const
-{
-	if (m_creditSkipped)
-	{
-		return 100;
-	}
-	const UnsignedInt elapsedMs = timeGetTime() - m_creditStartMs;
-	if (elapsedMs >= CREDIT_MIN_MS)
-	{
-		return 100;
-	}
-	return (Int)(elapsedMs * 100 / CREDIT_MIN_MS);
-}
-
-Bool ShellGameLoadScreen::holdsAfterLoad()
-{
-	if (m_creditWindow == nullptr)
-	{
-		return FALSE;
-	}
-	if (TheGameEngine->getQuitting() || (TheGameLogic && TheGameLogic->isQuitToDesktopRequested()))
-	{
-		return FALSE;
-	}
-	pollCreditSkip();
-	return creditPercent() < 100;
-}
-
-void ShellGameLoadScreen::drawCreditWindow( GameWindow *window, WinInstanceData *instData )
-{
-	ShellGameLoadScreen *screen = static_cast<ShellGameLoadScreen *>(window->winGetUserData());
-	if (screen != nullptr)
-	{
-		screen->drawCredit();
-	}
-}
-
-void ShellGameLoadScreen::drawCredit()
-{
-	const Int screenWidth = TheDisplay->getWidth();
-	const Int screenHeight = TheDisplay->getHeight();
-	const Real unit = screenHeight / 600.0f;
-	const Int centerX = screenWidth / 2;
-
-	Real fade = (timeGetTime() - m_creditStartMs) / CREDIT_FADE_IN_MS;
-	if (fade > 1.0f)
-	{
-		fade = 1.0f;
-	}
-	const Int alpha = REAL_TO_INT(255.0f * fade);
-	// GenOnline @tweak arcticdolphin 09/11/2026 The launcher tan for the website.
-	const Color tanColor = GameMakeColor(227, 186, 108, alpha);
-	const Color dropColor = GameMakeColor(0, 0, 0, alpha);
-
-	const Int logoTop = REAL_TO_INT(CREDIT_LOGO_TOP * unit);
-	const Int logoHeight = REAL_TO_INT(CREDIT_LOGO_HEIGHT * unit);
-	if (m_creditLogo != nullptr && m_creditLogo->getImageHeight() > 0)
-	{
-		const Int logoWidth = logoHeight * m_creditLogo->getImageWidth() / m_creditLogo->getImageHeight();
-		const Int logoLeft = centerX - logoWidth / 2;
-		TheDisplay->drawImage(m_creditLogo, logoLeft, logoTop, logoLeft + logoWidth, logoTop + logoHeight, GameMakeColor(255, 255, 255, alpha));
-		// GenOnline @feature arcticdolphin 09/11/2026 The logo van says the splash line of the launch, with the tail of the bubble on its radar dish.
-		if (m_creditLogo->getImageWidth() > 0)
-		{
-			const Int dishX = logoLeft + GENONLINE_LOGO_DISH_X * logoWidth / m_creditLogo->getImageWidth();
-			const Int dishY = logoTop + GENONLINE_LOGO_DISH_Y * logoHeight / m_creditLogo->getImageHeight();
-			drawGoLogoBubble(dishX, dishY - REAL_TO_INT(GENONLINE_BUBBLE_TIP_GAP * unit), timeGetTime() - m_creditStartMs);
-		}
-	}
-
-	Int width = 0;
-	Int height = 0;
-	m_creditUrl->getSize(&width, &height);
-	m_creditUrl->draw(centerX - width / 2, REAL_TO_INT(CREDIT_URL_TOP * unit), tanColor, dropColor);
 #endif
 }
 
@@ -2182,18 +1971,6 @@ void ShellGameLoadScreen::reset()
 void ShellGameLoadScreen::update( Int percent )
 {
 	TheMouse->setCursorTooltip(UnicodeString::TheEmptyString);
-#if defined(GENONLINE)
-	// GenOnline @feature arcticdolphin 09/11/2026 With the credit up the bar fills by time, so it reaches 100% when the credit ends.
-	if (m_creditWindow != nullptr)
-	{
-		pollCreditSkip();
-		const Int creditProgress = creditPercent();
-		if (percent > creditProgress)
-		{
-			percent = creditProgress;
-		}
-	}
-#endif
 	GadgetProgressBarSetProgress(m_progressBar, percent);
 
 	// Do this last!
@@ -2233,7 +2010,12 @@ MultiPlayerLoadScreen::~MultiPlayerLoadScreen()
 void MultiPlayerLoadScreen::init( GameInfo *game )
 {
 	// create the layout of the load screen
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot game shows the 12 row layout.
+	m_loadScreen = TheWindowManager->winCreateFromScript( GenOnlineLayoutForGame("Menus/MultiplayerLoadScreen.wnd", TheGameInfo) );
+#else
 	m_loadScreen = TheWindowManager->winCreateFromScript( "Menus/MultiplayerLoadScreen.wnd" );
+#endif
 	DEBUG_ASSERTCRASH(m_loadScreen, ("Can't initialize the Multiplayer loadscreen"));
 	m_loadScreen->winHide(FALSE);
 	m_loadScreen->winBringToTop();
@@ -2341,6 +2123,14 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 		if (!slot || !slot->isOccupied())
 			continue;
 
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A player past the last row of the layout loads without a row.
+		if (m_progressBars[netSlot] == nullptr || m_playerNames[netSlot] == nullptr || m_playerSide[netSlot] == nullptr)
+		{
+			m_playerLookup[i] = netSlot;
+			netSlot++;
+			continue;
+		}
+
 		Color houseColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 #if RTS_GENERALS
 		GadgetProgressBarSetEnabledBarColor(m_progressBars[netSlot],houseColor );
@@ -2389,10 +2179,14 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
 
 	for(i = netSlot; i < MAX_SLOTS; ++i)
 	{
-		m_progressBars[i]->winHide(TRUE);
-		m_playerNames[i]->winHide(TRUE);
-		m_playerSide[i]->winHide(TRUE);
-		teamWin[i]->winHide(TRUE);
+		if (m_progressBars[i])
+			m_progressBars[i]->winHide(TRUE);
+		if (m_playerNames[i])
+			m_playerNames[i]->winHide(TRUE);
+		if (m_playerSide[i])
+			m_playerSide[i]->winHide(TRUE);
+		if (teamWin[i])
+			teamWin[i]->winHide(TRUE);
 	}
 
 	if(m_mapPreview)
@@ -2513,7 +2307,12 @@ void GameSpyLoadScreen::init( GameInfo *game )
 #endif
 
 	// create the layout of the load screen
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot game shows the 12 row layout.
+	m_loadScreen = TheWindowManager->winCreateFromScript( GenOnlineLayoutForGame("Menus/GameSpyLoadScreen.wnd", TheGameInfo) );
+#else
 	m_loadScreen = TheWindowManager->winCreateFromScript( "Menus/GameSpyLoadScreen.wnd" );
+#endif
 	DEBUG_ASSERTCRASH(m_loadScreen, ("Can't initialize the Multiplayer loadscreen"));
 	m_loadScreen->winHide(FALSE);
 	m_loadScreen->winBringToTop();
@@ -2637,6 +2436,15 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 		GameSpyGameSlot *slot = (GameSpyGameSlot *)game->getSlot(i);
 		if (!slot || !slot->isOccupied())
 			continue;
+
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A player past the last row of the layout loads without a row.
+		if (m_playerWin[netSlot] == nullptr || m_progressBars[netSlot] == nullptr || m_playerNames[netSlot] == nullptr ||
+			m_playerSide[netSlot] == nullptr || m_playerWinLosses[netSlot] == nullptr || m_playerTotalDisconnects[netSlot] == nullptr)
+		{
+			m_playerLookup[i] = netSlot;
+			netSlot++;
+			continue;
+		}
 
 		Color houseColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 #if RTS_GENERALS
@@ -2831,7 +2639,8 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
 
 	for(i = netSlot; i < MAX_SLOTS; ++i)
 	{
-		m_playerWin[i]->winHide(TRUE);
+		if (m_playerWin[i])
+			m_playerWin[i]->winHide(TRUE);
 		//m_playerNames[i]->winHide(TRUE);
 		//m_playerSide[i]->winHide(TRUE);
 	}
@@ -2959,7 +2768,12 @@ MapTransferLoadScreen::~MapTransferLoadScreen()
 void MapTransferLoadScreen::init( GameInfo *game )
 {
 	// create the layout of the load screen
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 28/11/2026 A 12 slot game shows the 12 row layout.
+	m_loadScreen = TheWindowManager->winCreateFromScript( GenOnlineLayoutForGame("Menus/MapTransferScreen.wnd", TheGameInfo) );
+#else
 	m_loadScreen = TheWindowManager->winCreateFromScript( "Menus/MapTransferScreen.wnd" );
+#endif
 	DEBUG_ASSERTCRASH(m_loadScreen, ("Can't initialize the map transfer loadscreen"));
 	if (!m_loadScreen)
 		return;
@@ -3006,6 +2820,13 @@ void MapTransferLoadScreen::init( GameInfo *game )
 		GameSlot *slot = game->getSlot(i);
 		if (!slot || !slot->isHuman())
 			continue;
+		// GenOnline @bugfix arcticdolphin 28/11/2026 A player past the last row of the layout loads without a row.
+		if (m_progressBars[netSlot] == nullptr || m_playerNames[netSlot] == nullptr || m_progressText[netSlot] == nullptr)
+		{
+			m_playerLookup[i] = netSlot;
+			netSlot++;
+			continue;
+		}
 		Color houseColor = TheMultiplayerSettings->getColor(slot->getApparentColor())->getColor();
 		GadgetProgressBarSetEnabledBarColor(m_progressBars[netSlot], houseColor );
 
@@ -3031,9 +2852,12 @@ void MapTransferLoadScreen::init( GameInfo *game )
 
 	for(i = netSlot; i < MAX_SLOTS; ++i)
 	{
-		m_progressBars[i]->winHide(TRUE);
-		m_playerNames[i]->winHide(TRUE);
-		m_progressText[i]->winHide(TRUE);
+		if (m_progressBars[i])
+			m_progressBars[i]->winHide(TRUE);
+		if (m_playerNames[i])
+			m_playerNames[i]->winHide(TRUE);
+		if (m_progressText[i])
+			m_progressText[i]->winHide(TRUE);
 	}
 }
 

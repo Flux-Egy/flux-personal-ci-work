@@ -105,6 +105,40 @@ public class GeneralsZHActivity extends SDLActivity {
         }
     }
 
+    // GeneralsX @feature Android online low-latency: holds WIFI_MODE_FULL_LOW_LATENCY (Android 10+)
+    // while an online match is running so the Wi-Fi radio does not sleep between lockstep packets.
+    private WifiManager.WifiLock onlineWifiLock;
+    private boolean onlineWifiLockWanted = false;
+
+    @SuppressWarnings("unused") // called via JNI from WifiLowLatency.cpp
+    public synchronized void setOnlineWifiLowLatencyLock(boolean held) {
+        onlineWifiLockWanted = held;
+        updateOnlineWifiLock(held);
+    }
+
+    private synchronized void updateOnlineWifiLock(boolean acquire) {
+        try {
+            if (onlineWifiLock == null) {
+                if (!acquire) return;
+                WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+                if (wifi == null) return;
+                int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                        ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                        : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                onlineWifiLock = wifi.createWifiLock(mode, "GeneralsZH-Online");
+                onlineWifiLock.setReferenceCounted(false);
+            }
+            if (acquire && !onlineWifiLock.isHeld()) {
+                onlineWifiLock.acquire();
+            } else if (!acquire && onlineWifiLock.isHeld()) {
+                onlineWifiLock.release();
+            }
+            Log.i(TAG, "Online Wi-Fi low-latency lock " + (onlineWifiLock.isHeld() ? "held" : "released"));
+        } catch (SecurityException | RuntimeException e) {
+            Log.w(TAG, "Online Wi-Fi low-latency lock unavailable", e);
+        }
+    }
+
     // GeneralsX @feature Android port 02/10/2026 The game's text fields are edited in an
     // EditText bar (cursor, selection, copy, paste) -- see TextEditorBar and the engine's
     // AndroidTextEditor.cpp. The engine calls show/hide from its own thread; the bar reports
@@ -865,12 +899,16 @@ public class GeneralsZHActivity extends SDLActivity {
         // held leaves the injected mouse button down for the whole pause.
         HotkeyOverlayView.releaseActivePress();
         OnaOverlayView.releaseAll();
+        updateOnlineWifiLock(false);
         super.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (onlineWifiLockWanted) {
+            updateOnlineWifiLock(true);
+        }
         applyImmersiveMode();
         // GeneralsX @feature Flux Build 22/10/2026 Re-evaluate on return to the foreground: a
         // mouse or keyboard may have been connected or unplugged while the game was hidden.
@@ -902,6 +940,8 @@ public class GeneralsZHActivity extends SDLActivity {
 
     @Override
     public void onDestroy() {
+        onlineWifiLockWanted = false;
+        updateOnlineWifiLock(false);
         unregisterHardwareInputMonitor();
         OnaOverlayView.detach(this);
         InGameHud.detach(this);

@@ -234,10 +234,16 @@ void RaiseGSMessageBox()
 
 // GeneralsX @feature Android port 10/07/2026 ported from SuperHackers_GO's
 // GeneralsOnline integration (upstream added these to the same file).
-void GSMessageBoxCancel(UnicodeString title, UnicodeString message, GameWinMsgBoxFunc cancelFunc)
+void GSMessageBoxCancel(UnicodeString title, UnicodeString message, GameWinMsgBoxFunc newCancelFunc)
 {
 	ClearGSMessageBoxes();
-	messageBoxWindow = MessageBoxCancel(title, message, cancelFunc);
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 03/12/2026 Cancel goes through messageBoxCancel so the destroyed box is never destroyed or raised again.
+	messageBoxWindow = MessageBoxCancel(title, message, messageBoxCancel);
+	cancelFunc = newCancelFunc;
+#else
+	messageBoxWindow = MessageBoxCancel(title, message, newCancelFunc);
+#endif
 }
 
 void GSMessageBoxNoButtons(UnicodeString title, UnicodeString message, bool bShowLogo)

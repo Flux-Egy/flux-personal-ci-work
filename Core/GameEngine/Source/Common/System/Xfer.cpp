@@ -201,7 +201,22 @@ void Xfer::xferMarkerLabel( AsciiString asciiStringData )
 void Xfer::xferUnicodeString( UnicodeString *unicodeStringData )
 {
 
+#ifdef _WIN32
 	xferImplementation( (void *)unicodeStringData->str(), sizeof( WideChar ) * unicodeStringData->getLength() );
+#else
+	// GenOnline @bugfix bobtista 11/06/2026 WideChar is 4 bytes on non-Windows but 2 on Windows; serialize 16-bit LE for cross-platform CRC parity.
+	const Int len = unicodeStringData->getLength();
+	const WideChar *src = unicodeStringData->str();
+	UnsignedShort diskBuffer[ 256 ];
+	for( Int i = 0; i < len; )
+	{
+		const Int chunk = (len - i < 256) ? (len - i) : 256;
+		for( Int j = 0; j < chunk; ++j )
+			diskBuffer[ j ] = (UnsignedShort)(src[ i + j ] > 0xFFFF ? 0xFFFD : src[ i + j ]);
+		xferImplementation( diskBuffer, sizeof( UnsignedShort ) * chunk );
+		i += chunk;
+	}
+#endif
 
 }
 

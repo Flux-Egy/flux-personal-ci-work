@@ -120,9 +120,10 @@ void FlashTransition::update( Int frame )
 	case FLASHTRANSITION_START:
 		{
 
-			if(m_isForward || !m_win)
+			if(m_isForward)
 				break;
-			m_win->winHide(TRUE);
+			if(m_win)
+				m_win->winHide(TRUE);
 			m_isFinished = TRUE;
 		}
 		break;
@@ -161,9 +162,10 @@ void FlashTransition::update( Int frame )
 		break;
 	case FLASHTRANSITION_END:
 		{
-			if(!m_isForward || !m_win)
+			if(!m_isForward)
 				break;
-			m_win->winHide(FALSE);
+			if(m_win)
+				m_win->winHide(FALSE);
 			m_isFinished = TRUE;
 		}
 		break;
@@ -276,9 +278,10 @@ void ButtonFlashTransition::update( Int frame )
 	case BUTTONFLASHTRANSITION_START:
 		{
 
-			if(m_isForward || !m_win)
+			if(m_isForward)
 				break;
-			m_win->winHide(TRUE);
+			if(m_win)
+				m_win->winHide(TRUE);
 			m_isFinished = TRUE;
 		}
 		break;
@@ -477,14 +480,15 @@ void ButtonFlashTransition::update( Int frame )
 		break;
 	case BUTTONFLASHTRANSITION_END:
 		{
-			if(!m_isForward || !m_win)
+			if(!m_isForward)
 				break;
-			m_win->winHide(FALSE);
+			if(m_win)
+				m_win->winHide(FALSE);
 			m_isFinished = TRUE;
 		}
 		break;
 	}
-	if(frame > BUTTONFLASHTRANSITION_FADE_TO_BACKGROUND_4 && frame < BUTTONFLASHTRANSITION_FADE_TO_GRADE_IN_1)
+	if(m_win && frame > BUTTONFLASHTRANSITION_FADE_TO_BACKGROUND_4 && frame < BUTTONFLASHTRANSITION_FADE_TO_GRADE_IN_1)
 		m_drawState = BUTTONFLASHTRANSITION_SHOW_BACKGROUND;
 
 }
@@ -498,6 +502,9 @@ void ButtonFlashTransition::reverse()
 
 void ButtonFlashTransition::draw()
 {
+	// GenOnline @bugfix arcticdolphin 04/12/2026 The window can be destroyed while its transition still draws.
+	if(!m_win)
+		return;
 	switch (m_drawState)
 	{
 		case BUTTONFLASHTRANSITION_FADE_IN_1:
@@ -649,9 +656,10 @@ void FadeTransition::update( Int frame )
 	case FADETRANSITION_START:
 		{
 
-			if(m_isForward || !m_win)
+			if(m_isForward)
 				break;
-			m_win->winHide(TRUE);
+			if(m_win)
+				m_win->winHide(TRUE);
 			m_isFinished = TRUE;
 		}
 		break;
@@ -664,15 +672,18 @@ void FadeTransition::update( Int frame )
 	case FADETRANSITION_FADE_IN_7:
 	case FADETRANSITION_FADE_IN_8:
 	case FADETRANSITION_FADE_IN_9:
-		m_win->winHide(TRUE);
+		// GenOnline @bugfix arcticdolphin 04/12/2026 The window can be destroyed while its transition still runs.
+		if(m_win)
+			m_win->winHide(TRUE);
 
 		m_drawState = frame;
 		break;
 	case FADETRANSITION_END:
 		{
-			if(!m_isForward || !m_win)
+			if(!m_isForward)
 				break;
-			m_win->winHide(FALSE);
+			if(m_win)
+				m_win->winHide(FALSE);
 			m_isFinished = TRUE;
 		}
 	}
@@ -830,9 +841,10 @@ void ScaleUpTransition::update( Int frame )
 	switch (frame) {
 	case SCALEUPTRANSITION_START:
 		{
-			if(m_isForward || !m_win)
+			if(m_isForward)
 				break;
-			m_win->winHide(TRUE);
+			if(m_win)
+				m_win->winHide(TRUE);
 			m_isFinished = TRUE;
 		}
 		break;
@@ -873,9 +885,10 @@ void ScaleUpTransition::update( Int frame )
 		break;
 	case SCALEUPTRANSITION_END:
 		{
-			if(!m_isForward || !m_win)
+			if(!m_isForward)
 				break;
-			m_win->winHide(FALSE);
+			if(m_win)
+				m_win->winHide(FALSE);
 			m_isFinished = TRUE;
 		}
 	}
@@ -953,9 +966,10 @@ void ScoreScaleUpTransition::update( Int frame )
 	switch (frame) {
 	case SCORESCALEUPTRANSITION_START:
 		{
-			if(m_isForward || !m_win)
+			if(m_isForward)
 				break;
-			m_win->winHide(TRUE);
+			if(m_win)
+				m_win->winHide(TRUE);
 			m_isFinished = TRUE;
 		}
 		break;
@@ -996,9 +1010,10 @@ void ScoreScaleUpTransition::update( Int frame )
 		break;
 	case SCORESCALEUPTRANSITION_END:
 		{
-			if(!m_isForward || !m_win)
+			if(!m_isForward)
 				break;
-			m_win->winHide(FALSE);
+			if(m_win)
+				m_win->winHide(FALSE);
 			m_isFinished = TRUE;
 		}
 	}
@@ -1085,19 +1100,22 @@ void MainMenuScaleUpTransition::update( Int frame )
 	case MAINMENUSCALEUPTRANSITION_START:
 		{
 
-			if(m_isForward || !m_win || !m_growWin)
+			if(m_isForward)
 				break;
 //			m_win->winHide(TRUE);
-			m_growWin->winHide(TRUE);
+			if(m_growWin)
+				m_growWin->winHide(TRUE);
 			m_isFinished = TRUE;
 		}
 		break;
 	case MAINMENUSCALEUPTRANSITION_END:
 		{
-			if(!m_isForward || !m_win || !m_growWin)
+			if(!m_isForward)
 				break;
-			m_win->winHide(TRUE);
-			m_growWin->winHide(FALSE);
+			if(m_win)
+				m_win->winHide(TRUE);
+			if(m_growWin)
+				m_growWin->winHide(FALSE);
 			m_isFinished = TRUE;
 		}
 	}
@@ -1133,6 +1151,9 @@ void MainMenuScaleUpTransition::draw()
 	if(!m_win)
 		return;
 	if(m_drawState <= MAINMENUSCALEUPTRANSITION_START || m_drawState >= MAINMENUSCALEUPTRANSITION_END)
+		return;
+	// GenOnline @bugfix arcticdolphin 04/12/2026 A layout without the grow marker leaves m_growWin null.
+	if(!m_growWin)
 		return;
 	const Image *image = m_growWin->winGetEnabledImage(0);
 	Int x = m_pos.x + ((m_incrementPos.x * m_drawState));
@@ -1204,19 +1225,23 @@ void MainMenuMediumScaleUpTransition::update( Int frame )
 	case MAINMENUMEDIUMSCALEUPTRANSITION_START:
 		{
 
-			if(m_isForward || !m_win || !m_growWin)
+			if(m_isForward)
 				break;
-			m_win->winHide(FALSE);
-			m_growWin->winHide(TRUE);
+			if(m_win)
+				m_win->winHide(FALSE);
+			if(m_growWin)
+				m_growWin->winHide(TRUE);
 			m_isFinished = TRUE;
 		}
 		break;
 	case MAINMENUMEDIUMSCALEUPTRANSITION_END:
 		{
-			if(!m_isForward || !m_win || !m_growWin)
+			if(!m_isForward)
 				break;
-			m_win->winHide(TRUE);
-			m_growWin->winHide(FALSE);
+			if(m_win)
+				m_win->winHide(TRUE);
+			if(m_growWin)
+				m_growWin->winHide(FALSE);
 			m_isFinished = TRUE;
 		}
 	}
@@ -1243,8 +1268,11 @@ void MainMenuMediumScaleUpTransition::reverse()
 {
 	m_isFinished = FALSE;
 	m_isForward = FALSE;
-	m_win->winHide(TRUE);
-	m_growWin->winHide(TRUE);
+	// GenOnline @bugfix arcticdolphin 04/12/2026 The window or its grow window can be missing or destroyed.
+	if(m_win)
+		m_win->winHide(TRUE);
+	if(m_growWin)
+		m_growWin->winHide(TRUE);
 
 }
 
@@ -1323,10 +1351,12 @@ void MainMenuSmallScaleDownTransition::update( Int frame )
 	case MAINMENUSMALLSCALEDOWNTRANSITION_START:
 		{
 
-			if(m_isForward || !m_win || !m_growWin)
+			if(m_isForward)
 				break;
-			m_win->winHide(FALSE);
-			m_growWin->winHide(TRUE);
+			if(m_win)
+				m_win->winHide(FALSE);
+			if(m_growWin)
+				m_growWin->winHide(TRUE);
 			m_isFinished = TRUE;
 		}
 		break;
@@ -1343,10 +1373,12 @@ void MainMenuSmallScaleDownTransition::update( Int frame )
 		break;
 	case MAINMENUSMALLSCALEDOWNTRANSITION_END:
 		{
-			if(!m_isForward || !m_win || !m_growWin)
+			if(!m_isForward)
 				break;
-			m_win->winHide(TRUE);
-			m_growWin->winHide(FALSE);
+			if(m_win)
+				m_win->winHide(TRUE);
+			if(m_growWin)
+				m_growWin->winHide(FALSE);
 			m_isFinished = TRUE;
 		}
 	}
@@ -1400,12 +1432,18 @@ TextTypeTransition::~TextTypeTransition()
 
 void TextTypeTransition::init( GameWindow *win )
 {
-	if(win)
+	m_win = nullptr;
+	if(!win)
 	{
-		m_win = win;
-		m_win->winGetSize(&m_size.x, &m_size.y);
-		m_win->winGetScreenPosition(&m_pos.x, &m_pos.y );
+		m_fullText.clear();
+		m_frameLength = TEXTTYPETRANSITION_END;
+		m_isFinished = FALSE;
+		m_isForward = TRUE;
+		return;
 	}
+	m_win = win;
+	m_win->winGetSize(&m_size.x, &m_size.y);
+	m_win->winGetScreenPosition(&m_pos.x, &m_pos.y );
 	m_isForward = FALSE;
 	update(TEXTTYPETRANSITION_START);
 	m_isFinished = FALSE;
@@ -1428,20 +1466,25 @@ void TextTypeTransition::update( Int frame )
 	case TEXTTYPETRANSITION_START:
 		{
 
-			if(m_isForward || !m_win )
+			if(m_isForward)
 				break;
-			m_win->winHide(TRUE);
+			if(m_win)
+				m_win->winHide(TRUE);
 			m_isFinished = TRUE;
 		}
 		break;
 	case TEXTTYPETRANSITION_END:
 		{
-			if(!m_isForward || !m_win )
+			if(!m_isForward)
 				break;
-			m_win->winHide(FALSE);
+			if(m_win)
+				m_win->winHide(FALSE);
 			m_isFinished = TRUE;
 		}
 	}
+	// GenOnline @bugfix arcticdolphin 04/12/2026 The window can be destroyed while its transition still runs.
+	if(!m_win)
+		return;
 	if(frame >= m_frameLength)
 	{
 		m_win->winHide(FALSE);
@@ -1478,6 +1521,9 @@ void TextTypeTransition::reverse()
 
 void TextTypeTransition::draw()
 {
+	// GenOnline @bugfix arcticdolphin 04/12/2026 The window can be destroyed while its transition still draws.
+	if(!m_win)
+		return;
 	if(m_drawState > TEXTTYPETRANSITION_START && m_drawState < m_frameLength)
 	{
 		m_dStr->setText(m_partialText);
@@ -1509,19 +1555,24 @@ CountUpTransition::~CountUpTransition()
 
 void CountUpTransition::init( GameWindow *win )
 {
-	if(win)
+	m_win = nullptr;
+	if(!win)
 	{
-		m_win = win;
-		m_win->winGetSize(&m_size.x, &m_size.y);
-		m_win->winGetScreenPosition(&m_pos.x, &m_pos.y );
+		m_isForward = TRUE;
+		m_isFinished = TRUE;
+		m_frameLength = 0;
+		return;
+	}
+	m_win = win;
+	m_win->winGetSize(&m_size.x, &m_size.y);
+	m_win->winGetScreenPosition(&m_pos.x, &m_pos.y );
 
-		if( m_win->winIsHidden() )
-		{
-			m_isForward = TRUE;
-			m_isFinished = TRUE;
-			m_frameLength = 0;
-			return;
-		}
+	if( m_win->winIsHidden() )
+	{
+		m_isForward = TRUE;
+		m_isFinished = TRUE;
+		m_frameLength = 0;
+		return;
 	}
 	m_fullText = GadgetStaticTextGetText(m_win);
 	m_isForward = FALSE;
@@ -1567,25 +1618,32 @@ void CountUpTransition::update( Int frame )
 	case COUNTUPTRANSITION_START:
 		{
 
-			if(m_isForward || !m_win )
+			if(m_isForward)
 				break;
 			m_currentValue = 0;
-			UnicodeString currVal;
-			currVal.format(L"%d",m_currentValue);
-			GadgetStaticTextSetText(m_win, currVal);
+			if(m_win)
+			{
+				UnicodeString currVal;
+				currVal.format(L"%d",m_currentValue);
+				GadgetStaticTextSetText(m_win, currVal);
 
-			m_win->winHide(TRUE);
+				m_win->winHide(TRUE);
+			}
 			m_isFinished = TRUE;
 		}
 		break;
 	case COUNTUPTRANSITION_END:
 		{
-			if(!m_isForward || !m_win )
+			if(!m_isForward)
 				break;
-			m_win->winHide(FALSE);
+			if(m_win)
+				m_win->winHide(FALSE);
 			m_isFinished = TRUE;
 		}
 	}
+	// GenOnline @bugfix arcticdolphin 04/12/2026 The window can be destroyed while its transition still runs.
+	if(!m_win)
+		return;
 	if(frame >= m_frameLength)
 	{
 		m_win->winHide(FALSE);
@@ -1618,7 +1676,8 @@ void CountUpTransition::update( Int frame )
 
 void CountUpTransition::reverse()
 {
-	if( m_win->winIsHidden() )
+	// GenOnline @bugfix arcticdolphin 04/12/2026 The window can be destroyed while its transition still runs.
+	if( !m_win || m_win->winIsHidden() )
 	{
 		m_isForward = FALSE;
 		m_isFinished = TRUE;
@@ -1872,24 +1931,26 @@ void FullFadeTransition::update( Int frame )
 	case FULLFADETRANSITION_START:
 		{
 
-			if(m_isForward || !m_win )
+			if(m_isForward)
 				break;
 
-			m_win->winHide(TRUE);
+			if(m_win)
+				m_win->winHide(TRUE);
 			m_isFinished = TRUE;
 
 		}
 		break;
 	case FULLFADETRANSITION_END:
 		{
-			if(!m_isForward || !m_win )
+			if(!m_isForward)
 				break;
-			m_win->winHide(FALSE);
+			if(m_win)
+				m_win->winHide(FALSE);
 			m_isFinished = TRUE;
 
 		}
 	}
-	if(frame == FULLFADETRANSITION_END/2)
+	if(frame == FULLFADETRANSITION_END/2 && m_win)
 	{
 		if(m_isForward)
 			m_win->winHide(FALSE);
@@ -1942,12 +2003,8 @@ TextOnFrameTransition::~TextOnFrameTransition()
 
 void TextOnFrameTransition::init( GameWindow *win )
 {
-
-	if(win)
-	{
-		m_win = win;
-	}
-	if(m_win->winIsHidden())
+	m_win = win;
+	if(!m_win || m_win->winIsHidden())
 	{
 		m_isFinished = TRUE;
 		m_isForward = TRUE;
@@ -1973,19 +2030,21 @@ void TextOnFrameTransition::update( Int frame )
 	case TEXTONFRAMETRANSITION_START:
 		{
 
-			if(m_isForward || !m_win )
+			if(m_isForward)
 				break;
 
-			m_win->winHide(TRUE);
+			if(m_win)
+				m_win->winHide(TRUE);
 			m_isFinished = TRUE;
 
 		}
 		break;
 	case TEXTONFRAMETRANSITION_END:
 		{
-			if(!m_isForward || !m_win )
+			if(!m_isForward)
 				break;
-			m_win->winHide(FALSE);
+			if(m_win)
+				m_win->winHide(FALSE);
 			m_isFinished = TRUE;
 
 		}
@@ -1996,7 +2055,8 @@ void TextOnFrameTransition::reverse()
 {
 	m_isFinished = FALSE;
 	m_isForward = FALSE;
-	if(m_win->winIsHidden())
+	// GenOnline @bugfix arcticdolphin 04/12/2026 The window can be destroyed while its transition still runs.
+	if(!m_win || m_win->winIsHidden())
 	{
 		m_isFinished = TRUE;
 		m_frameLength = 0;

@@ -45,7 +45,7 @@
 #include <random>
 #include <algorithm>
 
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(GGC_RENDER_BACKEND_BGFX)
 extern "C"
 {
 	__declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
@@ -366,7 +366,7 @@ static std::chrono::steady_clock::time_point GetScreenshotUploadTime()
 	return std::chrono::steady_clock::now() + std::chrono::milliseconds(slotIndex * slotOffsetMS + jitterMS);
 }
 
-void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screenshotType, std::string strURI)
+void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screenshotType, std::string strURI, UploadFormFields formFields)
 {
 	GenOnlineServicesManager* pOnlineServicesMgr = GenOnlineServicesManager::GetInstance();
 	if (pOnlineServicesMgr != nullptr)
@@ -388,7 +388,7 @@ void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screens
 			{
 				const uint64_t matchID = pLobbyInterface->GetCurrentMatchID();
 				const std::chrono::steady_clock::time_point uploadTime = GetScreenshotUploadTime();
-				GenOnlineServicesManager::GetInstance()->CaptureScreenshot(true, [strURI = std::move(strURI), screenshotType, matchID, uploadTime](std::vector<uint8_t> vecData)
+				GenOnlineServicesManager::GetInstance()->CaptureScreenshot(true, [strURI = std::move(strURI), formFields = std::move(formFields), screenshotType, matchID, uploadTime](std::vector<uint8_t> vecData)
 					{
 						CHECK_WORKER_THREAD;
 
@@ -432,6 +432,7 @@ void GenOnlineServicesManager::CaptureScreenshotForProbe(EScreenshotType screens
                             S3ScreenshotEntry newEntry;
                             newEntry.vecBytes = std::move(vecData);
                             newEntry.strSignedURI = strURI;
+                            newEntry.formFields = formFields;
                             newEntry.screenshotType = screenshotType;
                             newEntry.notBefore = uploadTime;
                             m_vecGuardedSSData.push_back(std::move(newEntry));
@@ -1461,6 +1462,10 @@ void GenOnlineServicesManager::CaptureScreenshot(bool bResizeForTransmit, std::f
 		return;
 	}
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// TODO: Read the back buffer through the bgfx screenshot path. Until then no screenshot is taken.
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Screenshot] The bgfx renderer cannot capture the back buffer yet, so no screenshot is taken");
+#else
 	IDirect3DDevice8* device = DX8Wrapper::_Get_D3D_Device8();
 	IDirect3DSurface8* backBuffer = nullptr;
 	IDirect3DSurface8* copy = nullptr;
@@ -1598,6 +1603,7 @@ void GenOnlineServicesManager::CaptureScreenshot(bool bResizeForTransmit, std::f
 	{
 		backBuffer->Release();
 	}
+#endif
 
 	// callback if failed
 	if (!bSucceeded)
@@ -1991,7 +1997,7 @@ void GenOnlineServicesManager::InitSentry()
 	}
 
 #if !defined(_WIN32)
-	// Start the Sentry crash daemon on POSIX. The Windows setup uses wide paths, CrashReportHandler.exe and the SEH filter chain.
+	// TODO: Start the Sentry crash daemon on POSIX. The Windows setup uses wide paths, CrashReportHandler.exe and the SEH filter chain.
 	s_sentryOffReason = "crash reports are not set up on this platform";
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Sentry] Off, %s", s_sentryOffReason);
 #else
@@ -2214,6 +2220,10 @@ std::string GenOnlineServicesManager::GetSentryStatus()
 
 void GenOnlineServicesManager::LogDisplayAdapter()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// TODO: Log the bgfx renderer, vendor and device ids from bgfx::getCaps.
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Session] GPU: bgfx renderer");
+#else
 	const D3DADAPTER_IDENTIFIER8& adapter = DX8Wrapper::Get_Current_Adapter_Identifier();
 	if (adapter.Description[0] == '\0')
 	{
@@ -2226,6 +2236,7 @@ void GenOnlineServicesManager::LogDisplayAdapter()
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Session] GPU: %.512s (vendor 0x%04lX, device 0x%04lX)", adapter.Description, static_cast<unsigned long>(adapter.VendorId), static_cast<unsigned long>(adapter.DeviceId));
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[Session] GPU driver: %.512s version %u.%u.%u.%u", adapter.Driver,
 		static_cast<unsigned int>(HIWORD(driverHigh)), static_cast<unsigned int>(LOWORD(driverHigh)), static_cast<unsigned int>(HIWORD(driverLow)), static_cast<unsigned int>(LOWORD(driverLow)));
+#endif
 }
 
 
@@ -2374,6 +2385,29 @@ void WebSocket::SendData_FriendMessage(UnicodeString& msg, int64_t target_user_i
 		});
 }
 
+void WebSocket::SendData_GroupMessage(UnicodeString& msg, int64_t group_id)
+{
+	GenOnlineRealtime::SendMessageRequest request;
+	request.channel_id = GenOnlineRealtime::GroupMessageChannel(group_id);
+	request.type = "chat";
+	request.content = to_utf8(msg.str());
+	InvokeHub(request, [group_id](const GenOnlineRealtime::InvokeOutcome& outcome)
+		{
+			if (outcome.Succeeded())
+			{
+				return;
+			}
+			// The failure shows in the conversation of that group.
+			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
+			if (pSocial != nullptr)
+			{
+				const std::wstring reason = outcome.Code() == GenOnlineRealtime::REASON_CHAT_SAME_MATCH ? std::wstring(GenOnlineRealtime::MATCH_GROUP_MESSAGE_TEXT) : GenOnlineRealtimeBridge::FailureText(outcome);
+				const std::wstring text = L"Not delivered: " + reason;
+				pSocial->OnConversationNote(GenOnlineRealtime::GroupConversationKey(group_id), UnicodeString(text.c_str()));
+			}
+		});
+}
+
 void WebSocket::SendData_LobbyChatMessage(UnicodeString& msg, bool bIsAction, bool bIsAnnouncement, bool bShowAnnouncementToHost)
 {
 	GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
@@ -2432,6 +2466,13 @@ void WebSocket::SendData_ReportPeerTransport(int64_t targetUserID, const std::st
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[SIGNAL] ReportPeerTransport for %lld dropped, the hub is not ready", targetUserID);
 	}
+}
+
+void WebSocket::SendData_ReportLinkHealth(const std::vector<GenOnlineRealtime::LinkReport>& links)
+{
+	GenOnlineRealtime::ReportLinkHealthRequest request;
+	request.links = links;
+	FireHub(request);
 }
 
 void WebSocket::SendData_Signalling(int64_t targetUserID, std::vector<uint8_t> vecPayload)

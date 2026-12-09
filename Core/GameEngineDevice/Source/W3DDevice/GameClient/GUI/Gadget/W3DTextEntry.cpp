@@ -48,10 +48,19 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "GameClient/GameWindowGlobal.h"
+#if defined(GENONLINE)
+#include "GameClient/GameWindowManager.h"
+#include "GameClient/GadgetComboBox.h"
+#include "GameClient/GadgetListBox.h"
+#include "GameClient/Image.h"
+#endif
 #include "GameClient/GadgetTextEntry.h"
 #include "GameClient/IMEManager.h"
 #include "W3DDevice/GameClient/W3DGadget.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineChatWrap.h"
+#endif
 
 
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -67,6 +76,17 @@
 ///////////////////////////////////////////////////////////////////////////////
 // PRIVATE FUNCTIONS //////////////////////////////////////////////////////////
 ///////////////////////////////////////////////////////////////////////////////
+
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 01/12/2026 A prefix icon sits before the text at the height of the text.
+static Int drawPrefixImage( const EntryData *e, Int x, Int y, Int fontHeight )
+{
+	if( e->prefixImage == nullptr )
+		return x;
+	TheDisplay->drawImage( e->prefixImage, x, y, x + fontHeight, y + fontHeight );
+	return x + fontHeight + GameWindowManager::winScaleLayoutSize( 3 );
+}
+#endif
 
 // drawTextEntryText ==========================================================
 //=============================================================================
@@ -123,6 +143,18 @@ static void drawTextEntryText( GameWindow *window, WinInstanceData *instData,
 	// if our text is "secret" we will print only '*' characters
 	if( e->secretText )
 		text = e->sText;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 03/12/2026 Right-to-left text is drawn joined and in display order while the entry keeps the typed order.
+	Bool rtlText = FALSE;
+	if( !e->secretText && GenOnlineHasRtlText( text->getText() ) )
+	{
+		rtlText = GenOnlineIsRtlParagraph( text->getText() );
+		const UnicodeString shown = GenOnlineLayoutRtlText( text->getText(), 0, GenOnlineMeasureText() );
+		if( e->sText->getText().compare( shown ) != 0 )
+			e->sText->setText( shown );
+		text = e->sText;
+	}
+#endif
 
 	// make sure our font is the same as our parents
 	if( text->getFont() != window->winGetFont() )
@@ -149,13 +181,30 @@ static void drawTextEntryText( GameWindow *window, WinInstanceData *instData,
 		//if( e->constructList && e->constructText->getTextLength() )
 		//	e->constructList->winSetPosition( (x + textWidth1), (y + fontHeight) );
 
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 08/11/2026 The text margins scale with the screen height.
+		x+= GameWindowManager::winScaleLayoutSize( 2 );
+		const Int textX = drawPrefixImage( e, x, y, fontHeight );
+		width -= textX - x;
+		x = textX;
+#else
 		x+= 2;
+#endif
 		// draw the text
+#if defined(GENONLINE)
+		// A right-to-left text ends at its left edge, so it shows from the left where the caret sits.
+		if(textWidth < width || rtlText)
+		{
+			text->draw( x, y, textColor, textDropColor );
+			cursorPos = rtlText ? x - 2 : textWidth + x;
+		}
+#else
 		if(textWidth < width)
 		{
 			text->draw( x, y, textColor, textDropColor );
 			cursorPos = textWidth + x;
 		}
+#endif
 		else
 		{
 			Int div = textWidth / (width / 2) - 1;
@@ -180,10 +229,19 @@ static void drawTextEntryText( GameWindow *window, WinInstanceData *instData,
 		//if( e->constructList && e->constructText->getTextLength() )
 		//	e->constructList->winSetPosition( (x + textWidth1), (y + fontHeight) );
 
+#if defined(GENONLINE)
+		x+= GameWindowManager::winScaleLayoutSize( 5 );
+		x = drawPrefixImage( e, x, y, fontHeight );
+#else
 		x+= 5;
+#endif
 		// draw the text
 		text->draw( x, y, textColor, textDropColor );
+#if defined(GENONLINE)
+		cursorPos = rtlText ? x - 2 : textWidth + x;
+#else
 		cursorPos = textWidth + x;
+#endif
 	}
 
 	if (e->constructText->getTextLength() > 0 )
@@ -198,6 +256,20 @@ static void drawTextEntryText( GameWindow *window, WinInstanceData *instData,
 	if(parent && !BitIsSet(parent->winGetStyle(), GWS_COMBO_BOX))
 		parent = nullptr;
 
+#if defined(GENONLINE)
+	const Bool hasFocus = window == TheWindowManager->winGetFocus() || (parent && parent == TheWindowManager->winGetFocus());
+	if( e->completionEnabled && !e->secretText && !rtlText && hasFocus &&
+			e->constructText->getTextLength() == 0 && e->completionHint->getTextLength() > 0 )
+	{
+		if( e->completionHint->getFont() != window->winGetFont() )
+		{
+			e->completionHint->setFont( window->winGetFont() );
+		}
+		e->completionHint->setClipRegion( &clipRegion );
+		e->completionHint->draw( cursorPos, y, GameMakeColor( 128, 128, 128, 255 ), textDropColor );
+	}
+
+#endif
 	if( (window == TheWindowManager->winGetFocus() || (parent && parent == TheWindowManager->winGetFocus())) && ((drawCnt++ >> 3) & 0x1) )
 		TheWindowManager->winFillRect( textColor, WIN_DRAW_LINE_WIDTH,
 																	 cursorPos, origin.y + 3,

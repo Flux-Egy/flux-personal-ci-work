@@ -8,12 +8,12 @@
 #include <cstdlib>
 #include <unistd.h>
 #endif
-#if defined(__ANDROID__)
-#include <SDL3/SDL_system.h>	// GeneralsX @build Flux Build 05/12/2026 GO port phase 2: SDL_GetAndroidInternalStoragePath
-#endif
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#if defined(__ANDROID__)
+#include <SDL3/SDL_system.h>	// GeneralsX @build Flux Build 05/12/2026 GO port phase 2: SDL_GetAndroidInternalStoragePath
+#endif
 
 namespace GenOnlineClientFile
 {
@@ -171,15 +171,15 @@ std::wstring RootFolder()
 		return RootFolderOverride();
 	}
 #if !defined(_WIN32)
-	// The per user application data folder of macOS and of the XDG layout on Linux.
 	std::filesystem::path folder;
 #if defined(__ANDROID__)
 	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 2: the app's private storage (files/genonline); only
-	// Flux can read it, so the GO login and settings never land on shared storage.
+	// this app can read or write it, and Android does not set HOME or XDG_DATA_HOME.
 	const char* internal = SDL_GetAndroidInternalStoragePath();
 	if (internal != nullptr && internal[0] != '\0')
 		folder = internal;
 #elif defined(__APPLE__)
+	// The per user application data folder of macOS and of the XDG layout on Linux.
 	const char* home = getenv("HOME");
 	if (home != nullptr && home[0] != '\0')
 		folder = std::filesystem::path(home) / "Library" / "Application Support";
@@ -204,6 +204,20 @@ std::wstring RootFolder()
 #endif
 }
 
+#if defined(_WIN32)
+static std::string NarrowPath(const std::wstring& wide)
+{
+	BOOL usedDefaultChar = FALSE;
+	const int size = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, wide.c_str(), -1, nullptr, 0, nullptr, &usedDefaultChar);
+	if (size <= 0 || usedDefaultChar)
+		return std::string();
+	std::string path(size, '\0');
+	WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, wide.c_str(), -1, &path[0], size, nullptr, &usedDefaultChar);
+	path.resize(size - 1);
+	return usedDefaultChar ? std::string() : path;
+}
+#endif
+
 std::string CrashDumpParentFolder()
 {
 	const std::wstring root = RootFolder();
@@ -218,15 +232,31 @@ std::string CrashDumpParentFolder()
 	const std::wstring folder = root + L"\\crashes\\";
 	CreateDirectoryW(root.c_str(), nullptr);
 	CreateDirectoryW(folder.c_str(), nullptr);
+	return NarrowPath(folder);
+#endif
+}
 
-	BOOL usedDefaultChar = FALSE;
-	const int size = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, folder.c_str(), -1, nullptr, 0, nullptr, &usedDefaultChar);
-	if (size <= 0 || usedDefaultChar)
+std::string GameFile(const char* leaf)
+{
+	const std::wstring root = RootFolder();
+	if (root.empty())
 		return std::string();
-	std::string path(size, '\0');
-	WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, folder.c_str(), -1, &path[0], size, nullptr, &usedDefaultChar);
-	path.resize(size - 1);
-	return usedDefaultChar ? std::string() : path;
+#if defined(RTS_ZEROHOUR)
+	const wchar_t* gameFolder = L"zerohour";
+#else
+	const wchar_t* gameFolder = L"generals";
+#endif
+#if !defined(_WIN32)
+	std::error_code error;
+	const std::filesystem::path folder = std::filesystem::path(root) / gameFolder;
+	std::filesystem::create_directories(folder, error);
+	return error ? std::string() : (folder / leaf).string();
+#else
+	const std::wstring folder = root + L"\\" + gameFolder;
+	CreateDirectoryW(root.c_str(), nullptr);
+	CreateDirectoryW(folder.c_str(), nullptr);
+	const std::string narrow = NarrowPath(folder);
+	return narrow.empty() ? narrow : narrow + "\\" + leaf;
 #endif
 }
 

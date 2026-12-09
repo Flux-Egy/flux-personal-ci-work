@@ -228,8 +228,18 @@ void XferLoad::xferUnicodeString( UnicodeString *unicodeStringData )
 	const Int MAX_XFER_LOAD_STRING_BUFFER = 1024;
 	static WideChar buffer[ MAX_XFER_LOAD_STRING_BUFFER ];
 
+#ifdef _WIN32
 	if( len > 0 )
 		xferUser( buffer, sizeof( WideChar ) * len );
+#else
+	static UnsignedShort diskBuffer[ MAX_XFER_LOAD_STRING_BUFFER ];
+	if( len > 0 )
+	{
+		xferUser( diskBuffer, sizeof( UnsignedShort ) * len );
+		for( Int i = 0; i < len; ++i )
+			buffer[ i ] = (WideChar)diskBuffer[ i ];
+	}
+#endif
 	buffer[ len ] = 0;  // terminate
 
 	// save into unicode string

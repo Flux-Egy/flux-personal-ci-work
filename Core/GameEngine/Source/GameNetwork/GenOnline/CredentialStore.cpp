@@ -5,6 +5,17 @@
 #include <windows.h>
 #if defined(_WIN32)
 #include <wincrypt.h>
+#elif defined(__APPLE__)
+// MacTypes.h declares its own Byte, which collides with the precompiled BaseTypes.h Byte.
+#define Byte MacTypesByte
+#include <Security/Security.h>
+#undef Byte
+#include <filesystem>
+#endif
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 #include <cstdio>
 #include <mutex>
@@ -42,32 +53,96 @@ std::string Describe(const char* operation, unsigned long code)
 	return std::string("[Connection] Credentials ") + operation + " failed (" + std::to_string(code) + "), kept for this session only";
 }
 
-#if defined(__ANDROID__)
-// GeneralsX @feature Flux Build 05/12/2026 GO port phase 2: the file lives in the app's private storage
-// (GenOnlineClientFile::RootFolder), which Android's app sandbox keeps from every other app, so the login
-// is kept as is, like other Android apps keep theirs. Without it the player signs in on every start.
+#if defined(__APPLE__)
+// The document lives in a generic password item of the login keychain, and the file only names that item.
+const char KeychainService[] = "Generals Online";
+const std::string KeychainMarker = "GenOnline keychain item ";
+
+CFStringRef CreateCFString(const std::string& text)
+{
+	return CFStringCreateWithBytes(kCFAllocatorDefault, (const UInt8*)text.data(), (CFIndex)text.size(), kCFStringEncodingUTF8, false);
+}
+
+CFMutableDictionaryRef CreateKeychainQuery(const std::string& account)
+{
+	CFMutableDictionaryRef query = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+	CFStringRef service = CreateCFString(KeychainService);
+	CFStringRef accountName = CreateCFString(account);
+	CFDictionarySetValue(query, kSecClass, kSecClassGenericPassword);
+	CFDictionarySetValue(query, kSecAttrService, service);
+	CFDictionarySetValue(query, kSecAttrAccount, accountName);
+	CFRelease(service);
+	CFRelease(accountName);
+	return query;
+}
+
 bool Protect(const std::string& plain, std::string& blob, unsigned long& error)
 {
-	error = 0;
-	blob = plain;
+	// one item per credentials file, so the instances of a multi-instance debug build keep their own logins
+	const std::string account = pathProvider ? std::filesystem::path(pathProvider()).filename().string() : std::string();
+	if (account.empty())
+	{
+		error = (unsigned long)errSecParam;
+		return false;
+	}
+
+	CFDataRef data = CFDataCreate(kCFAllocatorDefault, (const UInt8*)plain.data(), (CFIndex)plain.size());
+	CFMutableDictionaryRef query = CreateKeychainQuery(account);
+	CFMutableDictionaryRef update = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+	CFDictionarySetValue(update, kSecValueData, data);
+	OSStatus status = SecItemUpdate(query, update);
+	if (status == errSecItemNotFound)
+	{
+		CFDictionarySetValue(query, kSecValueData, data);
+		status = SecItemAdd(query, nullptr);
+	}
+	CFRelease(update);
+	CFRelease(query);
+	CFRelease(data);
+
+	if (status != errSecSuccess)
+	{
+		error = (unsigned long)status;
+		return false;
+	}
+	blob = KeychainMarker + account;
 	return true;
 }
 
 bool Unprotect(const std::string& blob, std::string& plain, unsigned long& error)
 {
-	error = 0;
-	plain = blob;
+	if (blob.size() <= KeychainMarker.size() || blob.compare(0, KeychainMarker.size(), KeychainMarker) != 0)
+	{
+		error = ERROR_INVALID_DATA;
+		return false;
+	}
+
+	CFMutableDictionaryRef query = CreateKeychainQuery(blob.substr(KeychainMarker.size()));
+	CFDictionarySetValue(query, kSecReturnData, kCFBooleanTrue);
+	CFDictionarySetValue(query, kSecMatchLimit, kSecMatchLimitOne);
+	CFTypeRef result = nullptr;
+	const OSStatus status = SecItemCopyMatching(query, &result);
+	CFRelease(query);
+
+	if (status != errSecSuccess || result == nullptr || CFGetTypeID(result) != CFDataGetTypeID())
+	{
+		if (result != nullptr)
+			CFRelease(result);
+		error = status != errSecSuccess ? (unsigned long)status : ERROR_INVALID_DATA;
+		return false;
+	}
+	CFDataRef data = (CFDataRef)result;
+	plain.assign((const char*)CFDataGetBytePtr(data), (size_t)CFDataGetLength(data));
+	CFRelease(result);
 	return true;
 }
 #elif !defined(_WIN32)
-// Protect the file with the macOS keychain or the Linux secret service. Until then
-// nothing is written and the login stays in memory for this session.
+// Linux has no secret store every desktop and Steam game mode provide, so the document stays plain in a file only the user can read.
 bool Protect(const std::string& plain, std::string& blob, unsigned long& error)
 {
-	(void)plain;
-	(void)blob;
+	blob = plain;
 	error = 0;
-	return false;
+	return true;
 }
 
 bool Unprotect(const std::string& blob, std::string& plain, unsigned long& error)
@@ -176,6 +251,24 @@ Json Merged()
 	return doc;
 }
 
+#if !defined(_WIN32)
+FILE* OpenPrivateFile(const std::string& path)
+{
+	const int descriptor = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR);
+	if (descriptor < 0)
+	{
+		return nullptr;
+	}
+	fchmod(descriptor, S_IRUSR | S_IWUSR);
+	FILE* file = fdopen(descriptor, "wb");
+	if (file == nullptr)
+	{
+		close(descriptor);
+	}
+	return file;
+}
+#endif
+
 bool WriteFile(const Json& doc)
 {
 	if (!pathProvider || fileUnreadable)
@@ -205,7 +298,11 @@ bool WriteFile(const Json& doc)
 		return false;
 	const std::string temp = path + ".tmp";
 	bool saved = false;
+#if !defined(_WIN32)
+	if (FILE* file = OpenPrivateFile(temp))
+#else
 	if (FILE* file = fopen(temp.c_str(), "wb"))
+#endif
 	{
 		saved = fwrite(blob.data(), 1, blob.size(), file) == blob.size();
 		if (fclose(file) != 0)

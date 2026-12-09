@@ -1279,13 +1279,17 @@ static UnsignedInt s_gxCatchUpSteps = 0;
 // change.
 static Bool gxCatchUpEnabled()
 {
-	static Bool s_logged = FALSE;
-	if (!s_logged)
+	static int s_state = -1;
+	if (s_state < 0)
 	{
-		s_logged = TRUE;
-		fprintf(stderr, "[GX-PERF-LOGIC] speed catch-up off (default since 12208): at most one logic step per drawn frame\n");
+		FILE *f = fopen("gx_speed_catchup_off.txt", "r");
+		s_state = (f == nullptr) ? 1 : 0;
+		if (f != nullptr)
+			fclose(f);
+		fprintf(stderr, "[GX-PERF-LOGIC] speed catch-up %s\n", s_state ? "on (up to 3 extra logic steps a frame, 8 ms, offline above normal speed)"
+			: "OFF (gx_speed_catchup_off.txt): at most one logic step per drawn frame");
 	}
-	return FALSE;
+	return s_state == 1;
 }
 
 // GeneralsX @performance Flux Build 17/11/2026 v1.4.5 12204 [GX-PERF-LOGIC]: the old "logic" window split -- the
@@ -1326,10 +1330,16 @@ static void gxCatchUpSpedUpLogic(Bool steppedThisFrame)
 	const Int gxTargetFps = TheFramePacer->isLogicTimeScaleEnabled()
 		? min(TheFramePacer->getLogicTimeScaleFps(), TheFramePacer->getActualFramesPerSecondLimit())
 		: TheFramePacer->getActualFramesPerSecondLimit();
+	const Bool gxNotFastForward = !TheGlobalData->m_TiVOFastMode
+		&& (TheTacticalView == nullptr || TheTacticalView->getTimeMultiplier() <= 1)
+		&& (TheScriptEngine == nullptr || !TheScriptEngine->isTimeFast());
+	const Bool gxSpeedPacingAllowed = TheFramePacer->isLogicTimeScaleEnabled()
+		? gxNotFastForward
+		: TheFramePacer->isActualFramesPerSecondLimitEnabled();
 	const Bool applies = TheNetwork == nullptr && playingAGame && TheGameLogic->isInGame() && !TheGameLogic->isGamePaused()
 		&& TheShell != nullptr && !TheShell->isShellActive()
 		&& !TheFramePacer->isTimeFrozen() && !TheFramePacer->isGameHalted()
-		&& TheFramePacer->isActualFramesPerSecondLimitEnabled()
+		&& gxSpeedPacingAllowed
 		&& gxTargetFps > normalFps
 		&& gxCatchUpEnabled();
 	if (!applies)
@@ -1343,7 +1353,7 @@ static void gxCatchUpSpedUpLogic(Bool steppedThisFrame)
 	s_debt += dt * gxTargetFps - (steppedThisFrame ? 1.0 : 0.0);
 	const std::chrono::steady_clock::time_point until = now + std::chrono::milliseconds(8);
 	Int extra = 0;
-	while (s_debt >= 1.0 && extra < 3 && std::chrono::steady_clock::now() < until)
+	while (steppedThisFrame && s_debt >= 1.0 && extra < 3 && std::chrono::steady_clock::now() < until)
 	{
 		// The same steps as a regular frame's logic update (canUpdateGameLogic's preUpdate
 		// clears the per-render-frame flag and applies a scheduled pause).
@@ -1527,7 +1537,7 @@ void GameEngine::update()
 			}
 			else
 #endif
-			if (!TheGameLogic->isInGame() || TheShell->isShellActive())
+			if ((!TheGameLogic->isInGame() && !TheGameLogic->isLoadingMap()) || TheShell->isShellActive())
 			{
 				TheFramePacer->setFramesPerSecondLimit(GENERALS_ONLINE_HIGH_FPS_LIMIT);
 			}

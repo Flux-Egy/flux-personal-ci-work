@@ -63,11 +63,11 @@ GenOnlineGame::GenOnlineGame()
 
 GenOnlineGame::~GenOnlineGame()
 {
-	// Force camera to update from config
 	// GeneralsX @bugfix Flux Build 05/12/2026 GO port: the view may already be gone on the disconnect/listen-server
-	// teardown paths (v1.1.3 fix). Back to the game's own camera heights (GO's force-default call).
+	// teardown path (CI owner crash test); guard before resetting it.
 	if (TheTacticalView != nullptr && TheGlobalData != nullptr)
 	{
+		// Force camera to update from config
 		TheTacticalView->setDefaultView(DEG_TO_RADF(TheGlobalData->m_cameraPitch),
 			DEG_TO_RADF(TheGlobalData->m_cameraYaw),
 			1.0f, true);
@@ -76,6 +76,8 @@ GenOnlineGame::~GenOnlineGame()
 
 void GenOnlineGame::SyncWithLobby(LobbyEntry& lobby)
 {
+	setSlotCount(lobby.slot_count);
+
 	// The lobby builds the map path from map_official.
 	AsciiString asciiMap(lobby.map_path.c_str());
 	asciiMap.toLower();
@@ -140,6 +142,7 @@ void GenOnlineGame::UpdateSlotsFromCurrentLobby()
 	}
 
 	const std::vector<LobbyMemberEntry>& members = pLobbyInterface->GetCurrentLobby().members;
+	setSlotCount(pLobbyInterface->GetCurrentLobby().slot_count);
 
 	// A member without a valid slot keeps the previous roster and requests a refresh.
 	for (const LobbyMemberEntry& lobbyMember : members)
@@ -161,7 +164,7 @@ void GenOnlineGame::UpdateSlotsFromCurrentLobby()
 			continue;
 		}
 
-		GenOnlineGameSlot* slot = (GenOnlineGameSlot*)getSlot(pLobbyMember.m_SlotIndex);
+		GenOnlineGameSlot* slot = pLobbyMember.m_SlotIndex < getSlotCount() ? (GenOnlineGameSlot*)getSlot(pLobbyMember.m_SlotIndex) : nullptr;
 
 		if (slot == nullptr)
 		{
@@ -191,8 +194,8 @@ void GenOnlineGame::UpdateSlotsFromCurrentLobby()
 			slot->setState((SlotState)pLobbyMember.m_SlotState, UnicodeString(from_utf8(pLobbyMember.display_name).c_str()), pLobbyMember.m_SlotIndex);
 
 			slot->setColor(GenOnlineSlotValueOrUnset(pLobbyMember.color, TheMultiplayerSettings->getNumColors()));
-			slot->setTeamNumber(GenOnlineSlotValueOrUnset(pLobbyMember.team, MAX_SLOTS / 2));
-			slot->setStartPos(GenOnlineSlotValueOrUnset(pLobbyMember.startpos, MAX_SLOTS));
+			slot->setTeamNumber(GenOnlineSlotValueOrUnset(pLobbyMember.team, getSlotCount() / 2));
+			slot->setStartPos(GenOnlineSlotValueOrUnset(pLobbyMember.startpos, getSlotCount()));
 			slot->setPlayerTemplate(playerTemplate);
 
 			if (!bIsAI)
@@ -226,7 +229,7 @@ void GenOnlineGame::UpdateSlotsFromCurrentLobby()
 		}
 	}
 
-	for (Int i = 0; i < MAX_SLOTS; ++i)
+	for (Int i = 0; i < getSlotCount(); ++i)
 	{
 		if (!claimedSlots[i])
 		{
@@ -393,7 +396,10 @@ void GenOnlineGame::launchGame(void)
 		setGameInProgress(FALSE);
 		UnicodeString error;
 		error.translate("Could not establish authenticated game connections. This transport may not support player authentication.");
-		GSMessageBoxOk(TheGameText->fetch("GUI:Error"), error);
+		if (!TheGlobalData->m_headless)
+		{
+			GSMessageBoxOk(TheGameText->fetch("GUI:Error"), error);
+		}
 		void GenOnlinePopBackToLobby(void);
 		GenOnlinePopBackToLobby();
 		return;
@@ -430,19 +436,24 @@ void GenOnlineGame::launchGame(void)
 			delete TheNetwork;
 			TheNetwork = NULL;
 		}
-		GSMessageBoxOk(TheGameText->fetch("GUI:Error"), TheGameText->fetch("GUI:CouldNotTransferMap"));
+		if (!TheGlobalData->m_headless)
+		{
+			GSMessageBoxOk(TheGameText->fetch("GUI:Error"), TheGameText->fetch("GUI:CouldNotTransferMap"));
+		}
 
 		void GenOnlinePopBackToLobby(void);
 		GenOnlinePopBackToLobby();
 		return;
 	}
 
-	// Force camera to update from config
-	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 6: the lobby's camera heights, as GO (false).
-	if (TheTacticalView != nullptr)
+	if (TheTacticalView != nullptr && TheGlobalData != nullptr)
+	{
+		// Force camera to update from config
 		TheTacticalView->setDefaultView(DEG_TO_RADF(TheGlobalData->m_cameraPitch),
 			DEG_TO_RADF(TheGlobalData->m_cameraYaw),
-			1.0f, false);
+			1.0f,
+			false);
+	}
 
 
 	// shutdown the top, but do not pop it off the stack
@@ -464,7 +475,7 @@ void GenOnlineGame::launchGame(void)
     	// Show map name in the match start communicator hint notification
 	{
         GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
-		if (pLobbyInterface != nullptr)
+		if (pLobbyInterface != nullptr && !TheGlobalData->m_headless)
 		{
 			LobbyEntry& currentLobby = pLobbyInterface->GetCurrentLobby();
 
@@ -476,9 +487,9 @@ void GenOnlineGame::launchGame(void)
             UnicodeString msg;
 #if defined(__ANDROID__)
             // GeneralsX @tweak Flux Build 06/12/2026 2.0 a phone has no F5 / INSERT (see GenOnlineSocialInterface.cpp)
-            msg.format(L"Map: %s\nTap the chat button to open the communicator.", from_utf8(strMapName).c_str());
+            msg.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineMatchCommunicatorHintTouch", L"Map: %s\nTap the chat button to open the communicator.").str(), from_utf8(strMapName).c_str());
 #else
-            msg.format(L"Map: %s\nPress F5 or INSERT to open the communicator.", from_utf8(strMapName).c_str());
+            msg.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GenOnlineMatchCommunicatorHint", L"Map: %s\nPress Tab for Diplomacy and Insert for Quick Options.").str(), from_utf8(strMapName).c_str());
 #endif
             GenOnlineShowNotificationBox(AsciiString::TheEmptyString, msg, false);
 		}

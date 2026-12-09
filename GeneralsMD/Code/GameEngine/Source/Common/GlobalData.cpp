@@ -668,6 +668,8 @@ GlobalData::GlobalData()
 #if defined(GENONLINE)
 	m_adaptiveQualityLevel = 0;
 	m_exportStats = FALSE;
+	m_botRunner = FALSE;
+	m_botRunnerPlaylistId = -1;
 #endif
 	m_checkForUpdates = TRUE;
 	m_windowed = 0;

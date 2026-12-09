@@ -54,8 +54,8 @@ list(REMOVE_ITEM GAMEENGINE_SRC
 set(GENERALS_ONLINE_ENABLE_P2P_TRANSPORT OFF)
 
 # The services the build uses when settings.client.json names none: live, test or dev.
-# Flux moves to GO's new service, which runs as "test" (api-test.generals.online) until GO's launch.
-set(GENONLINE_ENVIRONMENT "test" CACHE STRING "Default GO services of the build: live, test or dev")
+# Upgraded to v2026.12.1 live services (while still overridable via settings.client.json or cache).
+set(GENONLINE_ENVIRONMENT "live" CACHE STRING "Default GO services of the build: live, test or dev")
 set_property(CACHE GENONLINE_ENVIRONMENT PROPERTY STRINGS live test dev)
 if(NOT GENONLINE_ENVIRONMENT MATCHES "^(live|test|dev)$")
     message(FATAL_ERROR "GENONLINE_ENVIRONMENT must be live, test or dev")
@@ -65,7 +65,7 @@ string(TOUPPER "${GENONLINE_ENVIRONMENT}" _flux_go_env_upper)
 # GO's client reports its YYYY.MM.PATCH compatibility version (from GitReleaseTag) to the GO service and names its
 # data packs with it (genonline_<game>@<version>.gpk). GO takes it from `git describe --match v[0-9]*`; Flux's tags
 # are Flux versions, so the build pins the GO release whose client code Flux carries.
-set(FLUX_GENONLINE_RELEASE_TAG "v2026.11.0-rc.4" CACHE STRING "GeneralsOnline client release Flux's GO code comes from")
+set(FLUX_GENONLINE_RELEASE_TAG "v2026.12.1" CACHE STRING "GeneralsOnline client release Flux's GO code comes from")
 
 include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/monocypher.cmake)
 include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/stb.cmake)

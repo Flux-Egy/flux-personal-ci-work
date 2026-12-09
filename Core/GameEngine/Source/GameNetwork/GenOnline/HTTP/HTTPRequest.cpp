@@ -164,7 +164,7 @@ void HTTPRequest::InvokeCallbackIfComplete()
 #if defined(ARTIFICIAL_DELAY_HTTP_REQUESTS)
 void HTTPRequest::SetWaitingDelay(CURLcode result)
 {
-	m_timeRequestComplete = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::utc_clock::now().time_since_epoch()).count();
+	m_timeRequestComplete = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 	m_pendingCURLCode = result;
 }
 
@@ -172,7 +172,7 @@ bool HTTPRequest::InvokeDelayAction()
 {
 	if (m_timeRequestComplete != -1)
 	{
-		int64_t currTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::utc_clock::now().time_since_epoch()).count();
+		int64_t currTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 		if (currTime - m_timeRequestComplete > 2000)
 		{
 			m_timeRequestComplete = -1;
@@ -375,6 +375,15 @@ void HTTPRequest::PlatformStartRequest()
 	option(CURLOPT_TIMEOUT_MS, remaining);
 	option(CURLOPT_IPRESOLVE, static_cast<long>(m_protover == EIPProtocolVersion::FORCE_IPV4 ? CURL_IPRESOLVE_V4 :
 		m_protover == EIPProtocolVersion::FORCE_IPV6 ? CURL_IPRESOLVE_V6 : CURL_IPRESOLVE_WHATEVER));
+	// Mobile 4G/5G/Wi-Fi optimization: disable Nagle stalls and enable CGNAT keep-alive without altering wire headers.
+	option(CURLOPT_TCP_NODELAY, 1L);
+	option(CURLOPT_TCP_KEEPALIVE, 1L);
+#ifdef CURLOPT_TCP_KEEPIDLE
+	curl_easy_setopt(m_pCURL, CURLOPT_TCP_KEEPIDLE, 20L);
+#endif
+#ifdef CURLOPT_TCP_KEEPINTVL
+	curl_easy_setopt(m_pCURL, CURLOPT_TCP_KEEPINTVL, 10L);
+#endif
 	option(CURLOPT_HTTPHEADER, headers);
 
 	if (m_httpVerb == EHTTPVerb::HTTP_VERB_POST || m_httpVerb == EHTTPVerb::HTTP_VERB_PUT || m_httpVerb == EHTTPVerb::HTTP_VERB_DELETE || m_httpVerb == EHTTPVerb::HTTP_VERB_PATCH)

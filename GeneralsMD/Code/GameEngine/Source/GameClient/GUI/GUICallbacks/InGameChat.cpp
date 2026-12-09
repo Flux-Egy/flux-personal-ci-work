@@ -30,6 +30,8 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include <wctype.h>
+
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
 #include "GameClient/DisconnectMenu.h"
@@ -39,6 +41,10 @@
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GameText.h"
+#if defined(GENONLINE)
+#include "GameClient/GUI/ChatCompletionSets.h"
+#include "GameClient/GenOnlineWhisper.h"
+#endif
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/LanguageFilter.h"
@@ -46,23 +52,40 @@
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/NetworkInterface.h"
 #if defined(GENONLINE)
-#include "GameNetwork/GenOnline/GenOnlineModeration.h"	// GeneralsX @feature Flux Build 05/12/2026 GO port: match chat moderation
+#include "GameNetwork/GenOnline/GenOnlineGame.h"
+extern GenOnlineGame* TheGenOnlineGame;
+#include "GameNetwork/GenOnline/GenOnlineModeration.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeDirectMessages.h"
+#include "GameClient/GenOnlineMenus.h"
 #endif
+#if defined(GENERALS_ONLINE)
 #include "GameNetwork/GeneralsOnline/NGMPGame.h"
 extern NGMPGame* TheNGMPGame;
+#endif
 
 static GameWindow *chatWindow = nullptr;
 static GameWindow *chatTextEntry = nullptr;
 static GameWindow *chatTypeStaticText = nullptr;
 static UnicodeString s_savedChat;
 static InGameChatType inGameChatType;
+#if defined(GENONLINE)
+static ChatTabCycler s_inGameChatCycler;
+static int64_t s_whisperPeer = -1;
+static UnicodeString s_whisperName;
+#endif
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 void ShowInGameChat( Bool immediate )
 {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 A replay opens the chat line only in whisper mode.
+	if (TheGameLogic->isInReplayGame() && s_whisperPeer < 0)
+		return;
+#else
 	if (TheGameLogic->isInReplayGame())
 		return;
+#endif
 
 	if (TheInGameUI->isQuitMenuVisible())
 		return;
@@ -86,10 +109,16 @@ void ShowInGameChat( Bool immediate )
 		static NameKeyType textEntryChatID = TheNameKeyGenerator->nameToKey( "InGameChat.wnd:TextEntryChat" );
 		chatTextEntry = TheWindowManager->winGetWindowFromId( nullptr, textEntryChatID );
 		GadgetTextEntrySetText( chatTextEntry, UnicodeString::TheEmptyString );
+#if defined(GENONLINE)
+		GadgetTextEntrySetCompletionEnabled( chatTextEntry, TRUE );
+#endif
 
 		static NameKeyType chatTypeStaticTextID = TheNameKeyGenerator->nameToKey( "InGameChat.wnd:StaticTextChatType" );
 		chatTypeStaticText = TheWindowManager->winGetWindowFromId( nullptr, chatTypeStaticTextID );
 	}
+#if defined(GENONLINE)
+	s_inGameChatCycler.Reset();
+#endif
 	TheWindowManager->winSetFocus( chatTextEntry );
 	SetInGameChatType( INGAME_CHAT_EVERYONE );
 }
@@ -104,12 +133,18 @@ void ResetInGameChat()
 	chatTextEntry = nullptr;
 	chatTypeStaticText = nullptr;
 	s_savedChat.clear();
+#if defined(GENONLINE)
+	s_whisperPeer = -1;
+#endif
 }
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 void HideInGameChat( Bool immediate )
 {
+#if defined(GENONLINE)
+	s_whisperPeer = -1;
+#endif
 	if (chatWindow)
 	{
 		s_savedChat = GadgetTextEntryGetText( chatTextEntry );
@@ -127,12 +162,27 @@ void HideInGameChat( Bool immediate )
 void SetInGameChatType( InGameChatType chatType )
 {
 	inGameChatType = chatType;
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 Whisper mode keeps its label until the line closes.
+	if (chatTypeStaticText && s_whisperPeer >= 0)
+	{
+		UnicodeString label;
+		label.format(L"To %ls:", s_whisperName.str());
+		GadgetStaticTextSetText( chatTypeStaticText, label );
+		return;
+	}
+#endif
 	if (chatTypeStaticText)
 	{
 		switch (inGameChatType)
 		{
 		case INGAME_CHAT_EVERYONE:
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 02/12/2026 An observer with chat.observer_everyone reaches the players too.
+			if (ThePlayerList->getLocalPlayer()->isPlayerActive() || LocalObserverChatsToEveryone())
+#else
 			if (ThePlayerList->getLocalPlayer()->isPlayerActive())
+#endif
 				GadgetStaticTextSetText( chatTypeStaticText, TheGameText->fetch("Chat:Everyone") );
 			else
 				GadgetStaticTextSetText( chatTypeStaticText, TheGameText->fetch("Chat:Observers") );
@@ -214,20 +264,19 @@ Bool handleInGameSlashCommands(UnicodeString uText)
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 #if defined(GENONLINE)
-// GeneralsX @feature Flux Build 05/12/2026 GO port phase 6: GO's SendInGameChatLine / SubmitInGameChatLine
-// (genonline-client v2026.11.0-rc.4, GPL). A moderator mute holds the line back; slots map to players by slot index;
-// the line goes out as written (each receiver filters, GenOnlineModeration); the service gets a copy for moderation.
-static void gxSendInGameChatLine( UnicodeString msg, InGameChatType chatType )
+static void SendInGameChatLine( UnicodeString msg, InGameChatType chatType )
 {
+	// GenOnline @feature arcticdolphin 28/11/2026 A moderator mute holds back the in-game lines of an online game.
 	const std::wstring blockedText = OwnMatchChatBlockedText();
 	if (!blockedText.empty())
 	{
-		TheInGameUI->message(L"%ls", blockedText.c_str());
+		TheInGameUI->messageNoFormat( UnicodeString(blockedText.c_str()) );
 		return;
 	}
 
 	const Player *localPlayer = ThePlayerList->getLocalPlayer();
 	Int playerMask = 0;
+
 	for (Int i=0; i<MAX_SLOTS; ++i)
 	{
 		const Player *player = ThePlayerList->getPlayerFromSlotIndex(i);
@@ -253,8 +302,10 @@ static void gxSendInGameChatLine( UnicodeString msg, InGameChatType chatType )
 	}
 	if (TheNetwork == nullptr)
 		return;
+	// GenOnline @feature arcticdolphin 28/11/2026 A sent line goes out as written and each receiver decides the filter.
 	TheNetwork->sendChat(msg, playerMask);
 
+	// GenOnline @feature arcticdolphin 28/11/2026 The service gets a copy of each sent line for moderation after the line went out.
 	GenOnlineRealtime::MatchChatScope scope = GenOnlineRealtime::MatchChatScope::Everyone;
 	if (chatType == INGAME_CHAT_ALLIES)
 		scope = GenOnlineRealtime::MatchChatScope::Allies;
@@ -263,20 +314,121 @@ static void gxSendInGameChatLine( UnicodeString msg, InGameChatType chatType )
 	MirrorMatchChatLine(msg.str(), scope, playerMask);
 }
 
-// A chat line from outside the chat box (GO's local API): same path as a typed line.
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+void GenOnlineWhisperOpen( int64_t peerID )
+{
+	if (TheGameLogic == nullptr || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame())
+		return;
+	if (GenOnlineIsPrivateMessageBlockedInMatch( peerID ))
+	{
+		TheInGameUI->messageNoFormat( UnicodeString(GenOnlineRealtime::MATCH_PRIVATE_MESSAGE_TEXT) );
+		return;
+	}
+
+	GenOnlineWhisperPeerName( peerID, s_whisperName );
+	s_whisperPeer = peerID;
+	ShowInGameChat( FALSE );
+	if (!IsInGameChatActive())
+		s_whisperPeer = -1;
+}
+
+void GenOnlineMatchChatOpen( Int chatType )
+{
+	if (TheGameLogic == nullptr || !TheGameLogic->isInMultiplayerGame() || TheGameLogic->isInReplayGame())
+		return;
+
+	s_whisperPeer = -1;
+	ShowInGameChat( FALSE );
+	SetInGameChatType( (InGameChatType)chatType );
+}
+
+static void EnterWhisperMode( int64_t peerID, const std::wstring& name )
+{
+	s_whisperPeer = peerID;
+	s_whisperName = UnicodeString(name.c_str());
+	SetInGameChatType( inGameChatType );
+}
+
+// Handles /w, /r and the lines of whisper mode. Returns TRUE when the line was consumed and sets stayOpen when the entry stays open.
+static Bool HandleWhisperEntry( const UnicodeString& msg, Bool& stayOpen )
+{
+	stayOpen = s_whisperPeer >= 0;
+	std::wstring command, name, body;
+	if (!ParseWhisperCommand( std::wstring(msg.str()), command, name, body ))
+	{
+		if (s_whisperPeer < 0)
+			return FALSE;
+		if (msg.isEmpty())
+		{
+			stayOpen = FALSE;
+			return TRUE;
+		}
+		if (!handleInGameSlashCommands(msg))
+			GenOnlineWhisperSend( s_whisperPeer, msg );
+		return TRUE;
+	}
+
+	int64_t peerID = -1;
+	std::wstring peerName;
+	if (command == L"r")
+	{
+		if (!GenOnlineWhisperLastPeer( peerID, peerName ))
+		{
+			TheInGameUI->messageNoFormat( UnicodeString(L"Nobody has sent you a private message yet.") );
+			return TRUE;
+		}
+	}
+	else if (name.empty())
+	{
+		TheInGameUI->messageNoFormat( UnicodeString(L"Use /w name text to send a private message.") );
+		return TRUE;
+	}
+	else if (!GenOnlineWhisperFindPeer( name, peerID, peerName ))
+	{
+		UnicodeString unknown;
+		unknown.format(L"No friend or conversation named %ls.", name.c_str());
+		TheInGameUI->messageNoFormat( unknown );
+		return TRUE;
+	}
+	if (GenOnlineIsPrivateMessageBlockedInMatch( peerID ))
+	{
+		TheInGameUI->messageNoFormat( UnicodeString(GenOnlineRealtime::MATCH_PRIVATE_MESSAGE_TEXT) );
+		stayOpen = FALSE;
+		return TRUE;
+	}
+
+	if (body.empty())
+	{
+		EnterWhisperMode( peerID, peerName );
+		stayOpen = TRUE;
+	}
+	else
+	{
+		GenOnlineWhisperSend( peerID, UnicodeString(body.c_str()) );
+	}
+	return TRUE;
+}
+
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
 Bool SubmitInGameChatLine( const UnicodeString& text, InGameChatType chatType )
 {
 	if (TheGameLogic == nullptr || TheGameLogic->isInReplayGame() || !TheGameLogic->isInMultiplayerGame())
 		return FALSE;
-	if (TheNetwork == nullptr || ThePlayerList == nullptr || ThePlayerList->getLocalPlayer() == nullptr)
+	if (TheGenOnlineGame == nullptr || TheNetwork == nullptr || ThePlayerList == nullptr || ThePlayerList->getLocalPlayer() == nullptr)
 		return FALSE;
+
 	UnicodeString msg = text;
 	msg.trim();
 	if (msg.isEmpty())
 		return FALSE;
+
+	// same order as the typed line: slash commands first
 	if (handleInGameSlashCommands(msg))
 		return TRUE;
-	gxSendInGameChatLine( msg, chatType );
+
+	SendInGameChatLine( msg, chatType );
 	return TRUE;
 }
 #endif
@@ -286,11 +438,7 @@ void ToggleInGameChat( Bool immediate )
 	// GeneralsX @bugfix Flux Build v1.2.7 28/10/2026 A single Return press reaches
 	// this function more than once: the entry gadget's GEM_EDIT_DONE sends and
 	// hides, the same key's MSG_META_CHAT_EVERYONE toggles again, and
-	// AndroidTextEditor::pump() delivers its own GEM_EDIT_DONE afterwards. The
-	// old justHid flag was consumed by the second call, so the third call
-	// re-opened the chat with empty text. Ignore every toggle for the rest of
-	// the frame in which a message was sent; a genuine re-open on a later frame
-	// is not swallowed.
+	// AndroidTextEditor::pump() delivers its own GEM_EDIT_DONE afterwards.
 	static UnsignedInt s_lastChatSendFrame = 0;
 	static Bool s_sentChatThisFrame = FALSE;
 	const UnsignedInt currentFrame = TheGameLogic->getFrame();
@@ -298,12 +446,21 @@ void ToggleInGameChat( Bool immediate )
 		return;
 	s_sentChatThisFrame = FALSE;
 
+#if defined(GENONLINE)
+	const Bool whispering = s_whisperPeer >= 0;
+	if (TheGameLogic->isInReplayGame() && !whispering)
+		return;
+
+	if (TheGenOnlineGame == nullptr && !whispering)
+#elif defined(GENERALS_ONLINE)
 	if (TheGameLogic->isInReplayGame())
 		return;
 
-#if defined(GENERALS_ONLINE)
 	if (TheNGMPGame == nullptr)
 #else
+	if (TheGameLogic->isInReplayGame())
+		return;
+
 	if (!TheGameInfo->isMultiPlayer() && TheGlobalData->m_netMinPlayers)
 #endif
 		return;
@@ -320,21 +477,43 @@ void ToggleInGameChat( Bool immediate )
 				// Send what is there, clear it out, and hide the window
 				UnicodeString msg = GadgetTextEntryGetText( chatTextEntry );
 				msg.trim();
-				if (!msg.isEmpty() && !handleInGameSlashCommands(msg))
 #if defined(GENONLINE)
+				Bool stayOpen = FALSE;
+				if (HandleWhisperEntry( msg, stayOpen ))
 				{
-					gxSendInGameChatLine( msg, inGameChatType );	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 6
+					GadgetTextEntrySetText( chatTextEntry, UnicodeString::TheEmptyString );
+					if (stayOpen)
+					{
+						TheWindowManager->winSetFocus( chatTextEntry );
+						if (!TheGameLogic->isInReplayGame())
+						{
+							s_lastChatSendFrame = currentFrame;
+							s_sentChatThisFrame = TRUE;
+						}
+					}
+					else
+					{
+						HideInGameChat( immediate );
+						if (!TheGameLogic->isInReplayGame())
+						{
+							s_lastChatSendFrame = currentFrame;
+							s_sentChatThisFrame = TRUE;
+						}
+					}
+					return;
 				}
-#else
+#endif
+				if (!msg.isEmpty() && !handleInGameSlashCommands(msg))
 				{
+#if defined(GENONLINE)
+					SendInGameChatLine( msg, inGameChatType );
+#else
 					const Player *localPlayer = ThePlayerList->getLocalPlayer();
-					AsciiString playerName;
 					Int playerMask = 0;
 
 					for (Int i=0; i<MAX_SLOTS; ++i)
 					{
-						playerName.format("player%d", i);
-						const Player *player = ThePlayerList->findPlayerWithNameKey( TheNameKeyGenerator->nameToKey( playerName ) );
+						const Player *player = ThePlayerList->getPlayerFromSlotIndex(i);
 						if (player && localPlayer)
 						{
 							switch (inGameChatType)
@@ -357,14 +536,10 @@ void ToggleInGameChat( Bool immediate )
 					}
 					TheLanguageFilter->filterLine(msg);
 					fprintf(stderr, "GXCHAT: send type=%d (%d chars, mask=%08x)\n", (int)inGameChatType, msg.getLength(), playerMask);
-					// GeneralsX @tweak Flux Build v1.2.8 29/10/2026 In-game chat route:
-					// NetChatCommandMsg via TheNetwork->sendChat (matching PC client).
-					// GeneralsOnline lobby WebSocket is retained only as incoming fallback
-					// for chat arriving from out-of-game clients.
 					if (TheNetwork != nullptr)
 						TheNetwork->sendChat(msg, playerMask);
-				}
 #endif
+				}
 				GadgetTextEntrySetText( chatTextEntry, UnicodeString::TheEmptyString );
 				HideInGameChat( immediate );
 				s_lastChatSendFrame = currentFrame;
@@ -417,6 +592,63 @@ WindowMsgHandledType InGameChatInput( GameWindow *window, UnsignedInt msg,
 
 }
 
+#if defined(GENONLINE)
+// ------------------------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------------------------
+static void BuildInGameChatCompletionContext( ChatCompletionContext& context, const std::wstring& text )
+{
+	// GenOnline @feature arcticdolphin 01/12/2026 The name after /w completes over friends and open conversations.
+	if (text.size() >= 3 && text[0] == L'/' && towlower(text[1]) == L'w' && text[2] == L' ')
+	{
+		GenOnlineWhisperNames(context.names);
+		return;
+	}
+
+	static ChatCommandRegistry s_commands;
+	static Bool s_commandsBuilt = FALSE;
+	if (!s_commandsBuilt)
+	{
+		BuildInGameChatCommands(s_commands);
+		s_commandsBuilt = TRUE;
+	}
+	context.commands = &s_commands;
+
+	if (TheGameInfo == nullptr)
+		return;
+
+	const Int localSlot = TheGameInfo->getLocalSlotNum();
+	for (Int i=0; i<MAX_SLOTS; ++i)
+	{
+		const GameSlot *slot = TheGameInfo->getConstSlot(i);
+		if (slot == nullptr || i == localSlot || !slot->isHuman())
+			continue;
+
+		AppendChatName(context.names, std::wstring(slot->getName().str()), std::wstring());
+	}
+}
+
+static void UpdateInGameChatCompletionHint()
+{
+	s_inGameChatCycler.Reset();
+	const std::wstring text = GadgetTextEntryGetText( chatTextEntry ).str();
+	ChatCompletionContext context;
+	BuildInGameChatCompletionContext(context, text);
+	GadgetTextEntrySetCompletionHint( chatTextEntry, UnicodeString(ChatCompletionHint(text, context).c_str()) );
+}
+
+static void CompleteInGameChat( Bool reverse )
+{
+	std::wstring text = GadgetTextEntryGetText( chatTextEntry ).str();
+	ChatCompletionContext context;
+	BuildInGameChatCompletionContext(context, text);
+	if (!s_inGameChatCycler.Complete(text, context, reverse != FALSE))
+		return;
+
+	GadgetTextEntrySetText( chatTextEntry, UnicodeString(text.c_str()) );
+	GadgetTextEntrySetCompletionHint( chatTextEntry, UnicodeString(ChatCompletionHint(text, context).c_str()) );
+}
+#endif
+
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 WindowMsgHandledType InGameChatSystem( GameWindow *window, UnsignedInt msg,
@@ -443,9 +675,34 @@ WindowMsgHandledType InGameChatSystem( GameWindow *window, UnsignedInt msg,
 			return MSG_HANDLED;
 		}
 
+#if defined(GENONLINE)
+		//---------------------------------------------------------------------------------------------
+		case GEM_UPDATE_TEXT:
+		{
+			if (chatTextEntry == nullptr || (GameWindow *)mData1 != chatTextEntry)
+				return MSG_IGNORED;
+
+			UpdateInGameChatCompletionHint();
+			break;
+		}
+
+		//---------------------------------------------------------------------------------------------
+		case GEM_TAB_COMPLETE:
+		{
+			if (chatTextEntry == nullptr || (GameWindow *)mData1 != chatTextEntry)
+				return MSG_IGNORED;
+
+			CompleteInGameChat( mData2 != 0 );
+			break;
+		}
+#endif
+
 		//---------------------------------------------------------------------------------------------
 		case GEM_EDIT_DONE:
 		{
+#if defined(GENONLINE)
+			s_inGameChatCycler.Reset();
+#endif
 			ToggleInGameChat();
 			//HideInGameChat();
 

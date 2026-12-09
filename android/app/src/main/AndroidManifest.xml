@@ -62,6 +62,11 @@
     <!-- GeneralsX @bugfix Android LAN: WifiManager.MulticastLock, held only while the
          LAN lobby/match is active, so Wi-Fi drivers don't filter LAN broadcasts. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- GeneralsX @feature Android online low-latency: WifiManager.WifiLock (API 29+
+         WIFI_MODE_FULL_LOW_LATENCY) held during online matches to prevent Wi-Fi
+         power-save latency spikes without modifying server wire settings. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- GeneralsX @bugfix Android port 10/07/2026 the sign-in flow backgrounds
          this app for the whole browser round-trip (open playgenerals.online,

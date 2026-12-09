@@ -45,6 +45,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/CriticalSection.h"
+#include <climits>
 
 #if defined(GENONLINE)
 #if defined(_WIN32) && !defined(WC_NO_BEST_FIT_CHARS)
@@ -97,12 +98,28 @@ inline char* skipNonWhitespace(char* p)
 }
 
 // -----------------------------------------------------
-AsciiString::AsciiString(const AsciiString& stringSrc) : m_data(stringSrc.m_data)
+AsciiString::AsciiString(const AsciiString& stringSrc) : m_data(nullptr)
 {
 	ScopedCriticalSection scopedCriticalSection(TheAsciiStringCriticalSection);
-	if (m_data)
-		++m_data->m_refCount;
+	shareBufferOf(stringSrc);
 	validate();
+}
+
+// -----------------------------------------------------
+// GenOnline @fix PR #88 (07/12/2026) The reference count is 16 bits. Past 65535 copies of one buffer it wrapped to
+// zero, and the next release freed a buffer still in use. A copy that would overflow takes its own buffer instead.
+void AsciiString::shareBufferOf(const AsciiString& stringSrc)
+{
+	if (stringSrc.m_data == nullptr)
+		return;
+	if (stringSrc.m_data->m_refCount == USHRT_MAX)
+	{
+		const char* src = stringSrc.m_data->peek();
+		ensureUniqueBufferOfSize(strlen(src) + 1, false, src, nullptr);
+		return;
+	}
+	m_data = stringSrc.m_data;
+	++m_data->m_refCount;
 }
 
 // -----------------------------------------------------
@@ -111,7 +128,6 @@ void AsciiString::validate() const
 {
 	if (!m_data) return;
 	DEBUG_ASSERTCRASH(m_data->m_refCount > 0, ("m_refCount is zero"));
-	DEBUG_ASSERTCRASH(m_data->m_refCount < 32000, ("m_refCount is suspiciously large"));
 	DEBUG_ASSERTCRASH(m_data->m_numCharsAllocated > 0, ("m_numCharsAllocated is zero"));
 //	DEBUG_ASSERTCRASH(m_data->m_numCharsAllocated < 1024, ("m_numCharsAllocated suspiciously large"));
 	DEBUG_ASSERTCRASH(strlen(m_data->peek())+1 <= m_data->m_numCharsAllocated,("str is too long (%d) for storage",strlen(m_data->peek())+1));
@@ -239,9 +255,7 @@ void AsciiString::set(const AsciiString& stringSrc)
 	if (&stringSrc != this)
 	{
 		releaseBuffer();
-		m_data = stringSrc.m_data;
-		if (m_data)
-			++m_data->m_refCount;
+		shareBufferOf(stringSrc);
 	}
 	validate();
 }

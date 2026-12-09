@@ -470,6 +470,10 @@ void GameLogic::reset()
 	m_inputEnabledMemory = TRUE;
 	m_mouseVisibleMemory = TRUE;
 	m_logicTimeScaleEnabledMemory = FALSE;
+	if (TheFramePacer != nullptr)
+	{
+		TheFramePacer->enableLogicTimeScale(FALSE);
+	}
 	pauseGameLogic(FALSE);
 	pauseGameInput(FALSE);
 

@@ -94,6 +94,7 @@
 #include "GameLogic/CrateSystem.h"
 #include "GameLogic/FPUControl.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/GenOnlineBotBridge.h"
 #include "GameNetwork/GeneralsOnline/NextGenMP_defines.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Object.h"
@@ -504,6 +505,10 @@ void GameLogic::reset()
 	m_inputEnabledMemory = TRUE;
 	m_mouseVisibleMemory = TRUE;
 	m_logicTimeScaleEnabledMemory = FALSE;
+	if (TheFramePacer != nullptr)
+	{
+		TheFramePacer->enableLogicTimeScale(FALSE);
+	}
 	pauseGameLogic(FALSE);
 	pauseGameInput(FALSE);
 
@@ -716,6 +721,14 @@ static void placeNetworkBuildingsForPlayer(Int slotNum, const GameSlot *pSlot, P
 // ------------------------------------------------------------------------------------------------
 LoadScreen *GameLogic::getLoadScreen( Bool loadingSaveGame )
 {
+#if defined(GENONLINE)
+	// The bot runner has no windows to show a load screen in.
+	if (TheGlobalData->m_botRunner)
+	{
+		return nullptr;
+	}
+#endif
+
 	switch (m_gameMode)
 	{
 	case GAME_SHELL:
@@ -891,9 +904,24 @@ static void populateRandomSideAndColor( GameInfo *game )
 		if (colorIdx < 0 || colorIdx >= TheMultiplayerSettings->getNumColors())
 		{
 			DEBUG_ASSERTCRASH(colorIdx == -1, ("Non-random bad color %d in slot %d", colorIdx, i));
+			// GenOnline @bugfix arcticdolphin 24/11/2026 A color outside the palette is drawn at random like an unset color so a bad lobby value cannot crash the match start.
+			colorIdx = -1;
+#if defined(GENONLINE)
+			// GenOnline @feature arcticdolphin 28/11/2026 An 8 slot game draws from the retail colours, and a slot shares a colour when every colour is taken.
+			const Int randomColors = GenOnlineColorCount(game);
+			Bool hasFreeColor = FALSE;
+			for (Int freeIdx = 0; freeIdx < randomColors && !hasFreeColor; ++freeIdx)
+				hasFreeColor = !game->isColorTaken(freeIdx);
+			if (!hasFreeColor)
+				colorIdx = i % randomColors;
+#endif
 			while (colorIdx == -1)
 			{
+#if defined(GENONLINE)
+				colorIdx = GameLogicRandomValue(0, randomColors-1);
+#else
 				colorIdx = GameLogicRandomValue(0, TheMultiplayerSettings->getNumColors()-1);
+#endif
 				if (game->isColorTaken(colorIdx))
 					colorIdx = -1;
 			}
@@ -2465,18 +2493,15 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 
 #if defined(GENONLINE)
 	// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline): an online load screen stays up at least 2 s so the players can read the
-	// Elo, armies and stats, and GO's first shell load screen holds for its credit.
+	// Elo, armies and stats.
 	const UnsignedInt loadCompleteTime = timeGetTime();
 	const UnsignedInt minLoadScreenDisplayTime = 2000;
 	const UnsignedInt minLoadScreenEndTime = isInInternetGame() ? (timeGetTime() + minLoadScreenDisplayTime) : 0;
-	Bool loadScreenHolds = m_loadScreen != nullptr && m_loadScreen->holdsAfterLoad();
-	while (!isProgressComplete() || (minLoadScreenEndTime != 0 && timeGetTime() < minLoadScreenEndTime) || loadScreenHolds)
+	while (!isProgressComplete() || (minLoadScreenEndTime != 0 && timeGetTime() < minLoadScreenEndTime))
 	{
 		updateLoadProgress(101); // keep greater then 100
 		testTimeOut();
-		// short sleeps while the credit holds keep its bar smooth
-		Sleep(loadScreenHolds ? 15 : 100);
-		loadScreenHolds = m_loadScreen != nullptr && m_loadScreen->holdsAfterLoad();
+		Sleep(100);
 	}
 
 	// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline): stay on the load screen until every player is ready to run frames, so nobody
@@ -2585,7 +2610,12 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 
 			DEBUG_LOG(("Start of a replay game %ls, %d", localPlayer->getPlayerDisplayName().str(), localPlayer->getPlayerIndex()));
 		}
+#if defined(GENONLINE)
+		// The bot runner has no control bar windows.
+		else if (!TheGlobalData->m_botRunner)
+#else
 		else
+#endif
 		{
 			TheControlBar->setControlBarSchemeByPlayer(localPlayer);
 			TheControlBar->initSpecialPowershortcutBar(localPlayer);
@@ -4700,6 +4730,10 @@ void GameLogic::update()
 		exitGame();
 	}
 	LocalApiLiveFrameEnd();
+#endif
+
+#if defined(GENONLINE)
+	GenOnlineBotBridge::update();
 #endif
 
 	// increment world time

@@ -131,6 +131,8 @@ public:
 	// GeneralsX @feature Flux Build 05/12/2026 GO port (GeneralsOnline genonline-client v2026.11.0-rc.4)
 	Int m_adaptiveQualityLevel;	///< GO's adaptive quality is not ported; stays 0
 	Bool m_exportStats;			///< export game stats as JSON alongside the replay file
+	Bool m_botRunner;			///< headless client that queues for quick match and plays the playlist given by -botRunner.
+	Int m_botRunnerPlaylistId;
 	AsciiString m_statsUrl;		///< URL to POST compressed stats JSON after export
 #endif
 

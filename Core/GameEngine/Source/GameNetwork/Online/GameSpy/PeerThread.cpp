@@ -1139,11 +1139,7 @@ void checkQR2Queries( PEER peer, SOCKET sock )
 {
 	static char indata[INBUF_LEN];
 	struct sockaddr_in saddr;
-#if defined(_WIN32)
 	int saddrlen = sizeof(struct sockaddr_in);
-#else
-	socklen_t saddrlen = sizeof(struct sockaddr_in); // GeneralsX @build Flux Build 05/12/2026 GO port: POSIX recvfrom takes socklen_t (Flux's fix in the old copy)
-#endif
 	fd_set set;
 	struct timeval timeout = {0,0};
 	int error;
@@ -1157,7 +1153,7 @@ void checkQR2Queries( PEER peer, SOCKET sock )
 		if (SOCKET_ERROR == error || 0 == error)
 			return;
 		//else we have data
-		error = recvfrom(sock, indata, INBUF_LEN - 1, 0, (struct sockaddr *)&saddr, &saddrlen);
+		error = recvfrom(sock, indata, INBUF_LEN - 1, 0, (struct sockaddr *)&saddr, (socklen_t *)&saddrlen);
 		if (error != SOCKET_ERROR)
 		{
 			indata[error] = '\0';

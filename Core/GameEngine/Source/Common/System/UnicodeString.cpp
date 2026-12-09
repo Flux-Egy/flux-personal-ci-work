@@ -45,6 +45,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/CriticalSection.h"
+#include <climits>
 
 
 // -----------------------------------------------------
@@ -211,12 +212,27 @@ void UnicodeString::validate() const
 #endif
 
 // -----------------------------------------------------
-UnicodeString::UnicodeString(const UnicodeString& stringSrc) : m_data(stringSrc.m_data)
+UnicodeString::UnicodeString(const UnicodeString& stringSrc) : m_data(nullptr)
 {
 	ScopedCriticalSection scopedCriticalSection(TheUnicodeStringCriticalSection);
-	if (m_data)
-		++m_data->m_refCount;
+	shareBufferOf(stringSrc);
 	validate();
+}
+
+// -----------------------------------------------------
+// GenOnline @fix PR #88 (07/12/2026) Same 16-bit reference count guard as AsciiString.
+void UnicodeString::shareBufferOf(const UnicodeString& stringSrc)
+{
+	if (stringSrc.m_data == nullptr)
+		return;
+	if (stringSrc.m_data->m_refCount == USHRT_MAX)
+	{
+		const WideChar* src = stringSrc.m_data->peek();
+		ensureUniqueBufferOfSize(wcslen(src) + 1, false, src, nullptr);
+		return;
+	}
+	m_data = stringSrc.m_data;
+	++m_data->m_refCount;
 }
 
 // -----------------------------------------------------
@@ -323,9 +339,7 @@ void UnicodeString::set(const UnicodeString& stringSrc)
 	if (&stringSrc != this)
 	{
 		releaseBuffer();
-		m_data = stringSrc.m_data;
-		if (m_data)
-			++m_data->m_refCount;
+		shareBufferOf(stringSrc);
 	}
 	validate();
 }

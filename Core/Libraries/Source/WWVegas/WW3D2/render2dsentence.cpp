@@ -46,7 +46,13 @@
 #include "d3d8gles.h"
 #include <chrono>
 #include <vector>
+#elif defined(GENONLINE) && !defined(_WIN32)
+#include <vector>
 #endif
+#if defined(GENONLINE) && !defined(_WIN32)
+#include <string>
+#endif
+#include <cmath>
 
 
 
@@ -362,6 +368,18 @@ static bool Contains_RTL( const WCHAR *text )
 // shaped, word-reordered copy in `buffer`.
 static const WCHAR *Prepare_RTL_Text( const WCHAR *text, std::vector<WCHAR> &buffer, bool *is_rtl )
 {
+#if defined(GENONLINE)
+	// GeneralsX @bugfix GenOnline 03/12/2026 Visually-ordered RTL text (from GenOnlineLayoutRtlText) carries
+	// SENTENCE_RTL_VISUAL so Prepare_RTL_Text / Mirror_RTL_Lines never double-reverse or strip marks.
+	if ( text != nullptr ) {
+		for ( const WCHAR *p = text; *p != 0; ++p ) {
+			if ( static_cast<uint16>(*p) == SENTENCE_RTL_VISUAL ) {
+				*is_rtl = false;
+				return text;
+			}
+		}
+	}
+#endif
 	*is_rtl = ( text != nullptr ) && Contains_RTL( text );
 	if ( !*is_rtl ) {
 		return text;
@@ -416,7 +434,34 @@ Render2DSentenceClass::Render2DSentenceClass () :
 	useHardWordWrap( false)
 {
 	Shader = Render2DClass::Get_Default_Shader ();
+#if defined(GENONLINE)
+	CurrentSpanColor = 0;
+	CurrentSpanStyle = 0;
+	SmallFont = nullptr;
+	BoldFont = nullptr;
+#endif
 }
+
+#if defined(GENONLINE)
+void
+Render2DSentenceClass::Set_Span_Fonts (FontCharsClass *small_font, FontCharsClass *bold_font)
+{
+	REF_PTR_SET (SmallFont, small_font);
+	REF_PTR_SET (BoldFont, bold_font);
+}
+
+FontCharsClass *
+Render2DSentenceClass::Span_Font () const
+{
+	if ((CurrentSpanStyle & SENTENCE_STYLE_SMALL) != 0 && SmallFont != nullptr) {
+		return SmallFont;
+	}
+	if ((CurrentSpanStyle & SENTENCE_STYLE_BOLD) != 0 && BoldFont != nullptr) {
+		return BoldFont;
+	}
+	return Font;
+}
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////
@@ -531,6 +576,10 @@ void Render2DSentenceClass::Flush_Recycled_Textures ()
 Render2DSentenceClass::~Render2DSentenceClass ()
 {
 	REF_PTR_RELEASE (Font);
+#if defined(GENONLINE)
+	REF_PTR_RELEASE (SmallFont);
+	REF_PTR_RELEASE (BoldFont);
+#endif
 	Reset ();
 
 	// GeneralsX @perf Android port 09/05/2026 Reset() salvaged this object's
@@ -979,12 +1028,21 @@ Render2DSentenceClass::Build_Textures ()
 //
 ////////////////////////////////////////////////////////////////////////////////////
 void
+#if defined(GENONLINE)
+Render2DSentenceClass::Draw_Sentence (uint32 color, bool useSpanColors)
+#else
 Render2DSentenceClass::Draw_Sentence (uint32 color)
+#endif
 {
 	Render2DClass *curr_renderer	= nullptr;
 	SurfaceClass *curr_surface		= nullptr;
 
 	DrawExtents.Set (0, 0, 0, 0);
+#if defined(GENONLINE)
+	if (useSpanColors) {
+		Boxes.Delete_All ();
+	}
+#endif
 
 	int offset = 0;
 	//
@@ -1056,6 +1114,26 @@ Render2DSentenceClass::Draw_Sentence (uint32 color)
 		RectClass screen_rect	= data.ScreenRect;
 		screen_rect					+= Location;
 		RectClass uv_rect			= data.UVRect;
+#if defined(GENONLINE)
+		// A span takes its red, green and blue from the marker and its alpha from the draw colour, so fading still applies.
+		const uint32 quad_color = (useSpanColors && data.SpanColor != 0) ? ((color & 0xFF000000) | (data.SpanColor & 0x00FFFFFF)) : color;
+		// Boxed chunks of one line join into one outline, which is left out when it does not fit the clip rect.
+		RectClass box_rect = data.BoxRect;
+		box_rect += Location;
+		const bool box_fits = !IsClippedEnabled || (box_rect.Left >= ClipRect.Left && box_rect.Right <= ClipRect.Right
+			&& box_rect.Top >= ClipRect.Top && box_rect.Bottom <= ClipRect.Bottom);
+		if (useSpanColors && (data.SpanStyle & SENTENCE_STYLE_BOX) != 0 && box_fits) {
+			const int last = Boxes.Count () - 1;
+			if (last >= 0 && Boxes[last].Rect.Top == box_rect.Top && box_rect.Left <= Boxes[last].Rect.Right + 1) {
+				Boxes[last].Rect += box_rect;
+			} else {
+				BoxStruct box;
+				box.Rect = box_rect;
+				box.Color = quad_color;
+				Boxes.Add (box);
+			}
+		}
+#endif
 
 		//
 		//	Clip the quad (as necessary)
@@ -1119,7 +1197,11 @@ Render2DSentenceClass::Draw_Sentence (uint32 color)
 			screen_rect.Right += offset*3;
 #endif
 			offset++;
+#if defined(GENONLINE)
+			curr_renderer->Add_Quad (screen_rect, uv_rect, quad_color);
+#else
 			curr_renderer->Add_Quad (screen_rect, uv_rect, color);
+#endif
 
 			//
 			//	Add this rectangle to the total draw extents
@@ -1181,6 +1263,33 @@ Render2DSentenceClass::Record_Sentence_Chunk (bool joins_next)
 		sentence_data.JoinsNext			= joins_next;
 		sentence_data.HasRTL				= ChunkHasRTL;
 		sentence_data.HasLTR				= ChunkHasLTR;
+#if defined(GENONLINE)
+		sentence_data.SpanColor				= CurrentSpanColor;
+		sentence_data.SpanStyle				= CurrentSpanStyle;
+		// A chunk of a span font sits on the baseline of the sentence font, and a boxed chunk centres its capitals on the capitals of the line.
+		FontCharsClass *span_font = Span_Font ();
+		if (span_font != Font) {
+			const float span_height = span_font->Get_Char_Height ();
+			if ((CurrentSpanStyle & SENTENCE_STYLE_BOX) != 0) {
+				const float line_caps_middle = (Font->Get_Char_Internal_Leading () + Font->Get_Char_Ascent ()) * 0.5F;
+				const float span_caps_middle = (span_font->Get_Char_Internal_Leading () + span_font->Get_Char_Ascent ()) * 0.5F;
+				sentence_data.ScreenRect.Top	+= floorf (line_caps_middle - span_caps_middle + 0.5F);
+			} else {
+				sentence_data.ScreenRect.Top	+= Font->Get_Char_Ascent () - span_font->Get_Char_Ascent ();
+			}
+			sentence_data.ScreenRect.Bottom	= sentence_data.ScreenRect.Top + span_height;
+			sentence_data.UVRect.Bottom		= TextureOffset.J + span_height;
+		}
+		// The outline keeps the height of the cell and splits the room outside the capitals evenly above and below them.
+		sentence_data.BoxRect = sentence_data.ScreenRect;
+		if ((CurrentSpanStyle & SENTENCE_STYLE_BOX) != 0) {
+			const int caps_top = span_font->Get_Char_Internal_Leading ();
+			const int caps_height = span_font->Get_Char_Ascent () - caps_top;
+			const int pad = max (1, (span_font->Get_Char_Height () - caps_height) / 2);
+			sentence_data.BoxRect.Top		= sentence_data.ScreenRect.Top + caps_top - pad;
+			sentence_data.BoxRect.Bottom	= sentence_data.ScreenRect.Top + caps_top + caps_height + pad;
+		}
+#endif
 
 		//
 		//	Add this information to our list
@@ -1319,6 +1428,10 @@ Render2DSentenceClass::Mirror_RTL_Lines (int *hkX, int *hkY)
 	for (int index = 0; index < count; index ++) {
 		SentenceData[index].ScreenRect.Left		+= delta[index];
 		SentenceData[index].ScreenRect.Right	+= delta[index];
+#if defined(GENONLINE)
+		SentenceData[index].BoxRect.Left		+= delta[index];
+		SentenceData[index].BoxRect.Right		+= delta[index];
+#endif
 	}
 
 	//	The hotkey letter is drawn separately at (hkX, hkY); move it with the chunk it was in.
@@ -1593,13 +1706,35 @@ void	Render2DSentenceClass::Build_Sentence_Centered (const WCHAR *text, int *hkX
 		}
 
 		for(int i = 0; i <= charCount; i++) {
+			const WCHAR *remaining_text = text;
 			WCHAR ch = *text++;
 			dontBlit = false;
+#if defined(GENONLINE)
+			const int span_length = Sentence_Span_Length (remaining_text);
+			if (span_length > 0) {
+				Record_Sentence_Chunk ();
+				Cursor.X			+= (TextureOffset.I - TextureStartX);
+				TextureStartX	= TextureOffset.I;
+				if (span_length == 4) {
+					CurrentSpanColor = 0xFF000000 | ((remaining_text[1] - SENTENCE_SPAN_CHANNEL) << 16) | ((remaining_text[2] - SENTENCE_SPAN_CHANNEL) << 8) | (remaining_text[3] - SENTENCE_SPAN_CHANNEL);
+				} else if (span_length == 2) {
+					CurrentSpanStyle = remaining_text[1] - SENTENCE_SPAN_CHANNEL;
+				} else if (static_cast<uint16>(remaining_text[0]) == SENTENCE_SPAN_RESET) {
+					CurrentSpanColor = 0;
+					CurrentSpanStyle = 0;
+				}
+				text = remaining_text + span_length;
+				i += span_length - 1;
+				continue;
+			}
+			FontCharsClass *Font = Span_Font ();
+#endif
 			//
 			//	Determine how much horizontal space this character requires
 			//
 			if(ParseHotKey && (ch == L'&') && (*text != 0) && (*text > L' ') && (*text != L'\n'))
 			{
+				remaining_text = text;
 				ch = *text++;
 				dontBlit = true;
 			}
@@ -1641,7 +1776,7 @@ void	Render2DSentenceClass::Build_Sentence_Centered (const WCHAR *text, int *hkX
 					//	Did the text extent completely off the texture?
 					//
 					if ((TextureOffset.J + char_height) >= CurrTextureSize) {
-						Allocate_New_Surface (text);
+						Allocate_New_Surface (remaining_text);
 					}
 				}
 			}
@@ -1735,6 +1870,7 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 	bool calcHotKeyX = false;
 	bool dontBlit = false;
 	Vector2i textureOffset = TextureOffset;
+	int currTextureSize = CurrTextureSize;
 
 
 	//
@@ -1760,13 +1896,44 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 	TextureStartX = TEXTURE_OFFSET;
 
 	float char_height = Font->Get_Char_Height ();
+#if defined(GENONLINE)
+	CurrentSpanColor = 0;
+	CurrentSpanStyle = 0;
+#endif
 
 	//
 	//	Loop over all the characters in the string
 	//
 	while (text != nullptr) {
+		// TheSuperHackers @fix The text still to be placed, starting at ch, so a new surface is sized for ch as well.
+		const WCHAR *remaining_text = text;
 		WCHAR ch = *text++;
 		dontBlit = false;
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 01/12/2026 A span marker ends the current chunk, takes no space and sets the colour of the chunks after it.
+		const int span_length = Sentence_Span_Length (remaining_text);
+		if (span_length > 0) {
+			if (!justCalcExtents) {
+				Record_Sentence_Chunk ();
+			}
+			Cursor.X			+= (TextureOffset.I - TextureStartX);
+			maxX				= max(maxX, Cursor.X);
+			TextureStartX	= TextureOffset.I;
+			if (span_length == 4) {
+				CurrentSpanColor = 0xFF000000 | ((remaining_text[1] - SENTENCE_SPAN_CHANNEL) << 16) | ((remaining_text[2] - SENTENCE_SPAN_CHANNEL) << 8) | (remaining_text[3] - SENTENCE_SPAN_CHANNEL);
+			} else if (span_length == 2) {
+				CurrentSpanStyle = remaining_text[1] - SENTENCE_SPAN_CHANNEL;
+			} else if (static_cast<uint16>(remaining_text[0]) == SENTENCE_SPAN_RESET) {
+				CurrentSpanColor = 0;
+				CurrentSpanStyle = 0;
+			}
+			text = remaining_text + span_length;
+			continue;
+		}
+		bool wrappedOnSpace = false;
+		// The local shadows the member so the glyphs below are measured and drawn with the font of their span.
+		FontCharsClass *Font = Span_Font ();
+#endif
 		//
 		//	Determine how much horizontal space this character requires
 		//
@@ -1778,6 +1945,7 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 			else
 				hotKeyPosX = Cursor.X + TextureOffset.I -TextureStartX;//TextureOffset.I;
 
+			remaining_text = text;
 			ch = *text++;
 			dontBlit = true;
 		}
@@ -1793,12 +1961,6 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 			if (!justCalcExtents)
 			{
 				Record_Sentence_Chunk (exceeded_texture_width && !encountered_break_char && !wordBiggerThenLine);
-			}
-			// GeneralsX @feature Android port 27/09/2026 The space that ended this chunk is blitted
-			// at the start of the next one; Mirror_RTL_Lines cuts it off there.
-			if (!justCalcExtents)
-			{
-				PendingLeadPad = (ch == L' ') ? char_spacing : 0;
 			}
 
 			//
@@ -1826,6 +1988,13 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 					const WCHAR *word	= text;
 					float word_width	= char_spacing;
 					while ((*word != 0) && (*word > L' ')) {
+#if defined(GENONLINE)
+						const int word_span_length = Sentence_Span_Length (word);
+						if (word_span_length > 0) {
+							word += word_span_length;
+							continue;
+						}
+#endif
 						if(ParseHotKey && (*word == L'&') && (*word+1 != 0) && (*word+1 > L' ') && (*word+1 != L'\n'))
 							*word++;
 						word_width += Font->Get_Char_Spacing (*word++);
@@ -1838,6 +2007,10 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 						Cursor.X = 0;
 						Cursor.Y += char_height;
 						calcHotKeyX = true;
+#if defined(GENONLINE)
+						// GenOnline @bugfix arcticdolphin 08/11/2026 The space a line wraps at is not drawn at the start of the next line
+						wrappedOnSpace = true;
+#endif
 					}
 				}
 
@@ -1849,6 +2022,17 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 			} else if (wordBiggerThenLine){ // we've entered this loop because we're greater then the wordwrap so we need to force a wordwrap
 				Cursor.X = 0;
 				Cursor.Y += char_height;
+			}
+
+			// GeneralsX @feature Android port 27/09/2026 The space that ended this chunk is blitted
+			// at the start of the next one; Mirror_RTL_Lines cuts it off there.
+			if (!justCalcExtents)
+			{
+#if defined(GENONLINE)
+				PendingLeadPad = (ch == L' ' && !wrappedOnSpace) ? char_spacing : 0;
+#else
+				PendingLeadPad = (ch == L' ') ? char_spacing : 0;
+#endif
 			}
 
 
@@ -1864,12 +2048,16 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 				//	Did the text extent completely off the texture?
 				//
 				if ((TextureOffset.J + char_height) >= CurrTextureSize) {
-					Allocate_New_Surface (text, justCalcExtents);
+					Allocate_New_Surface (remaining_text, justCalcExtents);
 				}
 			}
 		}
 
+#if defined(GENONLINE)
+		if (ch != L'\n' && !wrappedOnSpace) {
+#else
 		if (ch != L'\n' ) {
+#endif
 
 			//
 			//	Ensure the surface is locked
@@ -1928,6 +2116,10 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 	TextureOffset = textureOffset;
 	TextureStartX = textureStartX;
 
+	if (justCalcExtents) {
+		CurrTextureSize = currTextureSize;
+	}
+
 	if(hkX)
 		*hkX = hotKeyPosX;
 	if(hkX)
@@ -1963,6 +2155,11 @@ Render2DSentenceClass::Build_Sentence (const WCHAR *text, int *hkX, int *hkY)
 
 	if (Font == nullptr)
 		return;
+
+#if defined(GENONLINE)
+	CurrentSpanColor = 0;
+	CurrentSpanStyle = 0;
+#endif
 
 	// GeneralsX @feature Android port 27/09/2026 RTL text is shaped and put in visual word order
 	// before layout, and its lines mirrored after it (see Mirror_RTL_Lines).
@@ -2008,11 +2205,19 @@ FontCharsClass::FontCharsClass () :
 	FirstUnicodeChar( 0xFFFF ),
 	LastUnicodeChar( 0 ),
 	IsBold (false)
+#if defined(GENONLINE)
+	, CharInternalLeading (0)
+#if !defined(_WIN32)
+	, UIFontDataIndex (-1)
+#endif
+#endif
 {
 	AlternateUnicodeFont = nullptr;
 	::memset( ASCIICharArray, 0, sizeof (ASCIICharArray) );
 #if defined(SAGE_USE_FREETYPE) && !defined(_WIN32)
 	::memset( FTFallbackFaces, 0, sizeof (FTFallbackFaces) );
+	IsUIFont = false;
+#elif defined(GENONLINE)
 	IsUIFont = false;
 #endif
 }
@@ -2047,6 +2252,12 @@ FontCharsClass::~FontCharsClass ()
 const FontCharsClassCharDataStruct *
 FontCharsClass::Get_Char_Data (WCHAR ch)
 {
+#if !defined(_WIN32)
+	// GenOnline @fix PR #94: a 32-bit wchar_t can hold characters past the 16-bit glyph arrays (e.g. U+1F5A4)
+	if (static_cast<unsigned long>(ch) > 0xFFFF) {
+		ch = L'?';
+	}
+#endif
 	// GeneralsX @bugfix BenderAI/felipebraz 14/03/2026 Normalize to 16-bit code units to match legacy font array indexing on non-Windows wchar_t
 	const uint16 normalized_char = static_cast<uint16>(ch);
 	const WCHAR glyph = static_cast<WCHAR>(normalized_char);
@@ -2108,7 +2319,7 @@ Is_Span_Channel (WCHAR ch)
 int
 Sentence_Span_Length (const WCHAR *text)
 {
-	if (static_cast<uint16>(text[0]) == SENTENCE_SPAN_RESET) {
+	if (static_cast<uint16>(text[0]) == SENTENCE_SPAN_RESET || static_cast<uint16>(text[0]) == SENTENCE_RTL_VISUAL) {
 		return 1;
 	}
 	// A marker without its channels is skipped alone and resets the colour and style.
@@ -2130,7 +2341,7 @@ bool
 Sentence_Is_Span_Char (WCHAR ch)
 {
 	const uint16 c = static_cast<uint16>(ch);
-	return (c >= SENTENCE_SPAN_COLOR && c <= SENTENCE_SPAN_STYLE) || Is_Span_Channel (ch);
+	return (c >= SENTENCE_SPAN_COLOR && c <= SENTENCE_RTL_VISUAL) || Is_Span_Channel (ch);
 }
 #endif
 
@@ -2479,6 +2690,9 @@ FontCharsClass::Create_GDI_Font (const char *font_name)
 	::GetTextMetrics (MemDC, &text_metric);
 	CharHeight = text_metric.tmHeight;
 	CharAscent = text_metric.tmAscent;
+#if defined(GENONLINE)
+	CharInternalLeading = text_metric.tmInternalLeading;
+#endif
 	CharOverhang = text_metric.tmOverhang;
 	if (doingGenerals) {
 		CharOverhang = 0;
@@ -2839,6 +3053,105 @@ FontCharsClass::Locate_Font_FontConfig (const char *font_name)
 #endif // !(TARGET_OS_IPHONE || __ANDROID__)
 
 
+#if defined(GENONLINE)
+// GenOnline @feature arcticdolphin 08/11/2026 Retail UI faces and the GO UI faces they resolve to, GlobalLanguage.cpp registers the same faces.
+#ifndef FW_NORMAL
+#define FW_NORMAL 400
+#endif
+#ifndef FW_SEMIBOLD
+#define FW_SEMIBOLD 600
+#endif
+#ifndef FW_BOLD
+#define FW_BOLD 700
+#endif
+struct UIFontSubstituteStruct
+{
+	const char *	RetailFace;
+	const char *	Face;
+	int				Weight;
+};
+
+static const UIFontSubstituteStruct UIFontSubstitutes[] =
+{
+	{ "Arial", "IBM Plex Sans", FW_NORMAL },
+	{ "Times New Roman", "IBM Plex Sans", FW_NORMAL },
+	{ "Generals", "IBM Plex Sans Cond SmBld", FW_SEMIBOLD },
+};
+
+static const char * const UIFontBoldFace = "IBM Plex Sans";
+static bool UIFontSubstitution = false;
+
+void
+FontCharsClass::Set_UI_Font_Substitution (bool enable)
+{
+	UIFontSubstitution = enable;
+}
+
+static const UIFontSubstituteStruct *
+Find_UI_Font_Substitute (const char *font_name)
+{
+	if (!UIFontSubstitution || font_name == nullptr) {
+		return nullptr;
+	}
+
+	for (int index = 0; index < (int)(sizeof(UIFontSubstitutes) / sizeof(UIFontSubstitutes[0])); ++index) {
+		if (stricmp (font_name, UIFontSubstitutes[index].RetailFace) == 0) {
+			return &UIFontSubstitutes[index];
+		}
+	}
+
+	return nullptr;
+}
+
+#if !defined(_WIN32)
+struct UIFontDataStruct
+{
+	std::string Face;
+	int Weight = 0;
+	std::vector<unsigned char> Data;
+};
+
+static UIFontDataStruct UIFontData[8];
+static int UIFontDataCount = 0;
+
+bool
+FontCharsClass::Register_UI_Font_Data (const char *face, int weight, const void *data, int size)
+{
+	if (UIFontDataCount >= (int)(sizeof(UIFontData) / sizeof(UIFontData[0])) || face == nullptr || data == nullptr || size <= 0) {
+		return false;
+	}
+
+	UIFontDataStruct &entry = UIFontData[UIFontDataCount];
+	entry.Face = face;
+	entry.Weight = weight;
+	const unsigned char *bytes = static_cast<const unsigned char *>(data);
+	entry.Data.assign (bytes, bytes + size);
+	++UIFontDataCount;
+	return true;
+}
+
+// The registered file a retail face resolves to, the same face and weight the GDI path asks for, or -1.
+static int
+Find_UI_Font_Data (const char *font_name, bool is_bold)
+{
+	const UIFontSubstituteStruct *ui_font = Find_UI_Font_Substitute (font_name);
+	if (ui_font == nullptr) {
+		return -1;
+	}
+
+	const char *face = is_bold ? UIFontBoldFace : ui_font->Face;
+	const int weight = is_bold ? FW_BOLD : ui_font->Weight;
+	for (int index = 0; index < UIFontDataCount; ++index) {
+		if (stricmp (UIFontData[index].Face.c_str (), face) == 0 && UIFontData[index].Weight == weight) {
+			return index;
+		}
+	}
+
+	return -1;
+}
+#endif
+#endif
+
 ////////////////////////////////////////////////////////////////////////////////////
 //
 //	Create_Freetype_Font
@@ -2859,12 +3172,25 @@ FontCharsClass::Create_Freetype_Font (const char *font_name)
 	// GeneralsX @feature Flux Build 05/12/2026 v1.5 12225 The GeneralsOnline UI font, as its PC client
 	// does it (GenOnline UIFontSubstitutes, render2dsentence.cpp): Arial and Times New Roman draw with
 	// IBM Plex Sans, Generals with IBM Plex Sans Condensed SemiBold, and every bold request with IBM
-	// Plex Sans Bold. When the font files are missing the retail faces stay.
+	// Plex Sans Bold. Also supports upstream Register_UI_Font_Data from VFS/.big (#73).
 	IsUIFont = false;
-#if (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__ANDROID__)
-	const char *ui_font_path = Locate_UI_Font( font_name );
-#else
 	const char *ui_font_path = nullptr;
+#if defined(GENONLINE)
+	UIFontDataIndex = Find_UI_Font_Data(font_name, IsBold);
+	if (UIFontDataIndex >= 0) {
+		const std::vector<unsigned char> &ui_font_data = UIFontData[UIFontDataIndex].Data;
+		if (FT_New_Memory_Face(FTLibrary, ui_font_data.data(), static_cast<FT_Long>(ui_font_data.size()), 0, &FTFace) == 0) {
+			IsUIFont = true;
+		} else {
+			FTFace = nullptr;
+			UIFontDataIndex = -1;
+		}
+	}
+#endif
+#if (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__ANDROID__)
+	if ( !IsUIFont ) {
+		ui_font_path = Locate_UI_Font( font_name );
+	}
 #endif
 
 	//
@@ -2883,23 +3209,23 @@ FontCharsClass::Create_Freetype_Font (const char *font_name)
 	int font_height = FT_MulDiv( PointSize, dotsPerInch, 72 );
 
 	//
-	//	Locate the font file using Fontconfig
+	//	Load the font face (registered memory face already loaded when IsUIFont == true)
 	//
-	const char *font_path = ui_font_path != nullptr ? ui_font_path : Locate_Font_FontConfig( font_name );
-	if ( font_path == nullptr ) {
-		FT_Done_FreeType( FTLibrary );
-		FTLibrary = nullptr;
-		return false;
-	}
+	const char *font_path = nullptr;
+	if ( FTFace == nullptr ) {
+		font_path = ui_font_path != nullptr ? ui_font_path : Locate_Font_FontConfig( font_name );
+		if ( font_path == nullptr ) {
+			FT_Done_FreeType( FTLibrary );
+			FTLibrary = nullptr;
+			return false;
+		}
 
-	//
-	//	Load the font face
-	//
-	error = FT_New_Face( FTLibrary, font_path, 0, &FTFace );
-	if ( error != 0 ) {
-		FT_Done_FreeType( FTLibrary );
-		FTLibrary = nullptr;
-		return false;
+		error = FT_New_Face( FTLibrary, font_path, 0, &FTFace );
+		if ( error != 0 ) {
+			FT_Done_FreeType( FTLibrary );
+			FTLibrary = nullptr;
+			return false;
+		}
 	}
 
 	//
@@ -2936,7 +3262,7 @@ FontCharsClass::Create_Freetype_Font (const char *font_name)
 	// GeneralsX @bugfix fbraz 03/06/2026 Log FreeType font details for Cyrillic font issue
 	{
 		GX_TRACE("[GX-ISSUE144] Freetype path=%s name=%s family=%s num_glyphs=%ld has_Cyrillic_Caps=%s\n",
-			font_path,
+			font_path ? font_path : "<memory>",
 			font_name,
 			FTFace->family_name ? FTFace->family_name : "<null>",
 			FTFace->num_glyphs,
@@ -3051,9 +3377,10 @@ FontCharsClass::Store_Freetype_Char (WCHAR ch)
 	}
 
 	//
-	//	Calculate character width (advance + overlap)
+	//	Calculate character width (rounded nearest pixel as GDI does + overlap)
 	//
-	unsigned int char_width = glyph->advance.x >> 6;
+	const long rounded_advance = (glyph->advance.x > 0) ? ((glyph->advance.x + 32) >> 6) : 0;
+	unsigned int char_width = (unsigned int)rounded_advance;
 
 	//
 	//	Sometimes bitmap is wider than advancement (fix it)
@@ -3141,7 +3468,7 @@ FontCharsClass::Store_Freetype_Char (WCHAR ch)
 	// Guard against a zero advance (some glyphs legitimately have none, and
 	// zero would mean "unset" to Get_Char_Spacing) by leaving it unset so the
 	// legacy formula still applies.
-	char_data->Advance = (short)(glyph->advance.x >> 6);
+	char_data->Advance = (short)rounded_advance;
 	char_data->Buffer = BufferList[BufferList.Count() - 1]->Buffer + CurrPixelOffset;
 
 	//

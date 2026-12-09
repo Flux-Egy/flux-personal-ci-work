@@ -30,7 +30,7 @@
 #include <openssl/sha.h>
 #include <spawn.h>
 #include <sys/wait.h>
-#if !defined(__APPLE__)
+#if !defined(__APPLE__) && !defined(__ANDROID__)
 #include <sys/random.h>
 #endif
 extern char** environ;
@@ -41,6 +41,7 @@ extern char** environ;
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GenOnline/HTTP/HTTPManager.h"
 #include "GameNetwork/GenOnline/HTTP/HTTPRequest.h"
+#include "GameNetwork/GenOnline/ServiceEndpointPolicy.h"
 
 #if defined(_WIN32)
 #pragma comment(lib, "ws2_32.lib")
@@ -432,7 +433,7 @@ void GenOnlineSignIn::WithDiscovery(const std::string& origin, int attempt, std:
 				return;
 			}
 			OpenIdConfiguration configuration;
-			if (!ParseOpenIdConfiguration(strBody, origin, configuration, result.error))
+			if (!ParseOpenIdConfiguration(strBody, origin, ServiceConnection::SignInIssuer(origin), configuration, result.error))
 			{
 				Finish(attempt, result);
 				return;
@@ -484,9 +485,7 @@ void GenOnlineSignIn::OpenBrowser(int attempt)
 	const std::string url = BuildAuthorizeUrl(m_discovery.authorization_endpoint, GENONLINE_CLIENT_ID, m_redirectUri, m_state, challenge, m_promptLogin);
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[SignIn] Opening the browser sign-in, listening on port %d", m_listener->Port());
 #if defined(__ANDROID__)
-	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 2: Android has no xdg-open; ShellExecuteA is SDL_OpenURL
-	// there (genonline_compat.h), which hands the page to the phone's browser. The game keeps running in the background
-	// (SDL_HINT_ANDROID_BLOCK_ON_PAUSE 0, SDL3Main.cpp), so the loopback listener answers the browser's return.
+	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 2: Android has no xdg-open; ShellExecuteA is SDL_OpenURL.
 	ShellExecuteA(NULL, "open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
 #elif !defined(_WIN32)
 	// The desktop opens the sign-in page in the default browser.
@@ -495,9 +494,10 @@ void GenOnlineSignIn::OpenBrowser(int attempt)
 #else
 	const char* opener = "xdg-open";
 #endif
-	char* const arguments[] = { const_cast<char*>(opener), const_cast<char*>(url.c_str()), nullptr };
+	// GenOnline @fix bobtista 05/12/2026 Start the opener in the background through the shell, which exits at once, so an opener that waits for the browser cannot block the game.
+	char* const arguments[] = { const_cast<char*>("/bin/sh"), const_cast<char*>("-c"), const_cast<char*>("\"$0\" \"$1\" >/dev/null 2>&1 &"), const_cast<char*>(opener), const_cast<char*>(url.c_str()), nullptr };
 	pid_t child = 0;
-	if (posix_spawnp(&child, opener, nullptr, nullptr, arguments, environ) == 0)
+	if (posix_spawn(&child, "/bin/sh", nullptr, nullptr, arguments, environ) == 0)
 	{
 		int status = 0;
 		waitpid(child, &status, 0);

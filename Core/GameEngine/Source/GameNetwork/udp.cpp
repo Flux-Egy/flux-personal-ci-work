@@ -192,6 +192,13 @@ socklen_t namelen=sizeof(addr);
   retval=SetBlocking(FALSE);
   if (retval==-1)
     fprintf(stderr,"Couldn't set nonblocking mode!\n");
+#ifndef _WIN32
+  // Mark real-time game UDP packets with low-delay DSCP/TOS (IPTOS_LOWDELAY) for Wi-Fi WMM prioritization.
+  {
+    int tos = 0x10;
+    setsockopt(fd, IPPROTO_IP, IP_TOS, &tos, sizeof(tos));
+  }
+#endif
 
   return(OK);
 }

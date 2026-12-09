@@ -45,6 +45,7 @@
 #include <chrono>
 #if defined(GENONLINE)
 #include "GameNetwork/GenOnline/GenOnlineInit.h"	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 6: lobby camera heights
+#include "GameClient/GenOnlineInGamePanel.h"
 #endif
 #include "Common/GameUtility.h"
 #include "Common/GlobalData.h"
@@ -1255,6 +1256,11 @@ static void drawablePostDraw( Drawable *draw, void *userData )
 	Real FXPitch = TheTacticalView->getFXPitch();
 	if (draw->isDrawableEffectivelyHidden() || FXPitch < 0.0f)
 		return;
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 TOGGLE_ALL_INTERFACE hides the health bars and other unit icons with the interface.
+	if (GenOnlineInGamePanelIsInterfaceHidden())
+		return;
+#endif
 
 	Object* obj = draw->getObject();
 	const Int localPlayerIndex = rts::getObservedOrLocalPlayerIndex_Safe();

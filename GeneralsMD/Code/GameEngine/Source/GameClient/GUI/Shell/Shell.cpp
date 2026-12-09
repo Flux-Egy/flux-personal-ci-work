@@ -798,6 +798,13 @@ void Shell::doPush( AsciiString layoutFile )
 	{
 		fprintf(stderr, "ERROR: Shell::doPush() - failed to load layout '%s', aborting this push\n", layoutFile.str());
 		fflush(stderr);
+#if defined(GENONLINE)
+		WindowLayout *currentTop = top();
+		if (currentTop)
+		{
+			currentTop->runInit(nullptr);
+		}
+#endif
 		return;
 	}
 

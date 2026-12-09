@@ -85,5 +85,5 @@ protected:
 	UnsignedShort		m_lastCommandID;
 	UnsignedByte		m_lastPlayerID;
 	UnsignedByte		m_lastCommandType;
-	UnsignedByte		m_lastRelay;
+	SlotMaskType		m_lastRelay;
 };

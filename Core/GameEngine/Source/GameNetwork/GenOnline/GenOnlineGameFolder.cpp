@@ -12,6 +12,7 @@
 #include <windows.h>
 #if !defined(_WIN32)
 #include <filesystem>
+#include <strings.h>
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
@@ -58,12 +59,7 @@ namespace
 		return !usedDefault;
 	}
 
-	const wchar_t* MarkerOf(const char* game)
-	{
-		return strcmp(game, "generals") == 0 ? L"INI.big" : L"INIZH.big";
-	}
-
-	bool HasMarker(const std::wstring& folder, const char* game)
+	bool FileIn(const std::wstring& folder, const wchar_t* name)
 	{
 		if (folder.empty())
 		{
@@ -71,17 +67,71 @@ namespace
 		}
 #if !defined(_WIN32)
 		std::error_code error;
-		return std::filesystem::is_regular_file(std::filesystem::path(folder) / MarkerOf(game), error);
+		if (std::filesystem::is_regular_file(std::filesystem::path(folder) / name, error))
+		{
+			return true;
+		}
+		// Match the name without case like Windows does: Steam ships maps.big where the check asks for Maps.big.
+		// Compare the native bytes: a wide conversion throws on a file name that is not valid UTF-8.
+		const std::filesystem::path wanted(name);
+		std::filesystem::directory_iterator it(std::filesystem::path(folder), error);
+		for (; !error && it != std::filesystem::directory_iterator(); it.increment(error))
+		{
+			if (strcasecmp(it->path().filename().c_str(), wanted.c_str()) == 0 && it->is_regular_file(error))
+			{
+				return true;
+			}
+		}
+		return false;
 #else
 		std::wstring path = folder;
 		if (path.back() != L'\\' && path.back() != L'/')
 		{
 			path += L'\\';
 		}
-		path += MarkerOf(game);
+		path += name;
 		const DWORD attributes = GetFileAttributesW(path.c_str());
 		return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
 #endif
+	}
+
+	std::wstring Normalized(const std::wstring& folder)
+	{
+#if !defined(_WIN32)
+		std::error_code error;
+		const std::filesystem::path absolute = std::filesystem::absolute(std::filesystem::path(folder), error);
+		std::wstring full = error ? folder : absolute.lexically_normal().wstring();
+#else
+		wchar_t buffer[MAX_PATH];
+		const DWORD length = GetFullPathNameW(folder.c_str(), MAX_PATH, buffer, nullptr);
+		std::wstring full = (length > 0 && length < MAX_PATH) ? std::wstring(buffer, length) : folder;
+#endif
+		while (full.size() > 3 && (full.back() == L'\\' || full.back() == L'/'))
+		{
+			full.pop_back();
+		}
+		for (wchar_t& c : full)
+		{
+			c = c == L'/' ? L'\\' : static_cast<wchar_t>(towlower(c));
+		}
+		return full;
+	}
+
+	std::string Narrow(const std::wstring& wide)
+	{
+		const int length = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), (int)wide.size(), nullptr, 0, nullptr, nullptr);
+		std::string utf8(length > 0 ? length : 0, '\0');
+		if (length > 0)
+		{
+			WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), (int)wide.size(), &utf8[0], length, nullptr, nullptr);
+		}
+		return utf8;
+	}
+
+	std::vector<std::string>& Log()
+	{
+		static std::vector<std::string> lines;
+		return lines;
 	}
 
 	std::wstring ExecutableFolder()
@@ -160,16 +210,16 @@ namespace
 #endif
 	}
 
-	bool UseFolder(const std::wstring& folder, const char* game)
+	bool UseZeroHourFolder(const std::wstring& folder)
 	{
-		std::string ansi;
 #if defined(__ANDROID__)
 		// GeneralsX @build Flux Build 05/12/2026 GO port: the Flux launcher puts the game data in the app's own folder
 		// and starts the game there; GO's desktop search for an install folder must not move it.
-		(void)folder; (void)game; (void)ansi;
+		(void)folder;
 		return false;
 #else
-		return HasMarker(folder, game) && ToAnsi(folder, ansi) && rts::WorkingDirectory::setCustomWorkingDirectory(ansi.c_str());
+		std::string ansi;
+		return FileIn(folder, L"INIZH.big") && ToAnsi(folder, ansi) && rts::WorkingDirectory::setCustomWorkingDirectory(ansi.c_str());
 #endif
 	}
 }
@@ -209,30 +259,139 @@ namespace GenOnlineGameFolder
 		return GenOnlineClientFile::GameFolder(document, game);
 	}
 
-	bool HasArchives(const std::string& folderUtf8, const char* game)
+	std::string GeneralsFolderRejection(const std::wstring& folder, const std::wstring& zeroHourFolder)
 	{
-		return HasMarker(Widen(folderUtf8), game);
+		if (!zeroHourFolder.empty())
+		{
+			const std::wstring candidate = Normalized(folder);
+			const std::wstring zeroHour = Normalized(zeroHourFolder);
+			if (candidate == zeroHour)
+			{
+				return "same as the Zero Hour folder";
+			}
+			if (zeroHour.compare(0, candidate.size() + 1, candidate + L"\\") == 0)
+			{
+				return "contains the Zero Hour folder";
+			}
+		}
+		if (FileIn(folder, L"INIZH.big") || FileIn(folder, L"W3DZH.big"))
+		{
+			return "contains Zero Hour archives";
+		}
+		for (const wchar_t* required : {L"INI.big", L"Textures.big", L"W3D.big", L"Terrain.big", L"Maps.big"})
+		{
+			if (!FileIn(folder, required))
+			{
+				return "missing " + Narrow(required);
+			}
+		}
+		return std::string();
+	}
+
+	std::vector<GeneralsCandidate> GeneralsFolderOrder(bool zeroHour, const std::wstring& gameFolder, const std::wstring& configured, const std::wstring& registry, const std::wstring& steam)
+	{
+		std::vector<GeneralsCandidate> order;
+		if (zeroHour)
+		{
+#if defined(_WIN32)
+			order.push_back({"ZH_Generals folder", gameFolder.empty() ? gameFolder : gameFolder + L"\\ZH_Generals"});
+#else
+			// a backslash is part of the name off Windows, so join with the native separator
+			order.push_back({"ZH_Generals folder", gameFolder.empty() ? gameFolder : (std::filesystem::path(gameFolder) / L"ZH_Generals").wstring()});
+#endif
+		}
+		else
+		{
+			order.push_back({"executable folder", gameFolder});
+		}
+		order.push_back({"settings.client.json", configured});
+		order.push_back({"registry", registry});
+		order.push_back({"Steam", steam});
+		return order;
+	}
+
+	int PickGeneralsFolder(const std::vector<GeneralsCandidate>& order, const std::wstring& zeroHourFolder, std::string& ansi)
+	{
+		for (size_t i = 0; i < order.size(); ++i)
+		{
+			if (order[i].folder.empty())
+			{
+				continue;
+			}
+			const std::string reason = ToAnsi(order[i].folder, ansi) ? GeneralsFolderRejection(order[i].folder, zeroHourFolder) : "not representable in the system code page";
+			if (reason.empty())
+			{
+				return static_cast<int>(i);
+			}
+			Log().push_back(std::string("Generals folder rejected, ") + order[i].source + " " + Narrow(order[i].folder) + ": " + reason);
+		}
+		ansi.clear();
+		return -1;
+	}
+
+	const std::vector<std::string>& SelectionLog()
+	{
+		return Log();
+	}
+
+	int FindGeneralsFolderForZeroHour(std::string& ansi, const char*& source)
+	{
+#if !defined(_WIN32)
+		std::error_code error;
+		const std::filesystem::path cwd = std::filesystem::current_path(error);
+		const std::wstring gameFolder = error ? std::wstring() : cwd.wstring();
+#else
+		wchar_t cwd[MAX_PATH];
+		const DWORD length = GetCurrentDirectoryW(MAX_PATH, cwd);
+		const std::wstring gameFolder = (length > 0 && length < MAX_PATH) ? std::wstring(cwd, length) : std::wstring();
+#endif
+		AsciiString installPath;
+		std::wstring registry;
+		if (GetStringFromGeneralsRegistry("", "InstallPath", installPath) && !installPath.isEmpty())
+		{
+			const int wideLength = MultiByteToWideChar(CP_ACP, 0, installPath.str(), -1, nullptr, 0);
+			if (wideLength > 1)
+			{
+				registry.assign(wideLength - 1, L'\0');
+				MultiByteToWideChar(CP_ACP, 0, installPath.str(), -1, &registry[0], wideLength);
+			}
+		}
+		const std::vector<GeneralsCandidate> order = GeneralsFolderOrder(true, gameFolder, Widen(Configured("generals")), registry, SteamFolder("generals"));
+		const int index = PickGeneralsFolder(order, gameFolder, ansi);
+		source = index >= 0 ? order[index].source : nullptr;
+		return index;
 	}
 
 	const char* ChooseWorkingDirectory()
 	{
+#if defined(__ANDROID__)
+		return nullptr;
+#else
 		const char* game = RunningGameKey();
-		if (UseFolder(ExecutableFolder(), game))
+		if (strcmp(game, "generals") == 0)
+		{
+			const std::vector<GeneralsCandidate> order = GeneralsFolderOrder(false, ExecutableFolder(), Widen(Configured(game)), RegistryInstallFolder(), SteamFolder(game));
+			std::string ansi;
+			const int index = PickGeneralsFolder(order, std::wstring(), ansi);
+			return index >= 0 && rts::WorkingDirectory::setCustomWorkingDirectory(ansi.c_str()) ? order[index].source : nullptr;
+		}
+		if (UseZeroHourFolder(ExecutableFolder()))
 		{
 			return "executable folder";
 		}
-		if (UseFolder(Widen(Configured(game)), game))
+		if (UseZeroHourFolder(Widen(Configured(game))))
 		{
 			return "settings.client.json";
 		}
-		if (UseFolder(RegistryInstallFolder(), game))
+		if (UseZeroHourFolder(RegistryInstallFolder()))
 		{
 			return "registry";
 		}
-		if (UseFolder(SteamFolder(game), game))
+		if (UseZeroHourFolder(SteamFolder(game)))
 		{
 			return "Steam";
 		}
 		return nullptr;
+#endif
 	}
 }

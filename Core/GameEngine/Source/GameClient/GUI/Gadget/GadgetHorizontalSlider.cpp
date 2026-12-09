@@ -195,8 +195,8 @@ WindowMsgHandledType GadgetHorizontalSliderInput( GameWindow *window, UnsignedIn
 			}
 
 			// keep it all valid to the window
-			if( clickPos > x + size.x - childSize.x / 2 )
-				clickPos = x + size.y - childSize.x / 2;
+			if( clickPos > size.x - childSize.x / 2 )
+				clickPos = size.x - childSize.x / 2;
 			if( clickPos < childSize.x / 2 )
 				clickPos = childSize.x / 2;
 
@@ -337,6 +337,24 @@ WindowMsgHandledType GadgetHorizontalSliderSystem( GameWindow *window, UnsignedI
 			child->winGetPosition(&childRelativePos.x, &childRelativePos.y);
 			childCenter.x += childSize.x / 2;
 			childCenter.y += childSize.y / 2;
+
+			// Allow touch/mouse dragging directly on the slider track, not only on the small thumb button.
+			if( mData1 == (WindowMsgData)window )
+			{
+				Int maxRelX = size.x > childSize.x ? size.x - childSize.x : 0;
+				Int newRelX = mousex - x - childSize.x / 2;
+				if( newRelX < 0 ) newRelX = 0;
+				if( newRelX > maxRelX ) newRelX = maxRelX;
+#if defined(GENONLINE)
+				child->winSetPosition( newRelX, GadgetHorizontalSliderThumbTop( window, child ) );
+#else
+				child->winSetPosition( newRelX, HORIZONTAL_SLIDER_THUMB_POSITION );
+#endif
+				child->winGetScreenPosition( &childCenter.x, &childCenter.y );
+				child->winGetPosition( &childRelativePos.x, &childRelativePos.y );
+				childCenter.x += childSize.x / 2;
+				childCenter.y += childSize.y / 2;
+			}
 
 			//
 			// ignore drag attempts when the mouse is right or left of slider totally

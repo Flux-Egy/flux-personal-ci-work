@@ -87,6 +87,7 @@ W3DDisplayString::W3DDisplayString()
 	m_size.x = 0;
 	m_size.y = 0;
 	m_fontChanged = FALSE;
+	m_clipChanged = FALSE;
 	m_clipRegion.lo.x = 0;
 	m_clipRegion.lo.y = 0;
 	m_clipRegion.hi.x = 0;
@@ -194,7 +195,9 @@ void W3DDisplayString::draw( Int x, Int y, Color color, Color dropColor, Int xDr
 	// if our position has changed, or our colors have changed, or our
 	// text data has changed, we need to redo the texture quads
 	//
+	// TheSuperHackers @bugfix arcticdolphin 08/10/2026 Redo the quads when the clip region changes.
 	if( needNewPolys ||
+			m_clipChanged ||
 			x != m_textPos.x ||
 			y != m_textPos.y ||
 			color != m_currTextColor ||
@@ -206,6 +209,7 @@ void W3DDisplayString::draw( Int x, Int y, Color color, Color dropColor, Int xDr
 		m_textPos.y = y;
 		m_currTextColor = color;
 		m_currDropColor = dropColor;
+		m_clipChanged = FALSE;
 
 		// reset the quads
 		m_textRenderer.Reset_Polys();
@@ -216,9 +220,14 @@ void W3DDisplayString::draw( Int x, Int y, Color color, Color dropColor, Int xDr
 
 		// draw the text
 		m_textRenderer.Set_Location( Vector2( m_textPos.x, m_textPos.y ) );
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 01/12/2026 Colour spans apply to the text and not to its shadow.
+		m_textRenderer.Draw_Sentence( m_currTextColor, true );
+#else
 		m_textRenderer.Draw_Sentence( m_currTextColor );
+#endif
 
-		if (m_useHotKey)
+		if (m_useHotKey && m_textRendererHotKey.Has_Sentence_Data())
 		{
 			m_textRendererHotKey.Reset_Polys();
 			m_textRendererHotKey.Set_Location( Vector2( m_textPos.x + m_hotKeyPos.x , m_textPos.y +m_hotKeyPos.y) );
@@ -229,12 +238,24 @@ void W3DDisplayString::draw( Int x, Int y, Color color, Color dropColor, Int xDr
 
 	TheDisplay->flush();
 
-	if (m_useHotKey)
+	if (m_useHotKey && m_textRendererHotKey.Has_Sentence_Data())
 	{
 		m_textRendererHotKey.Render();
 	}
 
 	m_textRenderer.Render();
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 A boxed span gets a one pixel outline with a pixel of room left and right of its glyphs.
+	// The renderer keeps only boxes inside the string's own clip, and the display clip can still hold another cell's region, such as a list box icon column.
+	const Bool displayClipped = TheDisplay->isClippingEnabled();
+	TheDisplay->enableClipping( FALSE );
+	for( Int i = 0; i < m_textRenderer.Get_Box_Count(); ++i )
+	{
+		const RectClass &box = m_textRenderer.Get_Box_Rect( i );
+		TheDisplay->drawOpenRect( (Int)box.Left - 1, (Int)box.Top, (Int)box.Width() + 2, (Int)box.Height(), 1.0f, m_textRenderer.Get_Box_Color( i ) );
+	}
+	TheDisplay->enableClipping( displayClipped );
+#endif
 
 	// we are for sure using display resources now
 	if( TheGameClient )
@@ -306,6 +327,9 @@ void W3DDisplayString::setFont( GameFont *font )
 
 	// set the font in our renderer
 	m_textRenderer.Set_Font( static_cast<FontCharsClass *>(m_font->fontData) );
+#if defined(GENONLINE)
+	m_textRenderer.Set_Span_Fonts( nullptr, nullptr );
+#endif
 
 	if( GameFont *boldFont = TheFontLibrary->getFont( font->nameString, font->pointSize, TRUE ) )
 	{
@@ -337,6 +361,7 @@ void W3DDisplayString::setClipRegion( IRegion2D *region )
 
 		// assign new region
 		m_clipRegion = *region;
+		m_clipChanged = TRUE;
 
 		// set new region in renderer
 		m_textRenderer.Set_Clipping_Rect( RectClass( m_clipRegion.lo.x,
@@ -368,6 +393,16 @@ void W3DDisplayString::computeExtents()
 	}
 	else
 	{
+#if defined(GENONLINE)
+		// GenOnline @feature arcticdolphin 01/12/2026 Text with style spans loads the small and bold variants of its font once.
+		if( !m_textRenderer.Has_Span_Fonts() && wcschr( getText().str(), SENTENCE_SPAN_STYLE ) != nullptr )
+		{
+			GameFont *smallFont = TheFontLibrary->getFont( m_font->nameString, max( 1, m_font->pointSize * 3 / 4 ), m_font->bold );
+			GameFont *boldFont = TheFontLibrary->getFont( m_font->nameString, m_font->pointSize, TRUE );
+			m_textRenderer.Set_Span_Fonts( smallFont ? static_cast<FontCharsClass *>(smallFont->fontData) : nullptr,
+				boldFont ? static_cast<FontCharsClass *>(boldFont->fontData) : nullptr );
+		}
+#endif
 
 		GX_TRACE("computeExtents: about to Get_Formatted_Text_Extents this=%p len=%u\n", (void*)this, len);
 		Vector2 extents = m_textRenderer.Get_Formatted_Text_Extents(getText().str()); //Get_Text_Extents( getText().str() );

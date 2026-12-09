@@ -158,6 +158,9 @@ Bool W3DFontLibrary::loadFontData( GameFont *font )
 	const Bool bold = font->bold;
 	GX_TRACE("[GX-ISSUE144] W3DFont load request name=%s size=%d bold=%d\n", name ? name : "<null>", size, bold);
 
+#if defined(GENONLINE)
+	FontCharsClass::Set_UI_Font_Substitution( TheGlobalLanguageData != nullptr && TheGlobalLanguageData->isUIFontRegistered() );
+#endif
 	// get the font data from the asset manager
 	FontCharsClass *fontChar = WW3DAssetManager::Get_Instance()->Get_FontChars( name, size, bold );
 
@@ -173,6 +176,10 @@ Bool W3DFontLibrary::loadFontData( GameFont *font )
 	// assign font data
 	font->fontData = fontChar;
 	font->height = fontChar->Get_Char_Height();
+#if defined(GENONLINE)
+	font->capTop = fontChar->Get_Char_Internal_Leading();
+	font->capHeight = fontChar->Get_Char_Ascent() - font->capTop;
+#endif
 
 	// load Unicode of same point size
 	// GeneralsX @bugfix fbraz 03/06/2026 Prevent circular AlternateUnicodeFont chain.

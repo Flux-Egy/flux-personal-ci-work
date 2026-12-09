@@ -7124,14 +7124,11 @@ void ScriptActions::executeAction( ScriptAction *pAction )
 			doSetStoppingDistance(pAction->getParameter(0)->getString(), pAction->getParameter(1)->getReal());
 			return;
 		case ScriptAction::SET_FPS_LIMIT:
-			if (!pAction->getParameter(0)->getInt())
-			{
-				TheFramePacer->setFramesPerSecondLimit(TheGlobalData->m_framesPerSecondLimit);
-			}
-			else
-			{
-				TheFramePacer->setFramesPerSecondLimit(pAction->getParameter(0)->getInt());
-			}
+		{
+			const Int gxRequestedFps = !pAction->getParameter(0)->getInt()
+				? TheGlobalData->m_framesPerSecondLimit
+				: pAction->getParameter(0)->getInt();
+			TheFramePacer->setFramesPerSecondLimit(gxRequestedFps);
 #if defined(__ANDROID__)
 			// GeneralsX @feature Flux Build 08/11/2026 v1.4.2 round 3 review: offline the Logic Time Scale
 			// carries the game speed (GameLogicDispatch MSG_NEW_GAME), so the script's rate -- a slow motion,
@@ -7139,7 +7136,7 @@ void ScriptActions::executeAction( ScriptAction *pAction )
 			// at the player's render rate, never below it. Network games keep the network's clock.
 			if (TheNetwork == nullptr && TheFramePacer->isLogicTimeScaleEnabled())
 			{
-				const Int gxLogicFps = TheFramePacer->getFramesPerSecondLimit();
+				const Int gxLogicFps = gxRequestedFps > 0 ? gxRequestedFps : TheFramePacer->getFramesPerSecondLimit();
 				TheFramePacer->setLogicTimeScaleFps(gxLogicFps);
 				TheFramePacer->setFramesPerSecondLimit(max(gxLogicFps, gxRenderLimit()));
 			}
@@ -7147,6 +7144,7 @@ void ScriptActions::executeAction( ScriptAction *pAction )
 			// Setting the fps limit doesn't do much good if we don't use it.  jba.
 			TheWritableGlobalData->m_useFpsLimit = true;
 			return;
+		}
 
 		case ScriptAction::DISABLE_SPECIAL_POWER_DISPLAY:
 			doDisableSpecialPowerDisplay();

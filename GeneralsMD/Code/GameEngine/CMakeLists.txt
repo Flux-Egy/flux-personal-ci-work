@@ -254,6 +254,7 @@ set(GAMEENGINE_SRC
     Include/GameLogic/FiringTracker.h
     Include/GameLogic/FPUControl.h
     Include/GameLogic/GameLogic.h
+    Include/GameLogic/GenOnlineBotBridge.h
     Include/GameLogic/GhostObject.h
     Include/GameLogic/Locomotor.h
     Include/GameLogic/LocomotorSet.h
@@ -672,7 +673,6 @@ set(GAMEENGINE_SRC
     Source/Common/System/SaveGame/GameState.cpp
     Source/Common/System/SaveGame/GameStateMap.cpp
 #    Source/Common/System/Snapshot.cpp
-    Source/Common/System/StackDump.cpp
 #    Source/Common/System/StreamingArchiveFile.cpp
 #    Source/Common/System/SubsystemInterface.cpp
     Source/Common/System/Trig.cpp
@@ -1102,6 +1102,7 @@ set(GAMEENGINE_SRC
 #    Source/GameLogic/System/CrateSystem.cpp
 #    Source/GameLogic/System/Damage.cpp
     Source/GameLogic/System/GameLogic.cpp
+    Source/GameLogic/System/GenOnlineBotBridge.cpp
 #    Source/GameLogic/System/GameLogicDispatch.cpp
 #    Source/GameLogic/System/RankInfo.cpp
 #    Source/GameNetwork/Connection.cpp
@@ -1208,6 +1209,12 @@ set(GAMEENGINE_SRC
     Source/Precompiled/PreRTS.cpp
 )
 include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/zerohour-gameengine.cmake)
+
+if(WIN32)
+    list(APPEND GAMEENGINE_SRC
+        Source/Common/System/StackDump.cpp
+    )
+endif()
 
 # GeneralsX @bugfix Android port 16/09/2026 GameNetworkingSockets (Valve) is only
 # ever vcpkg-wired and linked under if(ANDROID) below; these two files are the

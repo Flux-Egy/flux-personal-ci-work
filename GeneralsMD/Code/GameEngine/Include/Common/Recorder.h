@@ -179,6 +179,9 @@ protected:
 	Bool m_archiveReplays;														///< if true, each replay is archived to the replay archive folder after recording
 
 	Int m_originalGameMode; // valid in replays
+#if defined(GENONLINE)
+	Int m_recordSlots; ///< slots of the recorded game, the disconnect flags of the header follow it
+#endif
 
 	UnsignedInt m_nextFrame;												///< The Frame that the next message is to be executed on.  This can be -1.
 };
