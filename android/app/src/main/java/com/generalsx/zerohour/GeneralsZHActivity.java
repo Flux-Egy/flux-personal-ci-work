@@ -134,7 +134,7 @@ public class GeneralsZHActivity extends SDLActivity {
                 onlineWifiLock.release();
             }
             Log.i(TAG, "Online Wi-Fi low-latency lock " + (onlineWifiLock.isHeld() ? "held" : "released"));
-        } catch (SecurityException | RuntimeException e) {
+        } catch (RuntimeException e) {
             Log.w(TAG, "Online Wi-Fi low-latency lock unavailable", e);
         }
     }
