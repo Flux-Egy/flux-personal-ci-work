@@ -1210,11 +1210,12 @@ set(GAMEENGINE_SRC
 )
 include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/zerohour-gameengine.cmake)
 
-if(WIN32)
-    list(APPEND GAMEENGINE_SRC
-        Source/Common/System/StackDump.cpp
-    )
-endif()
+# GeneralsX @bugfix Android port: Debug.cpp calls g_LastErrorDump / FillStackAddresses /
+# StackDumpFromAddresses when -DIG_DEBUG_STACKTRACE is defined; StackDump.cpp provides
+# the non-Windows stubs under #else (matching Generals/Code/GameEngine/CMakeLists.txt).
+list(APPEND GAMEENGINE_SRC
+    Source/Common/System/StackDump.cpp
+)
 
 # GeneralsX @bugfix Android port 16/09/2026 GameNetworkingSockets (Valve) is only
 # ever vcpkg-wired and linked under if(ANDROID) below; these two files are the
