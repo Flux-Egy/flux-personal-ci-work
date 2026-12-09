@@ -64,10 +64,14 @@
     <string name="setup_card_sim_rate">معدل المحاكاة</string>
     <string name="setup_sim_rate_30_short">30 Hz</string>
     <string name="setup_sim_rate_60_short">60 Hz</string>
-    <string name="setup_sim_rate_30_desc">30 Hz هو نفس معدل كل النسخ القديمة من البورت ده. المباريات بين أجهزة Android شغالة عليه عادي، بس مع لاعب Windows المباراة هتفقد التزامن (desync).</string>
-    <string name="setup_sim_rate_60_desc">60 Hz هو المعدل اللي بتشتغل عليه نسخة GeneralsOnline على Windows. بيضاعف شغل المحاكاة في الثانية، فالجهاز الأبطأ ممكن يشغّل اللعبة بأقل من السرعة الكاملة.</string>
-    <string name="setup_sim_rate_help">معدل التحديث بيتحدد وقت بناء المحرك، فالتطبيق فيه النسختين وبيشغّل اللي تختارها هنا. التغيير بيتطبق لما تشغّل اللعبة المرة الجاية. لازم اللاعبين الاتنين في المباراة يبقوا على نفس المعدل.</string>
+    <string name="setup_sim_rate_30_desc">30 Hz هو المعدل الأصلي للعبة ويوفر البطارية. يعمل في Skirmish والحملة والـ LAN فقط؛ أما اللعب أونلاين فمتاح على 60 Hz فقط.</string>
+    <string name="setup_sim_rate_60_desc">60 Hz مطلوب للعب أونلاين على GeneralsOnline ويطابق نسخة الكمبيوتر. يضاعف شغل المحاكاة في الثانية، فالجهاز الأبطأ ممكن يشتغل بأقل من السرعة الكاملة.</string>
+    <string name="setup_sim_rate_help">معدل التحديث بيتحدد وقت بناء المحرك، فالتطبيق فيه النسختين وبيشغّل اللي تختارها هنا. التغيير بيتطبق لما تشغّل اللعبة المرة الجاية. الأونلاين مقفول على 60 Hz فقط؛ أما الأوفلاين و LAN فمتاحان على 30 Hz أو 60 Hz.</string>
     <string name="setup_toast_sim_rate_saved">معدل المحاكاة اتحفظ. هيتطبق لما تشغّل اللعبة المرة الجاية.</string>
+    <string name="online_requires_60hz_title">الأونلاين يتطلب 60 Hz</string>
+    <string name="online_requires_60hz_message">يعمل GeneralsOnline على معدل 60 Hz فقط لضمان التزامن (Lockstep) في المباريات. معدل المحاكاة الحالي هو 30 Hz.\n\nهل تريد التحويل إلى 60 Hz وفتح الأونلاين الآن؟</string>
+    <string name="online_requires_60hz_switch">تحويل إلى 60 Hz واللعب أونلاين</string>
+    <string name="online_requires_60hz_unavailable">هذه النسخة لا تحتوي على محرك 60 Hz المطلوب للعب أونلاين.</string>
     <string name="online_crossplay_hz_title">معدل المحاكاة اتغيّر لـ 60 Hz</string>
     <string name="online_crossplay_hz_message">نسخة Windows بتشتغل على 60 Hz، ونسخة 30 Hz مش هتقدر تمشي معاها، فاللعب المشترك حوّل الجهاز ده لـ 60 Hz. هيتطبق لما تشغّل اللعبة المرة الجاية.\n\nده بيضاعف شغل المحاكاة في الثانية. لو اللعبة بقت بطيئة، اقفل اللعب المشترك أو رجّع المعدل لـ 30 Hz من الرسوميات — بس ساعتها هتلعب مع لاعبين Android اللي على 30 Hz بس.</string>
     <string name="online_crossplay_hz_30">معدل المحاكاة: 30 Hz — مش هيفضل متزامن مع نسخة الـ PC</string>

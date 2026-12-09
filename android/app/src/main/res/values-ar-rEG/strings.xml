@@ -54,10 +54,14 @@
     <string name="setup_card_sim_rate">سرعة المحاكاة</string>
     <string name="setup_sim_rate_30_short">30 Hz</string>
     <string name="setup_sim_rate_60_short">60 Hz</string>
-    <string name="setup_sim_rate_30_desc">30 Hz زي كل النسخ القديمة من البورت ده. الماتشات بين Android وAndroid شغالة عليها، بس الماتش مع لاعب Windows هيفصل (desync).</string>
-    <string name="setup_sim_rate_60_desc">60 Hz هي السرعة اللي شغال بيها GeneralsOnline على Windows. بتضاعف شغل المحاكاة في الثانية، فالموبايل الضعيف ممكن يشغّل اللعبة أبطأ من السرعة الكاملة.</string>
-    <string name="setup_sim_rate_help">سرعة الـ tick بتتحدد وقت بناء الإنجن، فالتطبيق شايل النسختين وبيشغّل اللي تختارها هنا. التغيير بيشتغل من أول تشغيل جاي. لازم اللاعيبة الاتنين في الماتش يبقوا على نفس السرعة.</string>
+    <string name="setup_sim_rate_30_desc">30 Hz هي السرعة الأصلية وبتوفر البطارية. شغالة في Skirmish والحملة والـ LAN بس؛ أما الأونلاين فمتاح على 60 Hz بس.</string>
+    <string name="setup_sim_rate_60_desc">60 Hz مطلوبة عشان الأونلاين على GeneralsOnline وبتطابق نسخة الكمبيوتر. بتضاعف شغل المحاكاة في الثانية، فالموبايل الضعيف ممكن يشغّل اللعبة أبطأ من السرعة الكاملة.</string>
+    <string name="setup_sim_rate_help">سرعة الـ tick بتتحدد وقت بناء الإنجن، فالتطبيق شايل النسختين وبيشغّل اللي تختارها هنا. التغيير بيشتغل من أول تشغيل جاي. الأونلاين مقفول على 60 Hz بس؛ الأوفلاين و LAN شغالين على 30 Hz أو 60 Hz.</string>
     <string name="setup_toast_sim_rate_saved">سرعة المحاكاة اتحفظت. هتشتغل من أول تشغيل جاي.</string>
+    <string name="online_requires_60hz_title">الأونلاين محتاج 60 Hz</string>
+    <string name="online_requires_60hz_message">أونلاين GeneralsOnline شغال على 60 Hz بس عشان التزامن (Lockstep) يفضل سليم. السرعة الحالية عندك 30 Hz.\n\nنحوّل السرعة لـ 60 Hz ونفتح الأونلاين دلوقتي؟</string>
+    <string name="online_requires_60hz_switch">حوّل لـ 60 Hz والعب أونلاين</string>
+    <string name="online_requires_60hz_unavailable">النسخة دي مش شايلة إنجن 60 Hz المطلوب للأونلاين.</string>
     <string name="online_crossplay_hz_title">سرعة المحاكاة اتغيرت لـ 60 Hz</string>
     <string name="online_crossplay_hz_message">نسخة Windows بتشتغل على 60 Hz، والنسخة اللي على 30 Hz مش هتعرف تمشي معاها، فالـ cross-play غيّر الجهاز ده لـ 60 Hz. هيشتغل من أول تشغيل جاي.\n\nده بيضاعف شغل المحاكاة في الثانية. لو اللعبة بقت تقيلة، اقفل الـ cross-play أو رجّع السرعة لـ 30 Hz من الجرافيك — بس ساعتها هتلعب بس مع لاعيبة Android على 30 Hz.</string>
     <string name="online_crossplay_hz_30">سرعة المحاكاة: 30 Hz — مش هتمشي مع الكمبيوتر</string>

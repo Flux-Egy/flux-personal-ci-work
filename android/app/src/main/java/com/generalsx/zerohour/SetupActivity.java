@@ -9427,6 +9427,33 @@ public class SetupActivity extends Activity {
             gxToast(this, R.string.setup_toast_choose_folder_first, Toast.LENGTH_LONG).show();
             return;
         }
+        // GeneralsX @feature Flux Build 09/12/2026 GenOnline runs 60 Hz lockstep only; enforce 60 Hz before opening Online.
+        if (online) {
+            final boolean has60Hz = new File(getApplicationInfo().nativeLibraryDir, "libmain60.so").isFile();
+            if (!has60Hz) {
+                new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.online_requires_60hz_title)
+                    .setMessage(R.string.online_requires_60hz_unavailable)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
+                return;
+            }
+            if (getSimHz(this) != SIM_HZ_CROSSPLAY) {
+                new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.online_requires_60hz_title)
+                    .setMessage(R.string.online_requires_60hz_message)
+                    .setPositiveButton(R.string.online_requires_60hz_switch, (d, w) -> {
+                        setSimHz(this, SIM_HZ_CROSSPLAY);
+                        if (contentHost != null) {
+                            contentHost.post(() -> showTab(currentTab));
+                        }
+                        launchGameNow(true);
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+                return;
+            }
+        }
         launchGameNow(online);
     }
 

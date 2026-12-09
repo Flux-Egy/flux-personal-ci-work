@@ -179,6 +179,13 @@ void GenOnlineStartPatchCheck()
 {
 	timeThroughOnline++;
 
+#if !defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
+	// GeneralsX @feature Flux Build 09/12/2026 GenOnline runs 60 Hz lockstep only; keep 30 Hz engines offline.
+	showOnlineError(TheGameText->fetch("GX:OnlineRequires60HzTitle"),
+		TheGameText->fetch("GX:OnlineRequires60Hz"), nullptr);
+	return;
+#endif
+
     // GenOnline @feature arcticdolphin 09/11/2026 One sign-in dialog shows every step of the Online path, without its layout the message boxes and the sign-in screen stay.
     GOSignInDialogOpen();
 

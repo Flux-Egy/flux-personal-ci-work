@@ -1788,6 +1788,11 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 					MessageBoxOk(TheGameText->fetch("GX:OnlineModBlockedTitle"), TheGameText->fetch("GX:OnlineModBlocked"), nullptr);
 					break;
 				}
+#if !defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
+				// GeneralsX @feature Flux Build 09/12/2026 GenOnline runs 60 Hz lockstep only; keep 30 Hz engines offline.
+				MessageBoxOk(TheGameText->fetch("GX:OnlineRequires60HzTitle"), TheGameText->fetch("GX:OnlineRequires60Hz"), nullptr);
+				break;
+#endif
 #endif
 				dontAllowTransitions = TRUE;
 				buttonPushed = TRUE;

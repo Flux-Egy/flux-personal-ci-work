@@ -67,10 +67,14 @@
     <string name="setup_card_sim_rate">Simulation Rate</string>
     <string name="setup_sim_rate_30_short">30 Hz</string>
     <string name="setup_sim_rate_60_short">60 Hz</string>
-    <string name="setup_sim_rate_30_desc">30 Hz matches every earlier build of this port. Android-to-Android matches work on it, but a match against a Windows player will desynchronise.</string>
-    <string name="setup_sim_rate_60_desc">60 Hz is the rate the Windows GeneralsOnline client runs at. It doubles the simulation work per second, so a slower device may run the game below full speed.</string>
-    <string name="setup_sim_rate_help">The tick rate is fixed when the engine is built, so the app carries both versions and loads the one you pick here. The change takes effect the next time you start the game. Both players in a match must be on the same rate.</string>
+    <string name="setup_sim_rate_30_desc">30 Hz matches the original game and saves battery. Offline Skirmish, Campaign and LAN work on it; Online requires 60 Hz.</string>
+    <string name="setup_sim_rate_60_desc">60 Hz is required for GeneralsOnline and matches the PC client. It doubles the simulation work per second, so a slower device may run below full speed.</string>
+    <string name="setup_sim_rate_help">The tick rate is fixed when the engine is built, so the app carries both versions and loads the one you pick here. The change takes effect the next time you start the game. Online is restricted to 60 Hz; offline players may still use 30 Hz or 60 Hz.</string>
     <string name="setup_toast_sim_rate_saved">Simulation rate saved. It will apply the next time you start the game.</string>
+    <string name="online_requires_60hz_title">Online requires 60 Hz</string>
+    <string name="online_requires_60hz_message">GeneralsOnline runs at 60 Hz only so every match stays in lockstep. Your Simulation Rate is currently set to 30 Hz.\n\nSwitch Simulation Rate to 60 Hz and open Online now?</string>
+    <string name="online_requires_60hz_switch">Switch to 60 Hz &amp; Play Online</string>
+    <string name="online_requires_60hz_unavailable">This build does not include the 60 Hz engine required for Online play.</string>
     <string name="online_crossplay_hz_title">Simulation rate switched to 60 Hz</string>
     <string name="online_crossplay_hz_message">The Windows client simulates at 60 Hz, and a 30 Hz client cannot stay in step with it, so cross-play has switched this device to 60 Hz. It takes effect the next time you start the game.\n\nThis doubles the simulation work per second. If the game runs slowly, turn cross-play off or set the rate back to 30 Hz under Graphics — but then you can only play against other Android players on 30 Hz.</string>
     <string name="online_crossplay_hz_30">Simulation rate: 30 Hz — cannot hold sync with a PC</string>

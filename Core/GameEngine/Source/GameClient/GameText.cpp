@@ -293,6 +293,8 @@ static const GXEnglishDefault s_gxEnglishDefaults[] =
 	{ "GX:OldBuildOnLanTitle", L"Network" },	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 7
 	{ "GX:OldBuildOnLan", L"A player on this network has an older version of Flux. Both players need the same version to see each other's games: update the app." },	// GeneralsX @feature Flux Build 05/12/2026 GO port: mods stay offline
 	{ "GX:OnlineModBlocked", L"A mod is on. Mods play in Skirmish and LAN only. Turn the mod off in the launcher's Mods screen to play online." },
+	{ "GX:OnlineRequires60HzTitle", L"Online (60 Hz Only)" },
+	{ "GX:OnlineRequires60Hz", L"GeneralsOnline requires the 60 Hz simulation rate to keep matches in lockstep. Open the launcher, switch Simulation Rate to 60 Hz under Graphics (or tap Play online), then restart the game." },
 	{ "GX:FriendOffline", L"%hs went offline" },
 	{ "GX:FriendAccepted", L"%hs accepted your friend request." },
 	{ "GX:ForcedReady", L"All players have been forced to ready up." },
