@@ -1517,7 +1517,32 @@ static void JoinListedLobby(const LobbyEntry& Lobby, Bool bInvited)
 	if (Lobby.ini_crc != TheGlobalData->m_iniCRC)
 	{
 		// Only Zero Hour knows the CRC of its unmodified INI files, so Generals shows the plain mismatch.
-#if defined(VANILLA_INI_CRC)
+#if defined(GENONLINE_STANDARD_INI_CRC) && defined(GENONLINE_RETAIL_INI_CRC)
+		const UnsignedInt localIni = TheGlobalData->m_iniCRC;
+		const UnsignedInt hostIni = Lobby.ini_crc;
+		const Bool localIsClean = (localIni == GENONLINE_STANDARD_INI_CRC
+			|| localIni == GENONLINE_RETAIL_INI_CRC
+			|| localIni == VANILLA_INI_CRC);
+		UnicodeString msg;
+		if (!localIsClean)
+		{
+			msg.format(UnicodeString(L"You have modified INI files or a modification (INI CRC: 0x%08X)."), (unsigned)localIni);
+		}
+		else if (hostIni == GENONLINE_RETAIL_INI_CRC && localIni == GENONLINE_STANDARD_INI_CRC)
+		{
+			msg = L"Host has Community Patch OFF (Vanilla 1.04). Turn off Community Patch in Launcher -> Generals Online to join.";
+		}
+		else if (hostIni == GENONLINE_STANDARD_INI_CRC && localIni == GENONLINE_RETAIL_INI_CRC)
+		{
+			msg = L"Host has Community Patch ON (Standard). Enable Community Patch in Launcher -> Generals Online to join.";
+		}
+		else
+		{
+			msg.format(UnicodeString(L"The host has modified INI files or a different data pack (Host: 0x%08X, Yours: 0x%08X)."),
+				(unsigned)hostIni, (unsigned)localIni);
+		}
+		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), msg);
+#elif defined(VANILLA_INI_CRC)
 		if (TheGlobalData->m_iniCRC != VANILLA_INI_CRC)
 		{
 			GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), UnicodeString(L"You have modified INI files or a modification."));
@@ -1527,10 +1552,12 @@ static void JoinListedLobby(const LobbyEntry& Lobby, Bool bInvited)
 			GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), UnicodeString(L"The host has modified INI files or a modification."));
 		}
 		else
-#endif
 		{
 			GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedCRCMismatch"));
 		}
+#else
+		GSMessageBoxOk(TheGameText->fetch("GUI:JoinFailedDefault"), TheGameText->fetch("GUI:JoinFailedCRCMismatch"));
+#endif
 		return;
 	}
 

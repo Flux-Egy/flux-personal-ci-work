@@ -29,6 +29,10 @@
 #define GENONLINE_GAMETYPE_ZEROHOUR
 // INI CRC of unmodified Zero Hour 1.04 data
 #define VANILLA_INI_CRC 4272612339
+// INI CRC of Zero Hour 1.04 + GenOnline Colors12 (no Community Patch)
+#define GENONLINE_RETAIL_INI_CRC 2571549228u
+// INI CRC of Zero Hour 1.04 + Community Patch 1.0.1 + GenOnline Colors12
+#define GENONLINE_STANDARD_INI_CRC 2465931379u
 #else
 #define GENONLINE_GAMETYPE_GENERALS
 #endif

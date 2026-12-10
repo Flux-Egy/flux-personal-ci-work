@@ -65,7 +65,7 @@ string(TOUPPER "${GENONLINE_ENVIRONMENT}" _flux_go_env_upper)
 # GO's client reports its YYYY.MM.PATCH compatibility version (from GitReleaseTag) to the GO service and names its
 # data packs with it (genonline_<game>@<version>.gpk). GO takes it from `git describe --match v[0-9]*`; Flux's tags
 # are Flux versions, so the build pins the GO release whose client code Flux carries.
-set(FLUX_GENONLINE_RELEASE_TAG "v2026.12.1" CACHE STRING "GeneralsOnline client release Flux's GO code comes from")
+set(FLUX_GENONLINE_RELEASE_TAG "v2026.12.2" CACHE STRING "GeneralsOnline client release Flux's GO code comes from")
 
 include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/monocypher.cmake)
 include(${CMAKE_SOURCE_DIR}/GenOnline/cmake/stb.cmake)

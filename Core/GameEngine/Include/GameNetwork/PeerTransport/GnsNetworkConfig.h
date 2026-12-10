@@ -53,8 +53,17 @@ struct GnsNetworkConfig
 	/// The ICE implementation of a provider value and an override, an override below 0 means none. An unknown value gives WebRTC.
 	static int ResolveIceImplementation(int configured, int overrideValue)
 	{
+#if defined(__ANDROID__)
+		// GeneralsX @bugfix Flux Build 10/12/2026 This port's GameNetworkingSockets is built without WebRTC (only Valve's
+		// native ICE client), so the server's ice_engine=2 gave "ICE failed 3999 WebRTC support not enabled" and the room
+		// hung on "connection" forever. Always use the native client (1) here; WebRTC is never available on Android.
+		(void)configured;
+		(void)overrideValue;
+		return 1;
+#else
 		const int iceImplementation = (overrideValue >= 0) ? overrideValue : configured;
 		return (iceImplementation >= k_gnsIceImplementationDefault && iceImplementation <= k_gnsIceImplementationWebRtc) ? iceImplementation : k_gnsIceImplementationWebRtc;
+#endif
 	}
 
 	/// Relay only of a provider value and an override, an override of 1 forces it.

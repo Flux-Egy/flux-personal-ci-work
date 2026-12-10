@@ -612,6 +612,7 @@ static const OptionText optionTexts[] =
 	{ "CheckObserverPowerUsedLabel", L"Special power used", "CheckObserverPowerUsed", L"Notifies when a player uses a special power." },
 	{ "CheckObserverPowerBoughtLabel", L"Special power bought", "CheckObserverPowerBought", L"Notifies when a player buys a special power." },
 	{ "CheckObserverMilestoneLabel", L"Milestones", "CheckObserverMilestone", L"Notifies when a player reaches a milestone." },
+	{ "CheckObserverProductionLabel", L"Production above buildings", "CheckObserverProduction", L"Shows a building's production queue above it while observing." },
 	{ "FriendMenusHead", L"In menus", nullptr, nullptr },
 	{ "FriendGameHead", L"In game", nullptr, nullptr },
 	{ "FriendOnlineLabel", L"Friend comes online", nullptr, nullptr },
@@ -886,6 +887,7 @@ static const OptionPrefCheck optionPrefChecks[] =
 	{ "CheckPlayerObserver", "PlayerObserverEnabled", &OptionPreferences::getPlayerObserverEnabled, TRUE },
 	{ "CheckMoneyPerMinute", "ShowMoneyPerMinute", &OptionPreferences::getShowMoneyPerMinute, FALSE },
 	{ "CheckArchiveReplays", "ArchiveReplays", &OptionPreferences::getArchiveReplaysEnabled, FALSE },
+	{ "CheckObserverProduction", "ObserverProductionQueue", &OptionPreferences::getObserverProductionQueue, TRUE },
 };
 
 // The Options.ini font size keys of the readouts in game, with the combo box of each.

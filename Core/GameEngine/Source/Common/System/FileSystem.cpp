@@ -343,20 +343,13 @@ void		FileSystem::init()
 {
 	TheLocalFileSystem->init();
 	TheArchiveFileSystem->init();
-#if defined(GENONLINE)
-	// GeneralsX @feature Flux Build 1.6 1:1 PC UI: exclude all legacy bundled loose .wnd
-	// files (previously copied from assets/gamedata/Window/) so GenOnline/data (ControlBar,
-	// in-game HUD, and all PC menus inside genonline_zerohour.big) loads unmodified, while
-	// keeping Android-only GroupPanel.wnd and ExtrasMenu.wnd accessible.
+#if defined(GENONLINE) && RTS_ZEROHOUR
+	// GeneralsX @feature Flux Build 1.6 1:1 PC UI: exclude legacy bundled loose Window/Menus/*.wnd
+	// files (copied from assets/gamedata/Window/Menus/) so GenOnline/data inside
+	// genonline_zerohour.big loads unmodified, while keeping Android-only GroupPanel.wnd,
+	// ExtrasMenu.wnd, and any user-installed ControlBar / Hotkey pack HUD files accessible.
 	std::vector<std::string> oldOnlineScreens;
 	oldOnlineScreens.push_back("game:Window/Menus/*.wnd");
-	oldOnlineScreens.push_back("game:Window/ControlBar*.wnd");
-	oldOnlineScreens.push_back("game:Window/GenPowersShortcutBar*.wnd");
-	oldOnlineScreens.push_back("game:Window/GeneralsExpPoints.wnd");
-	oldOnlineScreens.push_back("game:Window/IME*.wnd");
-	oldOnlineScreens.push_back("game:Window/InGame*.wnd");
-	oldOnlineScreens.push_back("game:Window/MOTD.wnd");
-	oldOnlineScreens.push_back("game:Window/ReplayControl.wnd");
 	setExcludedPaths(oldOnlineScreens);
 #endif
 }
