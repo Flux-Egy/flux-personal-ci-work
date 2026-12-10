@@ -1167,7 +1167,7 @@ ArchiveFile* ArchiveFileSystem::getArchiveFile(const AsciiString& filename, File
 #if defined(GENONLINE)
 Bool ArchiveFileSystem::isGenOnlineMenuFile(const AsciiString& filename) const
 {
-	const ArchiveFile* archive = getArchiveFile(filename);
+	ArchiveFile* archive = getArchiveFile(filename);
 	if (archive == nullptr)
 		return FALSE;
 	AsciiString name = archive->getName();
