@@ -98,6 +98,7 @@ foreach(_flux_go_src IN ITEMS
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineRankProgress.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineUIKit.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLobbyMenu.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineTextEntryEdit.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLoginMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineUserSection.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMapSelectMenu.cpp

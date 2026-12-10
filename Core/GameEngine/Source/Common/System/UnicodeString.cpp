@@ -225,7 +225,11 @@ void UnicodeString::shareBufferOf(const UnicodeString& stringSrc)
 {
 	if (stringSrc.m_data == nullptr)
 		return;
+#if defined(GENONLINE)
+	if (stringSrc.m_data->m_refCount == UINT_MAX)
+#else
 	if (stringSrc.m_data->m_refCount == USHRT_MAX)
+#endif
 	{
 		const WideChar* src = stringSrc.m_data->peek();
 		ensureUniqueBufferOfSize(wcslen(src) + 1, false, src, nullptr);

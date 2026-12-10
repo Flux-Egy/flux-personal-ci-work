@@ -39,7 +39,14 @@
 #include "GameClient/ControlBar.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/ControlBarScheme.h"
+#if defined(GENONLINE)
+#include "Common/GOUIColors.h"
+#include "GameClient/GadgetListBox.h"
+#endif
 #include "GameClient/MapUtil.h"
+#if defined(GENONLINE)
+#include "GameClient/MapPreviewIcons.h"
+#endif
 #include "GameLogic/GameLogic.h"
 
 //-------------------------------------------------------------------------------------------------
@@ -677,6 +684,44 @@ void W3DNoDraw( GameWindow *window, WinInstanceData *instData )
 }
 
 void drawSkinnyBorder( Int x, Int y, Int width, Int height);
+#if defined(GENONLINE)
+
+// GenOnline @tweak arcticdolphin 08/11/2026 The map preview frame follows its layout border colour at the kit line weight.
+// TRUE when the kit is loaded and the window has a visible, non black enabled border colour.
+static Bool getMapPreviewKitBorder( GameWindow *window, Color *border )
+{
+	if( window == nullptr || GadgetListBoxGetKitScrollLineWidth() <= 0 )
+		return FALSE;
+
+	Color color = window->winGetEnabledBorderColor( 0 );
+	if( color == WIN_COLOR_UNDEFINED )
+		return FALSE;
+
+	// retail layouts keep black here, so they keep the retail frame
+	UnsignedByte red, green, blue, alpha;
+	GameGetColorComponents( color, &red, &green, &blue, &alpha );
+	if( alpha == 0 || (red == 0 && green == 0 && blue == 0) )
+		return FALSE;
+
+	// GenOnline @tweak arcticdolphin 02/12/2026 The frame takes the kit line of the theme, so a retail layout border in the blue of Zero Hour turns into the orange of the Generals theme.
+	*border = GOUIColor(GOUICOLOR_LINE, color);
+	return TRUE;
+}
+
+static void drawMapPreviewBorder( GameWindow *window, Int x, Int y, Int width, Int height )
+{
+	Color border;
+	if( getMapPreviewKitBorder( window, &border ) == FALSE )
+	{
+		drawSkinnyBorder( x - 1, y - 1, width + 2, height + 2 );
+		return;
+	}
+
+	Int thickness = GadgetListBoxGetKitScrollLineWidth();
+	GadgetListBoxDrawKitFrame( border, x - thickness, y - thickness, width + 2 * thickness, height + 2 * thickness );
+}
+
+#endif
 void W3DDrawMapPreview( GameWindow *window, WinInstanceData *instData)
 {
 	MapMetaData *mmData = (MapMetaData *)window->winGetUserData();
@@ -686,8 +731,24 @@ void W3DDrawMapPreview( GameWindow *window, WinInstanceData *instData)
 	window->winGetSize(&width, &height);
 	if(!mmData)
 	{
+#if defined(GENONLINE)
+		Color border;
+		if( BitIsSet( window->winGetStatus(), WIN_STATUS_IMAGE ) == FALSE && getMapPreviewKitBorder( window, &border ) )
+		{
+			// Only the fill because the kit frame below replaces the border of the window
+			Color fill = window->winGetEnabledColor( 0 );
+			if( fill != WIN_COLOR_UNDEFINED )
+				TheWindowManager->winFillRect( fill, 1.0f, pixelX, pixelY, pixelX + width, pixelY + height );
+		}
+		else
+		{
+			W3DGameWinDefaultDraw( window, instData );
+		}
+		drawMapPreviewBorder( window, pixelX, pixelY, width, height );
+#else
 		W3DGameWinDefaultDraw( window, instData );
 		drawSkinnyBorder(pixelX - 1, pixelY - 1, width + 2, height + 2);
+#endif
 		return;
 	}
 
@@ -752,7 +813,20 @@ void W3DDrawMapPreview( GameWindow *window, WinInstanceData *instData)
 			TheDisplay->drawImage(image, pixelX + it->x, pixelY + it->y, pixelX + it->x + SUPPLY_TECH_SIZE, pixelY + it->y +SUPPLY_TECH_SIZE);
 			it++;
 		}
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 08/11/2026 Draw the typed markers with their category icons, else the retail image.
+	const Int typedSize = getMapPreviewMarkerSize();
+	MapPreviewMarkerList::const_iterator typedIt = TheSupplyAndTechImageLocations.m_typedMarkers.begin();
+	for (; typedIt != TheSupplyAndTechImageLocations.m_typedMarkers.end(); ++typedIt)
+	{
+		const Image *typedImage = getMapPreviewCategoryImage(typedIt->m_category, typedIt->m_isTech);
+		if (typedImage)
+			TheDisplay->drawImage(typedImage, pixelX + typedIt->m_pos.x, pixelY + typedIt->m_pos.y, pixelX + typedIt->m_pos.x + typedSize, pixelY + typedIt->m_pos.y + typedSize);
+	}
+	drawMapPreviewBorder( window, pixelX, pixelY, width, height );
+#else
 	drawSkinnyBorder(pixelX - 1, pixelY - 1, width + 2, height + 2);
+#endif
 }
 
 void drawSkinnyBorder( Int x, Int y, Int width, Int height)

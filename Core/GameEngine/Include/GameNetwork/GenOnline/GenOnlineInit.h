@@ -669,6 +669,7 @@ public:
 	void Init();
 
 	void Tick();
+	void TickBackgroundSignIn();
 
 	void ProcessMOTD(const char* szMOTD)
 	{

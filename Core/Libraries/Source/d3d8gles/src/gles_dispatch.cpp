@@ -67,6 +67,7 @@ typedef void (GL_APIENTRY *PFN_glClearStencil)(GLint s);
 typedef void (GL_APIENTRY *PFN_glColorMask)(GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha);
 typedef void (GL_APIENTRY *PFN_glCompileShader)(GLuint shader);
 typedef void (GL_APIENTRY *PFN_glCompressedTexImage2D)(GLenum target, GLint level, GLenum internalformat, GLsizei width, GLsizei height, GLint border, GLsizei imageSize, const void *data);
+typedef void (GL_APIENTRY *PFN_glCopyTexSubImage2D)(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height);
 typedef GLuint (GL_APIENTRY *PFN_glCreateProgram)(void);
 typedef GLuint (GL_APIENTRY *PFN_glCreateShader)(GLenum type);
 typedef void (GL_APIENTRY *PFN_glCullFace)(GLenum mode);
@@ -155,6 +156,7 @@ PFN_glClearStencil d3d8gles_pfn_glClearStencil = nullptr;
 PFN_glColorMask d3d8gles_pfn_glColorMask = nullptr;
 PFN_glCompileShader d3d8gles_pfn_glCompileShader = nullptr;
 PFN_glCompressedTexImage2D d3d8gles_pfn_glCompressedTexImage2D = nullptr;
+PFN_glCopyTexSubImage2D d3d8gles_pfn_glCopyTexSubImage2D = nullptr;
 PFN_glCreateProgram d3d8gles_pfn_glCreateProgram = nullptr;
 PFN_glCreateShader d3d8gles_pfn_glCreateShader = nullptr;
 PFN_glCullFace d3d8gles_pfn_glCullFace = nullptr;
@@ -482,6 +484,11 @@ GL_APICALL void GL_APIENTRY glCompressedTexImage2D(GLenum target, GLint level, G
 {
 	UploadTimer uploadTimer;
 	gxrt::post([target, level, internalformat, width, height, border, imageSize, blob = gxrt::Blob<0>(data, (size_t)imageSize)] { gxrt::WorkTimer t(gxrt::kWorkUpload); d3d8gles_pfn_glCompressedTexImage2D(target, level, internalformat, width, height, border, imageSize, static_cast<decltype(data)>(blob.data())); });
+}
+
+GL_APICALL void GL_APIENTRY glCopyTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei width, GLsizei height)
+{
+	gxrt::post([target, level, xoffset, yoffset, x, y, width, height] { d3d8gles_pfn_glCopyTexSubImage2D(target, level, xoffset, yoffset, x, y, width, height); });
 }
 
 GL_APICALL GLuint GL_APIENTRY glCreateProgram(void)
@@ -924,6 +931,8 @@ bool d3d8gles_LoadGLESDispatch(const char *libName)
 	if (!d3d8gles_pfn_glCompileShader) { fprintf(stderr, "[d3d8gles] GLES dispatch: missing symbol glCompileShader in %s\n", libName); ok = false; }
 	d3d8gles_pfn_glCompressedTexImage2D = reinterpret_cast<PFN_glCompressedTexImage2D>(dlsym(lib, "glCompressedTexImage2D"));
 	if (!d3d8gles_pfn_glCompressedTexImage2D) { fprintf(stderr, "[d3d8gles] GLES dispatch: missing symbol glCompressedTexImage2D in %s\n", libName); ok = false; }
+	d3d8gles_pfn_glCopyTexSubImage2D = reinterpret_cast<PFN_glCopyTexSubImage2D>(dlsym(lib, "glCopyTexSubImage2D"));
+	if (!d3d8gles_pfn_glCopyTexSubImage2D) { fprintf(stderr, "[d3d8gles] GLES dispatch: missing symbol glCopyTexSubImage2D in %s\n", libName); ok = false; }
 	d3d8gles_pfn_glCreateProgram = reinterpret_cast<PFN_glCreateProgram>(dlsym(lib, "glCreateProgram"));
 	if (!d3d8gles_pfn_glCreateProgram) { fprintf(stderr, "[d3d8gles] GLES dispatch: missing symbol glCreateProgram in %s\n", libName); ok = false; }
 	d3d8gles_pfn_glCreateShader = reinterpret_cast<PFN_glCreateShader>(dlsym(lib, "glCreateShader"));
@@ -1058,7 +1067,7 @@ bool d3d8gles_LoadGLESDispatch(const char *libName)
 	if (!d3d8gles_pfn_glViewport) { fprintf(stderr, "[d3d8gles] GLES dispatch: missing symbol glViewport in %s\n", libName); ok = false; }
 
 	if (!ok) return false;
-	fprintf(stderr, "[d3d8gles] GLES dispatch: resolved %zu entry points from %s\n", static_cast<size_t>(87), libName);
+	fprintf(stderr, "[d3d8gles] GLES dispatch: resolved %zu entry points from %s\n", static_cast<size_t>(88), libName);
 	return true;
 }
 

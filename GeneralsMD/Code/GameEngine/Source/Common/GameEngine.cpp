@@ -1509,18 +1509,32 @@ void GameEngine::update()
 			VERIFY_CRC
 
 #if defined(GENERALS_ONLINE_HIGH_FPS_RENDER)
-			// NGMP_NOTE: Lock the shellmap to 30fps until we fix everything
+#if defined(GENONLINE)
+			Int matchFpsLimit = 0;
+			const Bool genOnlineMatch = GetOnlineGameHooks()->getMatchFrameRateLimit(matchFpsLimit) && TheGameLogic->isInGame() && !TheShell->isShellActive();
+			if (genOnlineMatch)
+			{
+				const Int logicFloor = TheNetwork ? (Int)TheNetwork->getFrameRate() : 0;
+				const Int effectiveLimit = (matchFpsLimit == (Int)RenderFpsPreset::UncappedFpsValue || matchFpsLimit <= 0)
+					? matchFpsLimit
+					: max(matchFpsLimit, logicFloor);
+				TheFramePacer->setMatchFramesPerSecondLimit(effectiveLimit);
+				TheWritableGlobalData->m_useFpsLimit = (effectiveLimit != (Int)RenderFpsPreset::UncappedFpsValue && effectiveLimit > 0);
+			}
+			else
+			{
+				TheFramePacer->endMatchFramesPerSecondLimit();
+			}
+#endif
 			// GeneralsX @bugfix Flux Build v1.2.8 29/10/2026 Gate online FPS override
 			// to multiplayer games only so Skirmish / Single Player honors the
 			// Game Speed slider limit (120/240).
 #if defined(__ANDROID__)
-			// GeneralsX @feature Flux Build 08/11/2026 v1.4.2 The player's render rate in a network game, online
-			// or LAN (launcher: Render rate, GXRenderLimit.h), in place of GeneralsOnline's FPS setting. The
-			// network clocks the logic (Network::timeForNewFrame releases one frame every 1/frameRate s;
-			// canUpdateNetworkGameLogic runs it on the next drawn frame), so a higher render rate only draws
-			// more frames between the same logic frames: commands, lockstep and CRC are untouched. Never
-			// below the network's logic rate, or the logic would fall behind and slow every player down.
+#if defined(GENONLINE)
+			if (!genOnlineMatch && TheNetwork != nullptr && TheGameLogic->isInGame() && !TheShell->isShellActive())
+#else
 			if (TheNetwork != nullptr && TheGameLogic->isInGame() && !TheShell->isShellActive())
+#endif
 			{
 				const Int gxLimit = max(gxRenderLimit(), (Int)TheNetwork->getFrameRate());
 				if (TheFramePacer->getFramesPerSecondLimit() != gxLimit)

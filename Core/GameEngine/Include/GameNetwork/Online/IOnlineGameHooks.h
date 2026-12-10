@@ -39,11 +39,13 @@ public:
 	virtual void onDisplayCreated() = 0;		///< Runs once the game client created the display device.
 	virtual void onEngineInitialized() = 0;		///< Runs at the end of the engine init.
 	virtual void onEngineUpdate() = 0;			///< Runs once per engine update after the network update.
+	virtual void onBackgroundUpdate() {}		///< Minimal network/auth pump while mobile app is backgrounded during OAuth sign-in.
 	virtual void onEngineShutdown() = 0;		///< Runs while the engine shuts down its subsystems.
 	virtual void onEngineExit() = 0;			///< Runs last when the engine is gone.
 
 	// Returns TRUE and the frame rate limit when the provider sets the limit for the running match.
 	virtual Bool getMatchFrameRateLimit( Int &outLimit ) = 0;
+	virtual Bool isVSyncEnabled() const { return TRUE; }
 
 	virtual GameInfo *getGameInfo() = 0;		///< The game info of the internet match.
 	virtual Bool isLoggedIn() = 0;				///< True while the provider has a signed in session.

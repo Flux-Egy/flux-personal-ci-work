@@ -1164,6 +1164,18 @@ ArchiveFile* ArchiveFileSystem::getArchiveFile(const AsciiString& filename, File
 	return range.get()->second;
 }
 
+#if defined(GENONLINE)
+Bool ArchiveFileSystem::isGenOnlineMenuFile(const AsciiString& filename) const
+{
+	const ArchiveFile* archive = getArchiveFile(filename);
+	if (archive == nullptr)
+		return FALSE;
+	AsciiString name = archive->getName();
+	name.toLower();
+	return strstr(name.str(), "genonline_") != nullptr;
+}
+#endif
+
 void ArchiveFileSystem::getFileListInDirectory(const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList &filenameList, Bool searchSubdirectories) const
 {
 	ArchiveFileMap::const_iterator it = m_archiveFileMap.begin();

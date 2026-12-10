@@ -204,6 +204,8 @@ public:
 	/// not opened, not found, not listed. Files that are written and files outside the game folder are not affected.
 	void setExcludedPaths(const std::vector<std::string>& entries) { m_excludedPaths.set(entries); }
 	const PathExcludeList& getExcludedPaths() const { return m_excludedPaths; }
+	/// TRUE when the file this name opens comes from the GO menu layouts of the genonline_ archives, not from a loose file or another archive
+	Bool isGenOnlineMenuFile(const Char *filename) const;
 #endif
 
 protected:

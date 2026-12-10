@@ -48,11 +48,6 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/LookAtXlat.h"
 #include "GameClient/WindowLayout.h"
-#include "GameClient/GXUiScale.h"
-#include "GameClient/GXWindowLook.h"
-#include "GameClient/GXOptionsTabs.h" // GeneralsX @feature Flux Build 04/12/2026 v1.5 tabbed Options menu (from GeneralsOnline genonline-client v2026.11, GPL)
-#include "GameClient/GameFont.h"
-#include "GameClient/Color.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetCheckBox.h"
 #include "GameClient/GadgetStaticText.h"
@@ -128,9 +123,6 @@ static GameWindow *		checkUseCamera			= nullptr;
 
 static NameKeyType		checkSaveCameraID		= NAMEKEY_INVALID;
 static GameWindow *		checkSaveCamera			= nullptr;
-
-static NameKeyType		checkSendDelayID		= NAMEKEY_INVALID;
-static GameWindow *		checkSendDelay			= nullptr;
 
 static NameKeyType		checkDrawAnchorID		= NAMEKEY_INVALID;
 static GameWindow *		checkDrawAnchor			= nullptr;
@@ -243,14 +235,10 @@ static void setDefaults()
 
 	//-------------------------------------------------------------------------------------------------
 	// language filter
+	// GenOnline @tweak arcticdolphin 28/11/2026 The chat filter selector of settings.client.json replaces the language filter check box.
+#if !defined(GENONLINE)
 	GadgetCheckBoxSetChecked( checkLanguageFilter, TRUE );
-
-	//-------------------------------------------------------------------------------------------------
-	// send Delay
-	GadgetCheckBoxSetChecked(checkSendDelay, FALSE);
-
-	// GeneralsX @feature Flux Build 04/12/2026 v1.5 The tabbed layout's own controls (from GeneralsOnline genonline-client v2026.11, GPL)
-	GXOptionsTabsDefaults();
+#endif
 
 	if constexpr (ModifyDisplaySettings)
 	{
@@ -392,10 +380,6 @@ static void saveOptions()
 {
 	Int index;
 	Int val;
-
-	// GeneralsX @feature Flux Build 04/12/2026 v1.5 The tabbed layout's own controls write their Options.ini keys first, the code
-	// below applies them as it always did (from GeneralsOnline genonline-client v2026.11, GPL)
-	GXOptionsTabsAccept(*pref);
 	//-------------------------------------------------------------------------------------------------
 //	// provider type
 //	Bool isChecked = GadgetCheckBoxIsChecked(checkAudioHardware);
@@ -410,8 +394,8 @@ static void saveOptions()
 	//
 	//-------------------------------------------------------------------------------------------------
 	// language filter
-	// GeneralsX @bugfix Flux Build 04/12/2026 v1.5 A layout without the check box leaves the saved choice alone
-	// (a missing box counted as unchecked and switched the filter off).
+	// GenOnline @tweak arcticdolphin 28/11/2026 The chat filter selector of settings.client.json replaces the language filter check box.
+#if !defined(GENONLINE)
 	if( checkLanguageFilter == nullptr )
 	{
 	}
@@ -427,18 +411,7 @@ static void saveOptions()
 			TheWritableGlobalData->m_languageFilterPref = false;
 			(*pref)["LanguageFilter"] = "false";
 	}
-
-	//-------------------------------------------------------------------------------------------------
-	// send Delay
-	if (checkSendDelay && checkSendDelay->winGetEnabled())
-	{
-		TheWritableGlobalData->m_firewallSendDelay = GadgetCheckBoxIsChecked(checkSendDelay);
-		if (TheGlobalData->m_firewallSendDelay) {
-			(*pref)["SendDelay"] = "yes";
-		} else {
-			(*pref)["SendDelay"] = "no";
-		}
-	}
+#endif
 
 	//-------------------------------------------------------------------------------------------------
 	// GeneralsX @performance Flux Build 13/11/2026 v1.4.5 The launcher's low-end switches (GXLowEnd.h) show their
@@ -598,18 +571,6 @@ static void saveOptions()
 	}
 
 	//-------------------------------------------------------------------------------------------------
-	// HTTP Proxy
-	GameWindow *textEntryHTTPProxy = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("OptionsMenu.wnd:TextEntryHTTPProxy"));
-	if (textEntryHTTPProxy && textEntryHTTPProxy->winGetEnabled())
-	{
-		UnicodeString uStr = GadgetTextEntryGetText(textEntryHTTPProxy);
-		AsciiString aStr;
-		aStr.translate(uStr);
-		SetStringInRegistry("", "Proxy", aStr.str());
-		ghttpSetProxy(aStr.str());
-	}
-
-	//-------------------------------------------------------------------------------------------------
 	// Firewall Port Override
 	GameWindow *textEntryFirewallPortOverride = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("OptionsMenu.wnd:TextEntryFirewallPortOverride"));
 	if (textEntryFirewallPortOverride && textEntryFirewallPortOverride->winGetEnabled())
@@ -650,7 +611,7 @@ static void saveOptions()
 		(*pref)["AntiAliasing"] = prefString;
   }
 
-#if !defined(GENERALS_ONLINE_DISABLE_TEXTURE_FILTERING_AND_AA)
+#if !defined(GENONLINE_DISABLE_TEXTURE_FILTERING_AND_AA)
 	//-------------------------------------------------------------------------------------------------
 	// texture filter mode
 	val = pref->getTextureFilterMode();
@@ -910,6 +871,10 @@ static void saveOptions()
 
 	//-------------------------------------------------------------------------------------------------
 	// Set User Font Scaling Percentage
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 Remembers the text scale so a change rebuilds the screens at the end.
+	const Real oldFontAdjustment = TheGlobalLanguageData->m_userResolutionFontSizeAdjustment;
+#endif
 	val = pref->getResolutionFontAdjustment() * 100.0f; // TheSuperHackers @todo replace with options input when applicable
 	if (val >= 0 || val == -100)
 	{
@@ -940,6 +905,21 @@ static void saveOptions()
 	}
 
 	//-------------------------------------------------------------------------------------------------
+	// Set JPEG screenshot quality
+	{
+		Int quality = pref->getJpegQuality();
+		AsciiString prefString;
+		prefString.format("%d", quality);
+		(*pref)["JpegQuality"] = prefString;
+		TheWritableGlobalData->m_jpegQuality = quality;
+	}
+
+#if defined(GENONLINE)
+	// The observer stats font size lives in settings.client.json so the overlay is set up again with it.
+	TheInGameUI->initObserverOverlay();
+#endif
+
+	//-------------------------------------------------------------------------------------------------
 	// Resolution
 	//
 	// TheSuperHackers @bugfix xezon 12/06/2025 Now performs the resolution change at the very end of
@@ -947,6 +927,11 @@ static void saveOptions()
 	// Options Menu and therefore prevent any further ui gadget interactions afterwards.
 
 	GadgetComboBoxGetSelectedPos( comboBoxResolution, &index );
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 The resolution list is filtered by aspect ratio, so each entry carries its display mode index.
+	if (comboBoxResolution && index >= 0)
+		index = static_cast<Int>(reinterpret_cast<intptr_t>(GadgetComboBoxGetItemData( comboBoxResolution, index )));
+#endif
 	Int xres, yres, bitDepth;
 
 	oldDispSettings.xRes = TheDisplay->getWidth();
@@ -995,6 +980,7 @@ static void saveOptions()
 
 				TheInGameUI->recreateControlBar();
 				TheInGameUI->refreshCustomUiResources();
+				TheInGameUI->calcUnitInfoScaleFactor();
 
 				// TheSuperHackers @info Only update the camera limits and set the zoom to max to not interfere with the scripted camera on the shellmap
 				// The tactical view gets reset at game start, this is here so the shell map looks correct once the resolution is adjusted
@@ -1004,12 +990,27 @@ static void saveOptions()
 		}
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 01/12/2026 A new text scale rebuilds the screens like a resolution change, so it applies while running.
+	if (TheGlobalLanguageData->m_userResolutionFontSizeAdjustment != oldFontAdjustment)
+	{
+		pref->write();
+
+		TheShell->recreateWindowLayouts();
+
+		TheInGameUI->recreateControlBar();
+		TheInGameUI->refreshCustomUiResources();
+		TheInGameUI->calcUnitInfoScaleFactor();
+
+		TheTacticalView->setCameraHeightAboveGroundLimitsToDefault();
+		TheTacticalView->setZoomToMax();
+	}
+#endif
+
 	// MUST NEVER ADD ANOTHER OPTION HERE AT THE END !
 }
 
 static void DestroyOptionsLayout() {
-	CloseExtrasMenu();
-
 	SignalUIInteraction(SHELL_SCRIPT_HOOK_OPTIONS_CLOSED);
 
 	TheShell->destroyOptionsLayout();
@@ -1065,71 +1066,6 @@ static void initLabelVersion()
 //-------------------------------------------------------------------------------------------------
 /** Initialize the options menu */
 //-------------------------------------------------------------------------------------------------
-// GeneralsX @feature Codex/realkot 14/10/2026 The Extras button beside the heading, placed with the
-// Options layout's own transform (GXUiScale) and in the stock Options font. Ported from
-// https://github.com/realkot/GeneralsX with the author's permission.
-static void gxEnsureExtrasButton()
-{
-	const NameKeyType id = TheNameKeyGenerator->nameToKey("OptionsMenu.wnd:ButtonExtras");
-	if (TheWindowManager->winGetWindowFromId(nullptr, id))
-		return;
-	GameWindow *back = TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey("OptionsMenu.wnd:ButtonBack"));
-	if (!back || !back->winGetParent() || !TheDisplay)
-		return;
-	GameWindow *parent = back->winGetParent();
-	Int px, py;
-	parent->winGetScreenPosition(&px, &py);
-	const GXUiScale::Transform &transform = GXUiScale::forLayout("Menus/OptionsMenu.wnd");
-	// GeneralsX @feature Flux Build 04/12/2026 v1.5 The tabbed layout has its heading band inside a wider frame: the button sits at
-	// the right end of that band (800x600 units). The retail layout keeps the old place.
-	const Bool tabbed = TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey("OptionsMenu.wnd:ButtonTabGameplay")) != nullptr;
-	const Real unitLeft = tabbed ? 612.0f : 510.0f;
-	const Real unitRight = tabbed ? 744.0f : 642.0f;
-	const Real unitTop = tabbed ? 112.0f : 22.0f;
-	const Real unitBottom = tabbed ? 140.0f : 54.0f;
-	Int left = (Int)transform.mapX(TheDisplay->getWidth() * unitLeft / 800.0f);
-	Int right = (Int)transform.mapX(TheDisplay->getWidth() * unitRight / 800.0f);
-	Int top = (Int)transform.mapY(TheDisplay->getHeight() * unitTop / 600.0f);
-	Int bottom = (Int)transform.mapY(TheDisplay->getHeight() * unitBottom / 600.0f);
-	// GeneralsX @bugfix Flux Build 06/12/2026 2.0 (owner test of 12312: Extras sat over the "About this setting"
-	// panel, the GO build places the shell differently) with the tabbed layout the button is placed from the tab row
-	// as it really is on screen: right-aligned with the last tab, two tabs wide, one tab high, just above the row --
-	// the right end of the title band -- whatever scale or offset the screen got.
-	if (tabbed)
-	{
-		GameWindow *lastTab = TheWindowManager->winGetWindowFromId(nullptr, TheNameKeyGenerator->nameToKey("OptionsMenu.wnd:ButtonTabNetwork"));
-		Int tx = 0, ty = 0, tw = 0, th = 0;
-		if (lastTab != nullptr)
-		{
-			lastTab->winGetScreenPosition(&tx, &ty);
-			lastTab->winGetSize(&tw, &th);
-		}
-		if (tw > 0 && th > 0 && ty - th - 2 > py)
-		{
-			right = tx + tw;
-			left = right - 2 * tw;
-			bottom = ty - 2;
-			top = bottom - th;
-		}
-	}
-	WinInstanceData inst;
-	inst.init();
-	inst.m_style = GWS_PUSH_BUTTON | GWS_MOUSE_TRACK;
-	inst.m_textLabelString = "Extras";
-	GameFont *font = back->winGetInstanceData()->getFont();
-	GameWindow *button = TheWindowManager->gogoGadgetPushButton(parent, WIN_STATUS_ENABLED,
-		left - px, top - py, right - left, bottom - top, &inst, font, FALSE);
-	if (button)
-	{
-		button->winSetWindowId(id);
-		// GeneralsX @feature Android port 19/10/2026 The game's own button art and text colours, taken
-		// from Accept (or Back) on this very screen, so the button is one of the game's -- and a mod's.
-		GameWindow *accept = GXWindowLook::byName("OptionsMenu.wnd:ButtonAccept");
-		GXWindowLook::copy(button, accept ? accept : back, TRUE);
-		GadgetButtonSetText(button, ExtrasMenuButtonLabel());
-	}
-}
-
 void OptionsMenuInit( WindowLayout *layout, void *userData )
 {
 	ignoreSelected = TRUE;
@@ -1155,6 +1091,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	checkDoubleClickAttackMove   = TheWindowManager->winGetWindowFromId( nullptr, checkDoubleClickAttackMoveID );
 	sliderScrollSpeedID	   = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:SliderScrollSpeed" );
 	sliderScrollSpeed		   = TheWindowManager->winGetWindowFromId( nullptr,  sliderScrollSpeedID);
+#if !defined(GENONLINE)
 	// GeneralsX @feature Flux Build 04/12/2026 v1.5 Scroll speed up to 1000%, past the layout's own range (the
 	// engine has no upper cap since TheSuperHackers' 11/07/2025 tweak; only the slider stopped at the retail max).
 	if (sliderScrollSpeed != nullptr)
@@ -1166,6 +1103,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 			TheWindowManager->winSendSystemMsg( sliderScrollSpeed, GSM_SET_MIN_MAX, scrollMin > 0 ? scrollMin : 10, 1000 );
 		}
 	}
+#endif
 	comboBoxAntiAliasingID = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ComboBoxAntiAliasing" );
 	comboBoxAntiAliasing   = TheWindowManager->winGetWindowFromId( nullptr, comboBoxAntiAliasingID );
 	comboBoxResolutionID   = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ComboBoxResolution" );
@@ -1175,10 +1113,13 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 
 	checkLanguageFilterID  = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:CheckLanguageFilter" );
 	checkLanguageFilter    = TheWindowManager->winGetWindowFromId( nullptr, checkLanguageFilterID );
-	checkSendDelayID       = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:CheckSendDelay" );
-	checkSendDelay				 = TheWindowManager->winGetWindowFromId( nullptr, checkSendDelayID);
 	buttonFirewallRefreshID	= TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ButtonFirewallRefresh" );
 	buttonFirewallRefresh		= TheWindowManager->winGetWindowFromId( nullptr, buttonFirewallRefreshID);
+#if ENABLE_GUI_HACKS
+	GameWindow *checkSendDelay = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("OptionsMenu.wnd:CheckSendDelay"));
+	if (checkSendDelay)
+		checkSendDelay->winHide(TRUE);
+#endif
 	checkDrawAnchorID       = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:CheckBoxDrawAnchor" );
 	checkDrawAnchor				 = TheWindowManager->winGetWindowFromId( nullptr, checkDrawAnchorID);
 	checkMoveAnchorID       = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:CheckBoxMoveAnchor" );
@@ -1339,16 +1280,22 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 		}
 	}
 
-	// HTTP Proxy
+#if defined(GENONLINE)
+	if (comboBoxLANIP)
+		GadgetComboBoxSetText(comboBoxLANIP, L"***.***.***.***");
+
+	if (comboBoxOnlineIP)
+		GadgetComboBoxSetText(comboBoxOnlineIP, L"***.***.***.***");
+#endif
+#if ENABLE_GUI_HACKS
 	GameWindow *textEntryHTTPProxy = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("OptionsMenu.wnd:TextEntryHTTPProxy"));
 	if (textEntryHTTPProxy)
-	{
-		UnicodeString uStr;
-		std::string proxy;
-		GetStringFromRegistry("", "Proxy", proxy);
-		uStr.translate(proxy.c_str());
-		GadgetTextEntrySetText(textEntryHTTPProxy, uStr);
-	}
+		textEntryHTTPProxy->winHide(TRUE);
+
+	GameWindow *staticTextHTTPProxy = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("OptionsMenu.wnd:StaticTextHTTPProxy"));
+	if (staticTextHTTPProxy)
+		staticTextHTTPProxy->winHide(TRUE);
+#endif
 
 	// Firewall Port Override
 	GameWindow *textEntryFirewallPortOverride = TheWindowManager->winGetWindowFromId(nullptr, NAMEKEY("OptionsMenu.wnd:TextEntryFirewallPortOverride"));
@@ -1498,6 +1445,8 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	GadgetSliderSetPosition( sliderParticleCap, TheGlobalData->m_maxParticleCount );
 
 	//set language filter
+	// GenOnline @tweak arcticdolphin 28/11/2026 The chat filter selector of settings.client.json replaces the language filter check box.
+#if !defined(GENONLINE)
 	AsciiString languageFilter = (*pref)["LanguageFilter"];
 	if (languageFilter == "true" )
 	{
@@ -1509,6 +1458,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 		GadgetCheckBoxSetChecked( checkLanguageFilter, false);
 		TheWritableGlobalData->m_languageFilterPref = false;
 	}
+#endif
 
 	//set replay camera
 	if (pref->saveCameraInReplays())
@@ -1580,9 +1530,6 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	}
 	DEBUG_LOG(("Scroll Speed %d", scrollPos));
 
-	// set the send delay check box
-	GadgetCheckBoxSetChecked(checkSendDelay, TheGlobalData->m_firewallSendDelay);
-
  	// set volume sliders
 
 	// set music volume slider
@@ -1620,9 +1567,6 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 		if (comboBoxOnlineIP)
 			comboBoxOnlineIP->winEnable(FALSE);
 
-		if (checkSendDelay)
-			checkSendDelay->winEnable(FALSE);
-
 		if (buttonFirewallRefresh)
 			buttonFirewallRefresh->winEnable(FALSE);
 
@@ -1635,9 +1579,6 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 		if (textEntryFirewallPortOverride)
 			textEntryFirewallPortOverride->winEnable(FALSE);
 
-		if (textEntryHTTPProxy)
-			textEntryHTTPProxy->winEnable(FALSE);
-
 //		if (checkAudioSurround)
 //			checkAudioSurround->winEnable(FALSE);
 //
@@ -1646,11 +1587,9 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	}
 
 
-	// GeneralsX @feature Flux Build 04/12/2026 v1.5 Tabs, texts and the About panel of the tabbed layout; after the lock above
-	// so a locked graphics level is seen (from GeneralsOnline genonline-client v2026.11, GPL)
-	GXOptionsTabsInit(*pref);
-
-	gxEnsureExtrasButton();
+#if defined(GENONLINE)
+	GetOnlineGameHooks()->onOptionsMenuInit((TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL) || GetOnlineGameHooks()->isLoggedIn(), *pref);
+#endif
 	TheWindowManager->winSetModal(parent);
 	ignoreSelected = FALSE;
 }
@@ -1750,7 +1689,6 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 	static NameKeyType buttonAccept = NAMEKEY_INVALID;
 	static NameKeyType buttonReplayMenu = NAMEKEY_INVALID;
 	static NameKeyType buttonKeyboardOptionsMenu = NAMEKEY_INVALID;
-	static NameKeyType buttonExtrasMenu = NAMEKEY_INVALID;
 
 	switch( msg )
 	{
@@ -1765,10 +1703,6 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			buttonAccept = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ButtonAccept" );
 			buttonKeyboardOptionsMenu = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ButtonKeyboardOptions" );
 
-			// GeneralsX @feature Codex/realkot 14/10/2026 The button itself is made in OptionsMenuInit
-			// (gxEnsureExtrasButton), placed with the layout's transform.
-			buttonExtrasMenu = TheNameKeyGenerator->nameToKey("OptionsMenu.wnd:ButtonExtras");
-
 			break;
 
 		}
@@ -1776,7 +1710,6 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 		//---------------------------------------------------------------------------------------------
 		case GWM_DESTROY:
 		{
-			CloseExtrasMenu();
 
 			break;
 
@@ -1802,11 +1735,12 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
 
-				// GeneralsX @feature Flux Build 04/12/2026 v1.5 About panel text and graphics preset values (GeneralsOnline, GPL)
-				GXOptionsTabsComboSelected(control);
-
 				if (controlID == comboBoxDetailID)
 				{
+#if defined(GENONLINE)
+					// GenOnline @feature arcticdolphin 01/12/2026 A preset is shown in the graphics controls.
+					GetOnlineGameHooks()->onOptionsMenuComboSelected(control);
+#endif
 					Int index;
 					GadgetComboBoxGetSelectedPos( comboBoxDetail, &index );
 					if(index != STATIC_GAME_LOD_CUSTOM)
@@ -1814,9 +1748,27 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 
 					showAdvancedOptions();
 				}
+#if defined(GENONLINE)
+				else
+				{
+					GetOnlineGameHooks()->onOptionsMenuComboSelected(control);
+				}
+#endif
 			break;
 		}
 
+#if defined(GENONLINE)
+		//---------------------------------------------------------------------------------------------
+		// GenOnline @feature arcticdolphin 01/12/2026 A graphics slider moved, so the detail level becomes Custom.
+		case GSM_SLIDER_TRACK:
+		{
+			if(ignoreSelected)
+				break;
+			GetOnlineGameHooks()->onOptionsMenuSliderMoved((GameWindow *)mData1);
+			break;
+		}
+
+#endif
 		//---------------------------------------------------------------------------------------------
 		case GBM_SELECTED:
 		{
@@ -1824,11 +1776,6 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 				break;
 			GameWindow *control = (GameWindow *)mData1;
 			Int controlID = control->winGetWindowId();
-
-			// GeneralsX @feature Flux Build 04/12/2026 v1.5 Tab buttons switch the page; other controls show their description
-			// in the About panel (from GeneralsOnline genonline-client v2026.11, GPL)
-			if( GXOptionsTabsButtonSelected(control) )
-				break;
 
 			if( controlID == buttonBack )
 			{
@@ -1851,6 +1798,11 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			}
 			else if (controlID == buttonAccept )
 			{
+#if defined(GENONLINE)
+				// Changed connection settings are tested first so a rejected address keeps the menu open.
+				if (!GetOnlineGameHooks()->onOptionsMenuAccept(*pref))
+					break;
+#endif
 				saveOptions();
 
 				if (pref)
@@ -1882,6 +1834,12 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			else if (controlID == buttonDefaults )
 			{
 				setDefaults();
+#if defined(GENONLINE)
+				GetOnlineGameHooks()->onOptionsMenuDefaults();
+			}
+			else if (GetOnlineGameHooks()->onOptionsMenuButtonSelected(control))
+			{
+#endif
 			}
 			else if (controlID == ButtonAdvancedAcceptID )
 			{
@@ -1895,10 +1853,6 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			else if ( controlID == buttonKeyboardOptionsMenu )
 			{
 				TheShell->push( "Menus/KeyboardOptionsMenu.wnd" );
-			}
-			else if ( controlID == buttonExtrasMenu )
-			{
-				OpenExtrasMenu(pref);
 			}
 			else if(controlID == checkDrawAnchorID )
       {
@@ -1966,30 +1920,6 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			}
 			break;
 
-		}
-
-		// GeneralsX @feature Flux Build 04/12/2026 v1.5 About panel: the description of the control that was pointed at, touched
-		// (a finger's first contact moves the cursor there) or changed last (from GeneralsOnline genonline-client v2026.11, GPL)
-		case GBM_MOUSE_ENTERING:
-		{
-			if(!ignoreSelected && mData1 != 0)
-				GXOptionsTabsDescribe((GameWindow *)mData1);
-			break;
-		}
-
-		case GSM_SLIDER_TRACK:
-		{
-			if(!ignoreSelected && mData1 != 0)
-				GXOptionsTabsSliderMoved((GameWindow *)mData1);
-			break;
-		}
-
-		case GGM_FOCUS_CHANGE:
-		{
-			// a drop-down that took the focus; mData2 is its window id
-			if(!ignoreSelected && mData1 == TRUE)
-				GXOptionsTabsDescribe(TheWindowManager->winGetWindowFromId(nullptr, (NameKeyType)mData2));
-			break;
 		}
 
 		default:

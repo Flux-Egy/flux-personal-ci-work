@@ -3011,10 +3011,39 @@ static const char *kPresentPlainFs =
 	"#version 300 es\n"
 	"precision mediump float;\n"
 	"uniform mediump sampler2D uTex0;\n"
+	"uniform int uGammaActive;\n"
+	"uniform mediump sampler2D uGammaTex;\n"
+	"in highp vec4 in_TEXCOORD0;\n"
+	"layout(location=0) out vec4 out_Target0;\n"
+	"vec3 applyGammaLut(vec3 c) {\n"
+	"  vec3 u = (clamp(c, 0.0, 1.0) * 255.0 + 0.5) / 256.0;\n"
+	"  return vec3(\n"
+	"    texture(uGammaTex, vec2(u.r, 0.5)).r,\n"
+	"    texture(uGammaTex, vec2(u.g, 0.5)).g,\n"
+	"    texture(uGammaTex, vec2(u.b, 0.5)).b\n"
+	"  );\n"
+	"}\n"
+	"void main() {\n"
+	"  vec3 rgb = texture(uTex0, in_TEXCOORD0.xy).rgb;\n"
+	"  if (uGammaActive != 0) rgb = applyGammaLut(rgb);\n"
+	"  out_Target0 = vec4(rgb, 1.0);\n"
+	"}\n";
+static const char *kGammaFs300 =
+	"#version 300 es\n"
+	"precision mediump float;\n"
+	"uniform mediump sampler2D uTex0;\n"
+	"uniform mediump sampler2D uGammaTex;\n"
 	"in highp vec4 in_TEXCOORD0;\n"
 	"layout(location=0) out vec4 out_Target0;\n"
 	"void main() {\n"
-	"  out_Target0 = vec4(texture(uTex0, in_TEXCOORD0.xy).rgb, 1.0);\n"
+	"  vec3 c = clamp(texture(uTex0, in_TEXCOORD0.xy).rgb, 0.0, 1.0);\n"
+	"  vec3 u = (c * 255.0 + 0.5) / 256.0;\n"
+	"  c = vec3(\n"
+	"    texture(uGammaTex, vec2(u.r, 0.5)).r,\n"
+	"    texture(uGammaTex, vec2(u.g, 0.5)).g,\n"
+	"    texture(uGammaTex, vec2(u.b, 0.5)).b\n"
+	"  );\n"
+	"  out_Target0 = vec4(c, 1.0);\n"
 	"}\n";
 static const char *kPresentGsrFs =
 		"#version 310 es\n"
@@ -3022,8 +3051,18 @@ static const char *kPresentGsrFs =
 		"precision highp int;\n"
 		"uniform highp vec4 ViewportInfo[1];\n"
 		"uniform mediump sampler2D uTex0;\n"
+		"uniform int uGammaActive;\n"
+		"uniform mediump sampler2D uGammaTex;\n"
 		"in highp vec4 in_TEXCOORD0;\n"
 		"layout(location=0) out vec4 out_Target0;\n"
+		"vec3 applyGammaLut(vec3 c) {\n"
+		"  vec3 u = (clamp(c, 0.0, 1.0) * 255.0 + 0.5) / 256.0;\n"
+		"  return vec3(\n"
+		"    texture(uGammaTex, vec2(u.r, 0.5)).r,\n"
+		"    texture(uGammaTex, vec2(u.g, 0.5)).g,\n"
+		"    texture(uGammaTex, vec2(u.b, 0.5)).b\n"
+		"  );\n"
+		"}\n"
 		"float fastLanczos2(float x) {\n"
 		"  float wA = x - 4.0;\n"
 		"  float wB = x * wA - wA;\n"
@@ -3082,6 +3121,7 @@ static const char *kPresentGsrFs =
 		"    color.y = clamp((color.y + deltaY), 0.0, 1.0);\n"
 		"    color.z = clamp((color.z + deltaY), 0.0, 1.0);\n"
 		"  }\n"
+		"  if (uGammaActive != 0) color.rgb = applyGammaLut(color.rgb);\n"
 		"  color.w = 1.0;\n"
 		"  out_Target0 = color;\n"
 		"}\n";
@@ -3242,9 +3282,13 @@ bool WebGLPipeline::setVirtualBackbuffer(int w, int h, int renderW, int renderH,
 
 	if (m_presentPlainProg == 0) {
 		m_presentPlainProg = buildPresentProgram(kPresentVs300, kPresentPlainFs);
-		if (m_presentPlainProg)
+		if (m_presentPlainProg) {
 			m_presentPlainTex = glGetUniformLocation(m_presentPlainProg, "uTex0");
-		glGenVertexArrays(1, &m_presentVAO);
+			m_presentPlainGammaActive = glGetUniformLocation(m_presentPlainProg, "uGammaActive");
+			m_presentPlainGammaTex = glGetUniformLocation(m_presentPlainProg, "uGammaTex");
+		}
+		if (m_presentVAO == 0)
+			glGenVertexArrays(1, &m_presentVAO);
 	}
 	if (gsr && m_presentGsrProg == 0 && !m_presentGsrTried) {
 		m_presentGsrTried = true;
@@ -3261,6 +3305,8 @@ bool WebGLPipeline::setVirtualBackbuffer(int w, int h, int renderW, int renderH,
 		if (m_presentGsrProg) {
 			m_presentGsrTex = glGetUniformLocation(m_presentGsrProg, "uTex0");
 			m_presentGsrInfo = glGetUniformLocation(m_presentGsrProg, "ViewportInfo[0]");
+			m_presentGsrGammaActive = glGetUniformLocation(m_presentGsrProg, "uGammaActive");
+			m_presentGsrGammaTex = glGetUniformLocation(m_presentGsrProg, "uGammaTex");
 		}
 		fprintf(stderr, "[d3d8gles] SGSR upscale %s\n", m_presentGsrProg ? "ready (Snapdragon Game Super Resolution 1)"
 			: "unavailable; stretching with bilinear filtering");
@@ -3298,9 +3344,135 @@ bool WebGLPipeline::setVirtualBackbuffer(int w, int h, int renderW, int renderH,
 	return true;
 }
 
+void WebGLPipeline::setGammaRamp(const uint16_t *red, const uint16_t *green, const uint16_t *blue)
+{
+	if (!red || !green || !blue) return;
+	memcpy(m_gammaRed, red, sizeof(m_gammaRed));
+	memcpy(m_gammaGreen, green, sizeof(m_gammaGreen));
+	memcpy(m_gammaBlue, blue, sizeof(m_gammaBlue));
+	m_gammaRampInit = true;
+	bool nonId = false;
+	for (int i = 0; i < 256; ++i) {
+		const int expected = i * 257;
+		if (std::abs((int)red[i] - expected) > 260 ||
+		    std::abs((int)green[i] - expected) > 260 ||
+		    std::abs((int)blue[i] - expected) > 260) {
+			nonId = true;
+			break;
+		}
+	}
+	m_gammaNonIdentity = nonId;
+	m_gammaLutDirty = true;
+}
+
+void WebGLPipeline::getGammaRamp(uint16_t *red, uint16_t *green, uint16_t *blue) const
+{
+	if (m_gammaRampInit) {
+		memcpy(red, m_gammaRed, sizeof(m_gammaRed));
+		memcpy(green, m_gammaGreen, sizeof(m_gammaGreen));
+		memcpy(blue, m_gammaBlue, sizeof(m_gammaBlue));
+		return;
+	}
+	for (int i = 0; i < 256; ++i) {
+		red[i] = green[i] = blue[i] = (uint16_t)(i << 8);
+	}
+}
+
+void WebGLPipeline::ensureGammaResources()
+{
+	if (m_presentVAO == 0)
+		glGenVertexArrays(1, &m_presentVAO);
+	if (m_gammaLutTex == 0) {
+		glGenTextures(1, &m_gammaLutTex);
+		m_gammaLutDirty = true;
+	}
+	if (m_gammaLutDirty) {
+		uint8_t lut[256 * 4];
+		for (int i = 0; i < 256; ++i) {
+			lut[i * 4 + 0] = m_gammaRampInit ? (uint8_t)(m_gammaRed[i] >> 8) : (uint8_t)i;
+			lut[i * 4 + 1] = m_gammaRampInit ? (uint8_t)(m_gammaGreen[i] >> 8) : (uint8_t)i;
+			lut[i * 4 + 2] = m_gammaRampInit ? (uint8_t)(m_gammaBlue[i] >> 8) : (uint8_t)i;
+			lut[i * 4 + 3] = 255;
+		}
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, m_gammaLutTex);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, lut);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		m_lastBoundTex[0] = ~0u;
+		m_gammaLutDirty = false;
+	}
+}
+
+void WebGLPipeline::applyGammaToDefaultFramebuffer()
+{
+	if (!m_ctxReady || !m_gammaNonIdentity) return;
+	int sw = m_winW > 0 ? m_winW : m_fbWidth;
+	int sh = m_winH > 0 ? m_winH : m_fbHeight;
+	if (m_window) {
+		int pw = 0, ph = 0;
+		if (SDL_GetWindowSizeInPixels(m_window, &pw, &ph) && pw > 0 && ph > 0) {
+			sw = pw;
+			sh = ph;
+		}
+	}
+	if (sw <= 0 || sh <= 0) return;
+
+	if (m_gammaProg == 0) {
+		m_gammaProg = buildPresentProgram(kPresentVs300, kGammaFs300);
+		if (m_gammaProg == 0) return;
+		m_gammaTex = glGetUniformLocation(m_gammaProg, "uTex0");
+		m_gammaLut = glGetUniformLocation(m_gammaProg, "uGammaTex");
+	}
+	ensureGammaResources();
+	if (m_gammaScreenTex == 0 || m_gammaScreenW != sw || m_gammaScreenH != sh) {
+		if (m_gammaScreenTex == 0)
+			glGenTextures(1, &m_gammaScreenTex);
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, m_gammaScreenTex);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sw, sh, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		m_gammaScreenW = sw;
+		m_gammaScreenH = sh;
+	}
+
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glDisable(GL_SCISSOR_TEST);
+	glDisable(GL_BLEND);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_CULL_FACE);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, m_gammaScreenTex);
+	glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, sw, sh);
+
+	glViewport(0, 0, sw, sh);
+	glUseProgram(m_gammaProg);
+	glActiveTexture(GL_TEXTURE1);
+	glBindTexture(GL_TEXTURE_2D, m_gammaLutTex);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, m_gammaScreenTex);
+	if (m_gammaTex >= 0) glUniform1i(m_gammaTex, 0);
+	if (m_gammaLut >= 0) glUniform1i(m_gammaLut, 1);
+	glBindVertexArray(m_presentVAO);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+	m_lastProgram = 0;
+	m_haveFixedStateKey = false;
+	m_haveLastVAOKey = false;
+	m_lastBoundTex[0] = m_lastBoundTex[1] = ~0u;
+	if (m_curFBO != 0)
+		glBindFramebuffer(GL_FRAMEBUFFER, m_curFBO);
+}
+
 // The virtual backbuffer over the whole window: by present() right before the swap, or by
 // upscaleSceneNow() once the scene is drawn. Leaves the window's framebuffer bound.
-void WebGLPipeline::stretchVirtualBackbuffer()
+void WebGLPipeline::stretchVirtualBackbuffer(bool applyGamma)
 {
 	// GeneralsX @performance Flux Build 08/11/2026 v1.4.2 The frame's depth and stencil are done with: a
 	// tile GPU need not store them (with MSAA, four samples each) to memory. The colour is kept -- it is
@@ -3364,6 +3536,9 @@ void WebGLPipeline::stretchVirtualBackbuffer()
 			(sx > sy ? sx : sy) > 2.0f && m_vbMethod == 1 ? " (over 2x: a higher resolution looks sharper)"
 			: (m_vbMethod == 1 && scale >= 1.0f && !m_vbGsr ? " (GSR off or not available)" : ""));
 	}
+	const bool gammaOn = applyGamma && m_gammaNonIdentity;
+	if (gammaOn)
+		ensureGammaResources();
 	const bool useGsr = m_vbMethod == 2 && m_presentGsrProg != 0;
 	const GLuint prog = useGsr ? m_presentGsrProg : m_presentPlainProg;
 	glUseProgram(prog);
@@ -3376,6 +3551,19 @@ void WebGLPipeline::stretchVirtualBackbuffer()
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, nearest ? GL_NEAREST : GL_LINEAR);
 	}
 	glUniform1i(useGsr ? m_presentGsrTex : m_presentPlainTex, 0);
+	const GLint gammaActiveLoc = useGsr ? m_presentGsrGammaActive : m_presentPlainGammaActive;
+	const GLint gammaTexLoc = useGsr ? m_presentGsrGammaTex : m_presentPlainGammaTex;
+	if (gammaActiveLoc >= 0)
+		glUniform1i(gammaActiveLoc, gammaOn ? 1 : 0);
+	if (gammaOn) {
+		glActiveTexture(GL_TEXTURE1);
+		glBindTexture(GL_TEXTURE_2D, m_gammaLutTex);
+		glActiveTexture(GL_TEXTURE0);
+		if (gammaTexLoc >= 0)
+			glUniform1i(gammaTexLoc, 1);
+	} else if (gammaTexLoc >= 0) {
+		glUniform1i(gammaTexLoc, 0);
+	}
 	if (useGsr && m_presentGsrInfo >= 0)
 		glUniform4f(m_presentGsrInfo, 1.0f / (float)m_vbRW, 1.0f / (float)m_vbRH, (float)m_vbRW, (float)m_vbRH);
 	glBindVertexArray(m_presentVAO);
@@ -3399,7 +3587,7 @@ bool WebGLPipeline::upscaleSceneNow()
 	// the game's resolution is the window's: the interface then draws into the window 1:1.
 	if ((m_vbRW == m_vbW && m_vbRH == m_vbH) || m_winW != m_vbW || m_winH != m_vbH)
 		return false;
-	stretchVirtualBackbuffer();
+	stretchVirtualBackbuffer(false);
 	// The window's depth and stencil are not the scene's; the interface starts from cleared ones.
 	glDepthMask(GL_TRUE);
 	glStencilMask(0xFFFFFFFF);
@@ -5090,8 +5278,11 @@ void WebGLPipeline::present()
 			// GeneralsX @bugfix Flux Build 08/11/2026 v1.4.2 For readbackGamePicture: this frame (scene and
 			// interface) is whole in the virtual backbuffer unless it went straight into the window.
 			m_vbLastFrameInVb = !m_vbUpscaled && !m_vbBypass;
-			if (!m_vbUpscaled && !m_vbBypass)
-				stretchVirtualBackbuffer();
+			if (!m_vbUpscaled && !m_vbBypass) {
+				stretchVirtualBackbuffer(true);
+			} else if (m_gammaNonIdentity) {
+				applyGammaToDefaultFramebuffer();
+			}
 			// The next frame: into the virtual backbuffer again if this one had a scene, else (no
 			// scene to upscale, and the window is the game's size) straight into the window.
 			const bool wasBackbuffer = (m_curFBO == 0 || m_curFBO == m_vbFBO);
@@ -5107,12 +5298,16 @@ void WebGLPipeline::present()
 			} else {
 				glBindFramebuffer(GL_FRAMEBUFFER, m_curFBO);
 			}
-		} else if (m_vbFBO != 0 && m_curFBO == m_vbFBO) {
-			glBindFramebuffer(GL_FRAMEBUFFER, 0);
-			m_curFBO = 0;
-			m_curRTWidth = m_winW;
-			m_curRTHeight = m_winH;
-			m_haveFixedStateKey = false;
+		} else {
+			if (m_vbFBO != 0 && m_curFBO == m_vbFBO) {
+				glBindFramebuffer(GL_FRAMEBUFFER, 0);
+				m_curFBO = 0;
+				m_curRTWidth = m_winW;
+				m_curRTHeight = m_winH;
+				m_haveFixedStateKey = false;
+			}
+			if (m_gammaNonIdentity)
+				applyGammaToDefaultFramebuffer();
 		}
 		if (s_gpuTimer.ok)
 			gxrt::post([] { s_gpuTimer.frameEnd(); });

@@ -305,6 +305,15 @@ void GenOnlineGameHooks::onEngineUpdate()
 #endif
 }
 
+void GenOnlineGameHooks::onBackgroundUpdate()
+{
+	ServiceConnection::PumpMainThreadTasks();
+	if (GenOnlineServicesManager::GetInstance() != nullptr)
+	{
+		GenOnlineServicesManager::GetInstance()->TickBackgroundSignIn();
+	}
+}
+
 void GenOnlineGameHooks::onEngineShutdown()
 {
 #if !defined(GENONLINE_NO_DISCORD) // GeneralsX @tweak Flux Build 05/12/2026 Discord is not ported (no Discord client on Android)
@@ -513,4 +522,9 @@ Bool GenOnlineGameHooks::onOptionsMenuAccept( OptionPreferences &pref )
 void GenOnlineGameHooks::onOptionsMenuDefaults()
 {
 	GenOnlineOptionsMenuDefaults();
+}
+
+Bool GenOnlineGameHooks::isVSyncEnabled() const
+{
+	return GenOnlineServicesManager::Settings.Graphics_VSync() ? TRUE : FALSE;
 }

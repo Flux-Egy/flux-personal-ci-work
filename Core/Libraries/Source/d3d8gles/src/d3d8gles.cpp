@@ -1235,13 +1235,15 @@ public:
 		return D3D_OK;
 	}
 
-	void SetGammaRamp(DWORD, const D3DGAMMARAMP *) override {}
+	void SetGammaRamp(DWORD, const D3DGAMMARAMP *pRamp) override
+	{
+		if (pRamp)
+			WebGLPipeline::get()->setGammaRamp(pRamp->red, pRamp->green, pRamp->blue);
+	}
 	void GetGammaRamp(D3DGAMMARAMP *pRamp) override
 	{
 		if (!pRamp) return;
-		for (int i = 0; i < 256; i++) {
-			pRamp->red[i] = pRamp->green[i] = pRamp->blue[i] = (WORD)(i << 8);
-		}
+		WebGLPipeline::get()->getGammaRamp(pRamp->red, pRamp->green, pRamp->blue);
 	}
 
 	// --- Resource creation --------------------------------------------------

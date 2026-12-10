@@ -29,7 +29,12 @@
 #include <winsock.h>
 #include <openssl/sha.h>
 #include <spawn.h>
+#include <sys/time.h>
 #include <sys/wait.h>
+#if defined(__ANDROID__)
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+#endif
 #if !defined(__APPLE__) && !defined(__ANDROID__)
 #include <sys/random.h>
 #endif
@@ -125,6 +130,51 @@ std::vector<uint8_t> Sha256(const std::string& data)
 	return digest;
 }
 
+#if defined(__ANDROID__)
+// GeneralsX @bugfix Flux Build 10/12/2026 Open the OAuth sign-in page via Android's Activity launcher cleanly,
+// logging failures instead of silently swallowing them when no browser handles ACTION_VIEW.
+static bool OpenAndroidBrowserUrl(const char* url)
+{
+	if (url == nullptr || url[0] == '\0')
+	{
+		return false;
+	}
+	JNIEnv* jni = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+	if (jni == nullptr || activity == nullptr)
+	{
+		if (activity != nullptr && jni != nullptr)
+		{
+			jni->DeleteLocalRef(activity);
+		}
+		return false;
+	}
+	bool opened = false;
+	jclass activityClass = jni->GetObjectClass(activity);
+	if (activityClass != nullptr)
+	{
+		jmethodID method = jni->GetMethodID(activityClass, "openBrowserUrl", "(Ljava/lang/String;)Z");
+		if (method != nullptr)
+		{
+			jstring jUrl = jni->NewStringUTF(url);
+			if (jUrl != nullptr)
+			{
+				opened = (jni->CallBooleanMethod(activity, method, jUrl) == JNI_TRUE);
+				jni->DeleteLocalRef(jUrl);
+			}
+		}
+		jni->DeleteLocalRef(activityClass);
+	}
+	if (jni->ExceptionCheck())
+	{
+		jni->ExceptionClear();
+		opened = false;
+	}
+	jni->DeleteLocalRef(activity);
+	return opened;
+}
+#endif
+
 } // namespace
 
 // Waits on 127.0.0.1 for the browser to return from the sign-in. Only the loopback interface is
@@ -166,6 +216,7 @@ public:
 			ioctlsocket(m_listen, FIONBIO, &nonBlocking) != 0 ||
 			getsockname(m_listen, reinterpret_cast<sockaddr*>(&address), &length) != 0)
 		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[SignIn] Loopback listener setup failed: err=%d", WSAGetLastError());
 			return false;
 		}
 		m_port = ntohs(address.sin_port);
@@ -260,8 +311,13 @@ private:
 		// The answer is small, a short wait for the send buffer is enough.
 		u_long blocking = 0;
 		ioctlsocket(m_client, FIONBIO, &blocking);
+#if defined(_WIN32)
 		DWORD timeout = 1000;
 		setsockopt(m_client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+#else
+		struct timeval timeout = { 1, 0 };
+		setsockopt(m_client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+#endif
 		send(m_client, response.data(), static_cast<int>(response.size()), 0);
 		shutdown(m_client, SD_SEND);
 	}
@@ -416,7 +472,11 @@ void GenOnlineSignIn::WithDiscovery(const std::string& origin, int attempt, std:
 		return;
 	}
 
-	const std::string url = origin + "/.well-known/openid-configuration";
+	// GeneralsX @bugfix Flux Build 10/12/2026 On live, genonline-server HostSplit serves /.well-known/openid-configuration
+	// ONLY on the login host (SignInIssuer -> https://login.generals.online) and answers 404 on api.generals.online.
+	const std::string issuerOrigin = ServiceConnection::SignInIssuer(origin);
+	const std::string discoveryOrigin = issuerOrigin.empty() ? origin : issuerOrigin;
+	const std::string url = discoveryOrigin + "/.well-known/openid-configuration";
 	std::map<std::string, std::string> headers;
 	GenOnlineServicesManager::GetInstance()->GetHTTPManager()->SendGETRequest(url.c_str(), EIPProtocolVersion::DONT_CARE, headers,
 		[this, attempt, origin, next](bool bSuccess, int statusCode, std::string strBody, HTTPRequest*)
@@ -485,8 +545,15 @@ void GenOnlineSignIn::OpenBrowser(int attempt)
 	const std::string url = BuildAuthorizeUrl(m_discovery.authorization_endpoint, GENONLINE_CLIENT_ID, m_redirectUri, m_state, challenge, m_promptLogin);
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[SignIn] Opening the browser sign-in, listening on port %d", m_listener->Port());
 #if defined(__ANDROID__)
-	// GeneralsX @feature Flux Build 05/12/2026 GO port phase 2: Android has no xdg-open; ShellExecuteA is SDL_OpenURL.
-	ShellExecuteA(NULL, "open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
+	// GeneralsX @bugfix Flux Build 10/12/2026 Try Activity browser launch directly via JNI, then fall back to SDL_OpenURL.
+	if (!OpenAndroidBrowserUrl(url.c_str()) && !SDL_OpenURL(url.c_str()))
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[SignIn] Could not launch a browser for %s", m_discovery.authorization_endpoint.c_str());
+		m_listener.reset();
+		failure.error = "no browser available to open the sign-in page";
+		Finish(attempt, failure);
+		return;
+	}
 #elif !defined(_WIN32)
 	// The desktop opens the sign-in page in the default browser.
 #if defined(__APPLE__)

@@ -220,7 +220,7 @@ jobs:
             com.generalsx.flux.netv2)     VARIANT=NetV2 ;;  # GeneralsX 28/11/2026 v2-network-overhaul, installed beside the others
             *) echo "::error::unexpected applicationId ${PKG}"; exit 1 ;;
           esac
-          NAME="Flux Genrals V${VNAME%%-*}-${CODE}-${VARIANT}.apk"
+          NAME="Flux Genrals ${VNAME%%-*}-${CODE}-${VARIANT}.apk"
           mkdir -p out
           cp "${APK}" "out/${NAME}"
           (cd out && sha256sum "${NAME}" > "${NAME}.sha256" && cat "${NAME}.sha256")

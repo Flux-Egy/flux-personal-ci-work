@@ -103,6 +103,10 @@ void INI::parseHeaderTemplateDefinition( INI *ini )
 	}
 	// parse the ini definition
 	ini->initFromINI( hTemplate, TheHeaderTemplateManager->getFieldParse() );
+#if defined(GENONLINE)
+	// GenOnline @bugfix bobtista 09/12/2026 The GO templates keep the height scaled fonts of the GO menus when an addon forces Classic scaling.
+	hTemplate->m_genOnlineMenuFile = TheFileSystem->isGenOnlineMenuFile( ini->getFilename().str() );
+#endif
 
 }
 
@@ -110,6 +114,9 @@ HeaderTemplate::HeaderTemplate() :
 m_font(nullptr),
 m_point(0),
 m_bold(FALSE)
+#if defined(GENONLINE)
+,m_genOnlineMenuFile(FALSE)
+#endif
 {
 	m_fontName.clear();
 	m_name.clear();
@@ -262,7 +269,7 @@ void HeaderTemplateManager::populateGameFonts()
 		// GenOnline @tweak arcticdolphin 08/11/2026 Window header fonts scale with the screen height like the layout rows.
 		// GeneralsX @feature Flux Build 05/12/2026 GO port: GO's own rule replaces the Flux v1.5 12225 approximation (GO* templates only).
 		Int pointSize;
-		if (GameWindowManager::winUseLegacyLayoutFonts())
+		if (GameWindowManager::winUseLegacyLayoutFonts(hTemplate->m_genOnlineMenuFile))
 			pointSize = TheGlobalLanguageData->adjustFontSize(hTemplate->m_point);
 		else
 			pointSize = GameWindowManager::winScaleLayoutFontSize(hTemplate->m_point);

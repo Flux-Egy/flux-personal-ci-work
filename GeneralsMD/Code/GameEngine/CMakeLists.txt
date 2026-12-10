@@ -143,7 +143,6 @@ set(GAMEENGINE_SRC
     Include/GameClient/GXUIDraw.h
     Include/GameClient/GXCommunicator.h
     Include/GameClient/GXWelcomePanel.h
-    Include/GameClient/GXOptionsTabs.h
     Include/GameClient/GXUserSection.h
     Include/GameClient/CampaignManager.h
 #    Include/GameClient/ChallengeGenerals.h
@@ -764,7 +763,6 @@ set(GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/GXUIDraw.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GXCommunicator.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GXWelcomePanel.cpp
-    Source/GameClient/GUI/GUICallbacks/Menus/GXOptionsTabs.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GXUserSection.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/KeyboardOptionsMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/LanGameOptionsMenu.cpp

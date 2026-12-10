@@ -167,6 +167,8 @@ public:
 			paths.push_back(it->first);
 		return paths;
 	}
+	/// TRUE when the archive providing this file is a GO UI data pack (genonline_*.big)
+	Bool isGenOnlineMenuFile(const AsciiString& filename) const;
 #endif
 
 protected:

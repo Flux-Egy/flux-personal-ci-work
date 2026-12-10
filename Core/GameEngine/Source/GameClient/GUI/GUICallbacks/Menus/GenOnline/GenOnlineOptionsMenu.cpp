@@ -996,6 +996,23 @@ static Int optionAspectRatioOf(Int width, Int height)
 
 static void optionDesktopSize(Int &width, Int &height)
 {
+#if defined(__ANDROID__)
+	if (TheDisplay != nullptr && TheDisplay->getDisplayModeCount() > 0)
+	{
+		Int bitDepth = 32;
+		TheDisplay->getDisplayModeDescription(0, &width, &height, &bitDepth);
+		if (width > 0 && height > 0)
+		{
+			return;
+		}
+	}
+	if (TheDisplay != nullptr)
+	{
+		width = TheDisplay->getWidth();
+		height = TheDisplay->getHeight();
+		return;
+	}
+#endif
 	MONITORINFO monitor = {sizeof(MONITORINFO)};
 	::GetMonitorInfo(::MonitorFromWindow(ApplicationHWnd, MONITOR_DEFAULTTOPRIMARY), &monitor);
 	width = monitor.rcMonitor.right - monitor.rcMonitor.left;
@@ -1481,6 +1498,19 @@ static void optionInfoTooltip(GameWindow *window, WinInstanceData *data, Unsigne
 	optionInfoShow(data->getTooltipText());
 }
 
+static void optionInfoShowControl(GameWindow *control)
+{
+	if (control == nullptr)
+	{
+		return;
+	}
+	const UnicodeString &text = control->winGetInstanceData()->getTooltipText();
+	if (text.getLength() > 0)
+	{
+		optionInfoShow(text);
+	}
+}
+
 // The labels whose name is not their control name followed by Label.
 static const char *const optionInfoLabels[][2] =
 {
@@ -1605,6 +1635,7 @@ void GenOnlineOptionsMenuInit( Bool locked, OptionPreferences &pref )
 
 Bool GenOnlineOptionsMenuComboSelected( GameWindow *control )
 {
+	optionInfoShowControl(control);
 	if (!optionUpdating && isNetworkControl(control, "OptionsMenu.wnd:ComboBoxDisplayMode"))
 	{
 		Int mode = OptionDisplayMode_Fullscreen;
@@ -1640,6 +1671,7 @@ Bool GenOnlineOptionsMenuComboSelected( GameWindow *control )
 
 void GenOnlineOptionsMenuSliderMoved( GameWindow *control )
 {
+	optionInfoShowControl(control);
 	optionSliderValuesShow();
 	if (!optionUpdating && optionIsOneOf(control, optionGraphicsSliders, sizeof(optionGraphicsSliders) / sizeof(optionGraphicsSliders[0])))
 	{
@@ -1656,6 +1688,7 @@ Bool GenOnlineOptionsMenuButtonSelected( GameWindow *control )
 		optionInfoDefault();
 		return TRUE;
 	}
+	optionInfoShowControl(control);
 	if (optionIsOneOf(control, optionGraphicsChecks, sizeof(optionGraphicsChecks) / sizeof(optionGraphicsChecks[0])))
 	{
 		if (!optionUpdating)

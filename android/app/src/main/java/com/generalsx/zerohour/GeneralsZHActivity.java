@@ -40,6 +40,7 @@ import android.content.Intent;
 import android.content.res.AssetManager;
 import android.graphics.Rect;
 import android.hardware.input.InputManager;
+import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.view.Display;
@@ -890,6 +891,23 @@ public class GeneralsZHActivity extends SDLActivity {
         InGameHud.setHardwareInputActive(present);
         Log.i(TAG, "refreshHardwareInputOverlay: hardwarePresent=" + present + " (connected=" + connected
             + ", used=" + hardwareInputUsed + ", alwaysShow=" + alwaysShow + ")");
+    }
+
+    @SuppressWarnings("unused") // called via JNI from GenOnlineSignIn.cpp
+    public boolean openBrowserUrl(String url) {
+        if (url == null || url.isEmpty()) {
+            return false;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+            return true;
+        } catch (Exception e) {
+            Log.e(TAG, "openBrowserUrl failed", e);
+            return false;
+        }
     }
 
     @Override

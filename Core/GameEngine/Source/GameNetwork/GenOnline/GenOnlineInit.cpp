@@ -1974,6 +1974,29 @@ void GenOnlineServicesManager::Tick()
 	NetworkMeshLibrary::Tick();
 }
 
+void GenOnlineServicesManager::TickBackgroundSignIn()
+{
+	if (m_pAuthInterface == nullptr)
+	{
+		return;
+	}
+	const ELoginStage stage = m_pAuthInterface->GetLoginStage();
+	if (stage != ELoginStage::SavedLogin && stage != ELoginStage::WaitingForBrowser && stage != ELoginStage::Finishing)
+	{
+		return;
+	}
+	if (m_pWebSocket != nullptr)
+	{
+		m_pWebSocket->Tick();
+	}
+	if (m_pHTTPManager != nullptr)
+	{
+		m_pHTTPManager->Tick();
+	}
+	GenOnlineRealtimeBridge::TickRest();
+	m_pAuthInterface->Tick();
+}
+
 // INT_MIN until InitSentry ran, then the sentry_init result
 static int s_sentryInitResult = INT_MIN;
 #if !defined(_WIN32)

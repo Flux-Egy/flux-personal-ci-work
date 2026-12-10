@@ -112,7 +112,11 @@ void AsciiString::shareBufferOf(const AsciiString& stringSrc)
 {
 	if (stringSrc.m_data == nullptr)
 		return;
+#if defined(GENONLINE)
+	if (stringSrc.m_data->m_refCount == UINT_MAX)
+#else
 	if (stringSrc.m_data->m_refCount == USHRT_MAX)
+#endif
 	{
 		const char* src = stringSrc.m_data->peek();
 		ensureUniqueBufferOfSize(strlen(src) + 1, false, src, nullptr);

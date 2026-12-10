@@ -580,6 +580,16 @@ static void SDL3_ApplyWindowModeForRenderConfig(Bool windowed, Int renderWidth, 
 	extern SDL_Window* TheSDL3Window;
 	if (!TheSDL3Window) return;
 
+#if defined(__ANDROID__)
+	// Android always occupies the full device screen; Display mode / VSync changes in Options
+	// update render settings and virtual backbuffer without leaving immersive fullscreen.
+	(void)windowed;
+	(void)renderWidth;
+	(void)renderHeight;
+	SDL3_EnsureNativeFullscreen(TheSDL3Window);
+	return;
+#endif
+
 	if (!windowed) {
 		if (!SDL_SetWindowFullscreen(TheSDL3Window, false)) {
 			fprintf(stderr, "WARNING: SDL_SetWindowFullscreen(false) failed: %s\n", SDL_GetError());
@@ -667,6 +677,21 @@ static void buildFilteredResolutions()
 			const int w = ((int)(lines * aspect + 0.5f)) & ~1;
 			if (w >= 800) s_filteredResolutions.push_back({ w, lines, 32 });
 		}
+		// Include standard 16:10 and 4:3 modes fitting inside the native screen so the PC Options
+		// Aspect ratio selector (4:3, 16:9, 16:10) offers real selectable modes on Android.
+		static const int kExtraModes[][2] = {
+			{ 1440, 900 }, { 1280, 800 }, // 16:10
+			{ 1280, 960 }, { 1024, 768 }, { 800, 600 }, // 4:3
+		};
+		for (const auto &m : kExtraModes) {
+			if (m[0] > nativeW || m[1] > nativeH) continue;
+			bool duplicate = false;
+			for (const auto &e : s_filteredResolutions) {
+				if (e.w == m[0] && e.h == m[1]) { duplicate = true; break; }
+			}
+			if (!duplicate)
+				s_filteredResolutions.push_back({ m[0], m[1], 32 });
+		}
 		const int curW = TheGlobalData ? TheGlobalData->m_xResolution : 0;
 		const int curH = TheGlobalData ? TheGlobalData->m_yResolution : 0;
 		bool listed = false;
@@ -738,8 +763,10 @@ void W3DDisplay::getDisplayModeDescription(Int modeIndex, Int *xres, Int *yres, 
 
 void W3DDisplay::setGamma(Real gamma, Real bright, Real contrast, Bool calibrate)
 {
+#if !defined(__ANDROID__)
 	if (m_windowed)
 		return;	//we don't allow gamma to change in window because it would affect desktop.
+#endif
 
 	DX8Wrapper::Set_Gamma(gamma,bright,contrast,calibrate, false);
 }

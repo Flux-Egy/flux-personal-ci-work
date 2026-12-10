@@ -38,10 +38,12 @@ public:
 	virtual void onDisplayCreated() override;
 	virtual void onEngineInitialized() override;
 	virtual void onEngineUpdate() override;
+	virtual void onBackgroundUpdate() override;
 	virtual void onEngineShutdown() override;
 	virtual void onEngineExit() override;
 
 	virtual Bool getMatchFrameRateLimit( Int &outLimit ) override;
+	virtual Bool isVSyncEnabled() const override;
 
 	virtual GameInfo *getGameInfo() override;
 	virtual Bool isLoggedIn() override;

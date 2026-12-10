@@ -289,12 +289,31 @@ private:
 	bool m_vbNearest = false; // the virtual backbuffer texture's filter is GL_NEAREST (1:1)
 public:
 	void setPresentKeep(bool keep) { m_presentKeep.store(keep ? 1 : 0); }
+	void setGammaRamp(const uint16_t *red, const uint16_t *green, const uint16_t *blue);
+	void getGammaRamp(uint16_t *red, uint16_t *green, uint16_t *blue) const;
 private:
+	void stretchVirtualBackbuffer(bool applyGamma = false);
 	GLuint m_vbFBO = 0, m_vbTex = 0, m_vbDepth = 0;
 	D3DVIEWPORT8 m_vbFullVp = {};
 	GLuint m_presentPlainProg = 0, m_presentGsrProg = 0, m_presentVAO = 0;
 	GLint m_presentPlainTex = -1, m_presentGsrTex = -1, m_presentGsrInfo = -1;
+	GLint m_presentPlainGammaActive = -1, m_presentPlainGammaTex = -1;
+	GLint m_presentGsrGammaActive = -1, m_presentGsrGammaTex = -1;
 	bool m_presentGsrTried = false;
+	uint16_t m_gammaRed[256]{};
+	uint16_t m_gammaGreen[256]{};
+	uint16_t m_gammaBlue[256]{};
+	bool m_gammaRampInit = false;
+	bool m_gammaNonIdentity = false;
+	bool m_gammaLutDirty = false;
+	GLuint m_gammaLutTex = 0;
+	GLuint m_gammaProg = 0;
+	GLint m_gammaTex = -1;
+	GLint m_gammaLut = -1;
+	GLuint m_gammaScreenTex = 0;
+	int m_gammaScreenW = 0, m_gammaScreenH = 0;
+	void ensureGammaResources();
+	void applyGammaToDefaultFramebuffer();
 	void applyFixedState(WebGLDevice *dev);
 	void applyUniforms(WebGLDevice *dev, ProgramInfo *prog, unsigned fvf);
 	void ensureVBUploaded(WebGLVertexBuffer *vb);

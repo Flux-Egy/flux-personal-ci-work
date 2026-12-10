@@ -88,6 +88,9 @@
 #include "Common/GameAudio.h"
 #include "GameLogic/GameLogic.h"
 #include "Common/Recorder.h" // GeneralsX @feature Flux Build 11/11/2026 Clear Group: not in a replay
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineGameHooks.h"
+#endif
 #include "Common/Radar.h"
 #include "GameClient/ControlBar.h"
 #include "Common/FramePacer.h"
@@ -3304,6 +3307,10 @@ void SDL3GameEngine::update(void)
 	// was safe only while focus loss paused first; since overlays no longer pause (see
 	// mobileLifecycleWatcher), the frame before this one was a complete, normal one.
 	if (s_appBackgrounded.load()) {
+#if defined(GENONLINE)
+		if (GetOnlineGameHooks() != nullptr)
+			GetOnlineGameHooks()->onBackgroundUpdate();
+#endif
 		gxLifecyclePauseSerial().fetch_add(1, std::memory_order_relaxed);
 		s_wasPausedLastFrame = true;
 		SDL_Delay(50);
@@ -3311,6 +3318,10 @@ void SDL3GameEngine::update(void)
 	}
 #endif
 	if (pausedNow && s_wasPausedLastFrame) {
+#if defined(GENONLINE)
+		if (GetOnlineGameHooks() != nullptr)
+			GetOnlineGameHooks()->onBackgroundUpdate();
+#endif
 		gxLifecyclePauseSerial().fetch_add(1, std::memory_order_relaxed);
 		SDL_Delay(50);
 		return;
@@ -3318,17 +3329,22 @@ void SDL3GameEngine::update(void)
 	s_wasPausedLastFrame = pausedNow;
 #endif
 #if defined(__ANDROID__)
-	// GeneralsX @bugfix Android port 28/09/2026 Game speed above the screen's refresh rate. The
-	// skirmish Game Speed slider raises the frame-rate limit, and logic runs one step per
-	// rendered frame, so on the 60 Hz engine anything above normal speed needs more than 60
-	// frames a second -- which vsync on a 60 Hz display never allows: the phone showed 60 fps
-	// and the game did not speed up. Vsync goes off only while the limit is above the refresh
-	// rate; the native GLES backend applies it at its next present.
-	if (TheFramePacer != nullptr && m_SDLWindow != nullptr) {
-		const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(m_SDLWindow));
-		const int refresh = (mode && mode->refresh_rate > 1.0f) ? (int)(mode->refresh_rate + 0.5f) : 60;
-		const bool uncapped = TheFramePacer->isActualFramesPerSecondLimitEnabled()
-			&& TheFramePacer->getActualFramesPerSecondLimit() > refresh;
+	// GeneralsX @bugfix Android port 28/09/2026 Vsync on or off, plus PC Options CheckVSync
+	// toggle in GenOnlineSettings. Android's compositor drops surplus frames, so nothing tears.
+	if (m_SDLWindow != nullptr) {
+		bool vsyncOff = false;
+#if defined(GENONLINE)
+		if (GetOnlineGameHooks() != nullptr)
+			vsyncOff = !GetOnlineGameHooks()->isVSyncEnabled();
+#endif
+		int refresh = 60;
+		if (TheFramePacer != nullptr) {
+			const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(m_SDLWindow));
+			refresh = (mode && mode->refresh_rate > 1.0f) ? (int)(mode->refresh_rate + 0.5f) : 60;
+		}
+		const bool uncapped = vsyncOff || (TheFramePacer != nullptr
+			&& TheFramePacer->isActualFramesPerSecondLimitEnabled()
+			&& TheFramePacer->getActualFramesPerSecondLimit() > refresh);
 		d3d8gles_SetPresentUncapped(uncapped);
 	}
 #endif
