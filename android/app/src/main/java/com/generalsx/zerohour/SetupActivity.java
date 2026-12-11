@@ -9489,7 +9489,16 @@ public class SetupActivity extends Activity {
         // turn cross-play on (pc_crossplay), which they do not.
         // (09/11/2026: restored -- f9bbb3ef had put the personal-spoofed marker write in this branch.)
         String gamePath = getSavedGamePath(this, GAME_ZERO_HOUR);
-        if (gamePath != null && !UpdateManager.featureEnabled(this, "pc_crossplay", false)) {
+        // GeneralsX @feature Flux Build 11/12/2026 2.0 personal: the private Personal build (owner and GO team testing only)
+        // writes the marker; the engine opens the gate for that package alone (GlobalData.cpp) and claims the checksum
+        // GoPcBuild worked out for GO's live Windows release.
+        if (gamePath != null && GoPcBuild.isPersonal(this)) {
+            try (java.io.FileWriter w = new java.io.FileWriter(new File(gamePath, "gx_pc_compat.txt"))) {
+                w.write("\n");
+            } catch (java.io.IOException e) {
+                android.util.Log.w("SetupActivity", "could not write gx_pc_compat.txt", e);
+            }
+        } else if (gamePath != null && !UpdateManager.featureEnabled(this, "pc_crossplay", false)) {
             File pcCompat = new File(gamePath, "gx_pc_compat.txt");
             if (pcCompat.isFile() && !pcCompat.delete()) {
                 android.util.Log.w("SetupActivity", "could not remove " + pcCompat);

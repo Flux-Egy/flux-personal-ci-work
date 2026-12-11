@@ -655,7 +655,7 @@ final class DataPackInstaller {
         out[1] = hasMarker ? 1 : 0;
     }
 
-    private static void writePcExeCrcSeed(Context ctx, long seed, long crcRevision, String version) throws IOException {
+    static void writePcExeCrcSeed(Context ctx, long seed, long crcRevision, String version) throws IOException {
         File dir = new File(ctx.getFilesDir(), "update");
         File file = new File(dir, PC_EXE_SEED_FILE);
         if (seed < 0) {

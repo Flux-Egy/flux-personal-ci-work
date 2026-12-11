@@ -1,4 +1,5 @@
 #include "GameNetwork/GenOnline/GenOnlineInterfaces.h"
+#include <set>
 #include "GameNetwork/GenOnline/json.hpp"
 #include "GameNetwork/GenOnline/HTTP/HTTPManager.h"
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
@@ -293,6 +294,15 @@ static LobbyEntry LobbyEntryFromSummary(const GenOnlineRealtime::LobbySummary& s
 	lobbyEntry.anticheat = summary.anticheat;
 	lobbyEntry.exe_crc = summary.build.exe_crc;
 	lobbyEntry.ini_crc = summary.build.ini_crc;
+	{
+		// GeneralsX @feature Flux Build 11/12/2026 2.0 personal: each lobby build seen once in the log beside this client's, so
+		// a test log shows at once whether the PC rooms' checksums are the ones this phone presents.
+		static std::set<std::pair<uint32_t, uint32_t>> s_seenBuilds;
+		if (s_seenBuilds.size() < 64 && s_seenBuilds.insert(std::make_pair((uint32_t)summary.build.exe_crc, (uint32_t)summary.build.ini_crc)).second)
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[go-pc] lobby build exe=%u ini=%u anticheat=%s (this client exe=%u ini=%u)",
+				(unsigned)summary.build.exe_crc, (unsigned)summary.build.ini_crc, summary.anticheat.c_str(),
+				(unsigned)TheGlobalData->m_exeCRC, (unsigned)TheGlobalData->m_iniCRC);
+	}
 	lobbyEntry.game = summary.game.value_or("");
 	// The list only contains custom lobbies.
 	lobbyEntry.lobby_type = ELobbyType::CustomGame;

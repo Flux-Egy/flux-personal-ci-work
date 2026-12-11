@@ -131,6 +131,20 @@ final class GoDataUpdater {
                 final String why = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
                 a.runOnUiThread(() -> android.widget.Toast.makeText(a, app.getString(R.string.go_update_failed, why), android.widget.Toast.LENGTH_LONG).show());
             }
+            // GeneralsX @feature Flux Build 11/12/2026 2.0 personal: the private Personal build also keeps the checksum of GO's
+            // Windows release for PC rooms (GoPcBuild); a failure leaves it on its own checksum.
+            if (GoPcBuild.isPersonal(app)) {
+                try {
+                    GoPcBuild.ensure(app, GoPcBuild.liveRelease(), (done, total) -> a.runOnUiThread(() -> {
+                        show.run();
+                        label.setText(app.getString(R.string.go_update_progress, (int) (done * 100 / Math.max(1, total))));
+                        bar.setIndeterminate(false);
+                        bar.setProgressCompat((int) (done * 100 / Math.max(1, total)), true);
+                    }));
+                } catch (Exception e) {
+                    NetworkTrace.write(app, "[go-pc] PC checksum not updated: " + e);
+                }
+            }
             final String updated = result;
             a.runOnUiThread(() -> {
                 label.removeCallbacks(show);
@@ -210,7 +224,7 @@ final class GoDataUpdater {
         return release;
     }
 
-    private static HttpURLConnection open(String url) throws IOException {
+    static HttpURLConnection open(String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(8000);
         c.setReadTimeout(20000);
@@ -223,7 +237,7 @@ final class GoDataUpdater {
         return c;
     }
 
-    private static byte[] fetch(String url, int limit) throws IOException {
+    static byte[] fetch(String url, int limit) throws IOException {
         HttpURLConnection c = open(url);
         try (InputStream in = c.getInputStream()) {
             ByteArrayOutputStream b = new ByteArrayOutputStream();
@@ -239,7 +253,7 @@ final class GoDataUpdater {
         }
     }
 
-    private static String hex(byte[] d) {
+    static String hex(byte[] d) {
         StringBuilder s = new StringBuilder();
         for (byte x : d) s.append(String.format("%02x", x & 0xff));
         return s.toString();

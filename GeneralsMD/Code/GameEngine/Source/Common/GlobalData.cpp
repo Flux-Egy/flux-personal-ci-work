@@ -33,6 +33,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 #include "Common/GXRemoteConfig.h"
 #include "Common/GXSignedSettings.h"
+#include "Common/GXAndroidPackage.h" // GeneralsX @feature Flux Build 11/12/2026 2.0 personal: gxAndroidPackageName
 #include "GameLogic/GameLogic.h"
 
 #include "ww3d.h"
@@ -1362,7 +1363,14 @@ void GlobalData::init()
 	// GeneralsX @bugfix Android port 18/10/2026 Read from the signed manifest, verified here
 	// (GXSignedSettings), not from remote_config.ini: a patched launcher or an edited file must
 	// not be able to turn cross-play back on.
-	if (marker && !GXSignedSettings::enabled("pc_crossplay"))
+	// GeneralsX @feature Flux Build 11/12/2026 2.0 personal (owner): the private Personal build (com.generalsx.flux.personal,
+	// built in the private repo for the owner and the GeneralsOnline team only, never published) tests PC rooms on the
+	// new GO service, so the gate stays closed for every other package.
+	Bool gxPersonalCrossplay = FALSE;
+#if defined(__ANDROID__)
+	gxPersonalCrossplay = strcmp(gxAndroidPackageName(), "com.generalsx.flux.personal") == 0;
+#endif
+	if (marker && !gxPersonalCrossplay && !GXSignedSettings::enabled("pc_crossplay"))
 	{
 		fclose(marker);
 		marker = nullptr;
