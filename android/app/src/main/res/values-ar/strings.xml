@@ -288,7 +288,7 @@
     <string name="online_datapacks_not_installed">لسه متسطّبش.</string>
     <string name="online_button_datapacks_delete">امسح</string>
     <string name="online_switch_datapacks">استخدم باتش بيانات المجتمع</string>
-    <string name="online_switch_datapacks_desc">لو قفلته، الملفات هتفضل موجودة بس اللعبة هترجع تقرا بيانات النسخة الأصلية، فالمباريات أونلاين اللي بالباتش هترفض الجهاز ده. هيتطبق لما تشغّل اللعبة المرة الجاية.</string>
+    <string name="online_switch_datapacks_desc">شغال افتراضيًا. لو قفلته، الملفات هتفضل موجودة واللعبة هتقرا بيانات النسخة الأصلية، مثلًا عشان تلعب مود أوفلاين، والمباريات أونلاين اللي بالباتش هترفض الجهاز ده. هيتطبق لما تشغّل اللعبة المرة الجاية.</string>
     <string name="online_switch_datapacks_mods">استخدم الباتش مع الـ Mods كمان</string>
     <string name="online_switch_datapacks_mods_desc">الباتش عادةً بيتشال لو في مجلد اللعبة Mod بيغيّر بيانات اللعبة (زي Contra واللي زيه)، عشان ملفاتهم هتتلخبط في بعض. شغّل الخيار ده بس لـ Mod معمول لباتش GeneralsOnline.</string>
     <string name="online_datapacks_mod_found_skipped">لقينا Mod: %1$s. باتش المجتمع مش هيشتغل معاه.</string>

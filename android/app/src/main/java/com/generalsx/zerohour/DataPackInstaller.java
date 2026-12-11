@@ -202,30 +202,20 @@ final class DataPackInstaller {
         return communityPatchFile().isFile() ? version : null;
     }
 
-    // GeneralsX @bugfix Flux Build 11/12/2026 2.0 beta: the PC GeneralsOnline release ships no community patch, so the
-    // engine keeps it off unless this marker exists (ArchiveFileSystem::loadMods); otherwise PC rooms see "modified INI".
-    static final String ENABLE_MARKER = "gx_community_patch_on.txt";
+    // GeneralsX @bugfix Flux Build 11/12/2026 2.0: the community patch is on by default again (as up to 1.5), so a
+    // phone with the patch reports the INI checksum of PC GeneralsOnline with Community Patch 1.0.1. Only the disable
+    // marker turns it off (ArchiveFileSystem::loadMods). The 2.0 beta opt-in marker is removed when the switch is used.
+    private static final String LEGACY_ENABLE_MARKER = "gx_community_patch_on.txt";
 
     static boolean isEnabled() {
-        return new File(userDataDir(), ENABLE_MARKER).isFile();
+        return !new File(userDataDir(), DISABLE_MARKER).exists();
     }
 
     /** Returns true if the state now matches what was asked for. */
     static boolean setEnabled(Context ctx, boolean enabled) {
-        File on = new File(userDataDir(), ENABLE_MARKER);
-        try {
-            File parent = on.getParentFile();
-            if (parent != null && !parent.isDirectory()) parent.mkdirs();
-            if (enabled) {
-                try (FileWriter out = new FileWriter(on)) {
-                    out.write("The community data patch is used while this file exists (offline and LAN only: PC rooms refuse it).\n");
-                }
-            } else if (on.exists() && !on.delete()) {
-                return false;
-            }
-        } catch (IOException e) {
-            NetworkTrace.write(ctx, "[datapack] could not switch: " + e);
-            return false;
+        File legacy = new File(userDataDir(), LEGACY_ENABLE_MARKER);
+        if (legacy.exists() && !legacy.delete()) {
+            NetworkTrace.write(ctx, "[datapack] could not remove " + LEGACY_ENABLE_MARKER);
         }
         File marker = new File(userDataDir(), DISABLE_MARKER);
         if (enabled) {
@@ -239,7 +229,7 @@ final class DataPackInstaller {
                 parent.mkdirs();
             }
             try (FileWriter out = new FileWriter(marker)) {
-                out.write("The community data patch is disabled while this file exists.\n");
+                out.write("The community data patch is switched off while this file exists (for example to play a mod offline).\n");
             }
             NetworkTrace.write(ctx, "[datapack] community patch disabled");
             return true;

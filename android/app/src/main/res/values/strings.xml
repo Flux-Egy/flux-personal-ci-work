@@ -258,7 +258,7 @@
     <string name="online_datapacks_not_installed">Not installed yet.</string>
     <string name="online_button_datapacks_delete">Delete</string>
     <string name="online_switch_datapacks">Use the community data patch</string>
-    <string name="online_switch_datapacks_desc">Off leaves the download in place but makes the game read retail data again, so online games played with the patch will refuse this device. Takes effect the next time the game starts.</string>
+    <string name="online_switch_datapacks_desc">On by default. Off leaves the download in place and makes the game read retail data, for example to play a mod offline; online rooms that use the patch will then refuse this device. Takes effect the next time the game starts.</string>
     <string name="online_switch_datapacks_mods">Use the patch with mods too</string>
     <string name="online_switch_datapacks_mods_desc">By default the patch is left out when the game folder has a mod that changes game data (Contra and the like): their files would mix. Turn this on only for a mod made for the GeneralsOnline patch.</string>
     <string name="online_datapacks_mod_found_skipped">Mod found: %1$s. The community patch is not used with it.</string>

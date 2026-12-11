@@ -940,9 +940,17 @@ void GameEngine::init()
 		// carries it: the PC client hashes its own Windows binary, this port hashes
 		// a version number and the .scb scripts, and no arrangement of game files
 		// will ever make those agree.
+#if defined(GENONLINE_STANDARD_INI_CRC) && defined(GENONLINE_RETAIL_INI_CRC)
+		// GeneralsX @bugfix Flux Build 11/12/2026 2.0: 2180732466 was the old GeneralsOnline service's value. The current PC
+		// GeneralsOnline reports GENONLINE_STANDARD_INI_CRC with Community Patch 1.0.1 and GENONLINE_RETAIL_INI_CRC without it.
+		fprintf(stderr, "[GX-CRC] ini_crc=%u exe_crc=%u  (vanilla ini=%u, PC GeneralsOnline ini=%u with community patch 1.0.1, %u without it)\n",
+			(unsigned)TheGlobalData->m_iniCRC, (unsigned)TheGlobalData->m_exeCRC,
+			(unsigned)VANILLA_INI_CRC, (unsigned)GENONLINE_STANDARD_INI_CRC, (unsigned)GENONLINE_RETAIL_INI_CRC);
+#else
 		fprintf(stderr, "[GX-CRC] ini_crc=%u exe_crc=%u  (vanilla ini=%u, PC GeneralsOnline ini=2180732466, PC exe=%s from update settings)\n",
 			(unsigned)TheGlobalData->m_iniCRC, (unsigned)TheGlobalData->m_exeCRC,
 			(unsigned)VANILLA_INI_CRC, GXRemoteConfig::get("pc_exe_crc", "560676586").c_str());
+#endif
 		fflush(stderr);
 
 		// GeneralsX @feature Android port 13/09/2026 State which simulation

@@ -258,7 +258,7 @@
     <string name="online_datapacks_not_installed">لسه مش متسطّب.</string>
     <string name="online_button_datapacks_delete">امسح</string>
     <string name="online_switch_datapacks">استخدم الـ community patch</string>
-    <string name="online_switch_datapacks_desc">لو قفلته، الملفات هتفضل موجودة بس اللعبة هترجع تقرا بيانات النسخة الأصلية، فالماتشات أونلاين اللي بالـ patch هترفض الجهاز ده. بيشتغل من التشغيل الجاي.</string>
+    <string name="online_switch_datapacks_desc">شغال افتراضيًا. لو قفلته، الملفات هتفضل موجودة واللعبة هتقرا بيانات النسخة الأصلية، مثلًا عشان تلعب مود أوفلاين، والماتشات أونلاين اللي بالـ patch هترفض الجهاز ده. بيشتغل من التشغيل الجاي.</string>
     <string name="online_switch_datapacks_mods">استخدم الـ patch مع المودات كمان</string>
     <string name="online_switch_datapacks_mods_desc">عادي الـ patch مش بيتحط لو فولدر اللعبة فيه مود بيغيّر بيانات اللعبة (زي Contra وكده): الملفات هتتلخبط مع بعض. شغّل ده بس لمود معمول للـ GeneralsOnline patch.</string>
     <string name="online_datapacks_mod_found_skipped">لقينا مود: %1$s. الـ community patch مش هيتستخدم معاه.</string>
