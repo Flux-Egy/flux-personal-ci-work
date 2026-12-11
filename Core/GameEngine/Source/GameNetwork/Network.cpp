@@ -175,6 +175,7 @@ public:
 	virtual UnsignedShort sendFileAnnounce(AsciiString path, SlotMaskType playerMask) override;
 	virtual Int getFileTransferProgress(Int playerID, AsciiString path) override;
 	virtual Bool areAllQueuesEmpty() override;
+	virtual Int getPendingFileData(Int playerID) override;
 
 	virtual void quitGame() override;
 	virtual void selfDestructPlayer(Int index) override;
@@ -1455,6 +1456,11 @@ Int Network::getFileTransferProgress(Int playerID, AsciiString path)
 Bool Network::areAllQueuesEmpty()
 {
 	return m_conMgr->canILeave();
+}
+
+Int Network::getPendingFileData(Int playerID)
+{
+	return m_conMgr->getPendingFileData(playerID);
 }
 
 /**

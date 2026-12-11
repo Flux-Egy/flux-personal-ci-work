@@ -2570,6 +2570,15 @@ Bool ConnectionManager::areAllQueuesEmpty() {
 	return retval;
 }
 
+// GeneralsX @bugfix Flux Build 11/12/2026 2.0 Lets the map transfer tell a slow send (pieces still waiting for
+// acks, which the connection resends by itself) from a send that is over on this side but never completed there.
+Int ConnectionManager::getPendingFileData(Int playerID) {
+	if ((playerID < 0) || (playerID >= MAX_SLOTS) || (m_connections[playerID] == nullptr)) {
+		return 0;
+	}
+	return m_connections[playerID]->getPendingBulkCount();
+}
+
 Bool ConnectionManager::canILeave() {
 	return areAllQueuesEmpty();
 }

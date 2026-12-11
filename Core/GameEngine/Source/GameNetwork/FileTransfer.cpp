@@ -178,8 +178,10 @@ static Bool doFileTransfer( AsciiString filename, MapTransferLoadScreen *ls, Int
 	Int lastBucket[MAX_SLOTS];
 	UnsignedInt lastChangeTime[MAX_SLOTS];
 	Int retries[MAX_SLOTS];
+	Bool retryHeldLogged[MAX_SLOTS];
 	for (Int s = 0; s < MAX_SLOTS; ++s)
 	{
+		retryHeldLogged[s] = FALSE;
 		slotPercent[s] = -2;			// -2 = slot not pending for this file
 		lastPercent[s] = -2;
 		lastBucket[s] = -1;
@@ -311,7 +313,18 @@ static Bool doFileTransfer( AsciiString filename, MapTransferLoadScreen *ls, Int
 				// GeneralsX @bugfix Flux Build v1.2.5 28/10/2026 Host-side targeted retry.
 				// A slot that has not moved for retryAfter ms gets a fresh announce and a fresh
 				// send to that slot only. Uses the existing announce/send path; no new message type.
-				if (amHost && pct < 100 && retries[i] < retryLimit && lastChangeTime[i] != 0
+				// GeneralsX @bugfix Flux Build 11/12/2026 2.0 ...but only once this side has nothing left to
+				// deliver to it. While pieces still wait for acks the connection is resending them itself, and on
+				// a weak link a second full copy of the file only doubles the queue that is causing the stall.
+				const Int pendingPieces = (amHost && pct < 100) ? TheNetwork->getPendingFileData(i) : 0;
+				if (amHost && pct < 100 && pendingPieces > 0 && lastChangeTime[i] != 0
+					&& now - lastChangeTime[i] > (UnsignedInt)retryAfter && !retryHeldLogged[i])
+				{
+					retryHeldLogged[i] = TRUE;
+					gxMapXferLog("t=%u slot %d at %d%% for %u ms, %d pieces still in flight - no resend, the link is slow",
+						now, i, pct, now - lastChangeTime[i], pendingPieces);
+				}
+				if (amHost && pct < 100 && pendingPieces == 0 && retries[i] < retryLimit && lastChangeTime[i] != 0
 					&& now - lastChangeTime[i] > (UnsignedInt)retryAfter)
 				{
 					++retries[i];

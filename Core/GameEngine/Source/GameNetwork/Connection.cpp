@@ -48,6 +48,19 @@ enum { MaxQuitFlushTime = 30000 }; // wait this many milliseconds at most to ret
 #if defined(GENONLINE)
 enum { MinScaledRetryTime = 50, MinAutoRedundancyWindow = 100, MaxRedundantCandidates = 128, MinLateAckMargin = 50, MaxScaledRetryTime = 1000, MaxFastRetryTime = 400, StartDepth = 2 };
 enum { DataLossWindowMs = 3000, DataLossBurstRun = 2 }; // the peer's reports of the last 3 s, a lost run of 2 packets is a burst
+// GeneralsX @bugfix Flux Build 11/12/2026 2.0 Map transfer on a weak link. A file is one command split into
+// wrapper pieces of a packet each, and doSend used to put every piece on the wire at once (up to the 256 slots
+// of the transport), then resend every un-acked piece after the in-game retry time (at most 400 ms with fast
+// resend). On a phone uplink the first burst has not even drained by then, so each retry added another copy of
+// the whole file to the queue, the loss that caused grew the redundancy, and the transfer stalled at a few
+// percent until the 45 s timeout. Pieces now go out in a window that grows with clean acks and halves on a
+// resend, with their own retry time; small commands (frame data, acks, chat) are not limited.
+enum { BulkWindowStart = 8, BulkWindowMin = 2, BulkWindowMax = 64, BulkSlowStartLimit = 16,
+	BulkRetryMinMs = 250, BulkRetryMaxMs = 3000, BulkRetryNoSampleMs = 1000, BulkCutMinMs = 200, BulkLogIntervalMs = 2000 };
+
+static inline Bool IsBulkCommand(const NetCommandRef *ref) {
+	return (ref != nullptr) && (ref->getCommand() != nullptr) && (ref->getCommand()->getNetCommandType() == NETCOMMANDTYPE_WRAPPER);
+}
 #endif
 
 /**
@@ -68,6 +81,7 @@ Connection::Connection() {
 	m_quitTime = 0;
 #if defined(GENONLINE)
 	resetRedundancy();
+	resetBulkWindow();
 	m_slot = -1;
 #else
 	m_averageLatency = 0.0f;
@@ -116,6 +130,7 @@ void Connection::init() {
 	m_shortGrouping = FALSE;
 	m_stats.reset();
 	resetRedundancy();
+	resetBulkWindow();
 #else
 	m_numRetries = 0;
 	m_retryMetricsTime = 0;
@@ -292,6 +307,65 @@ void Connection::resetRedundancy() {
 	m_lastLossEventTime = 0;
 	m_lastDepthChangeTime = 0;
 	m_queueSuspected = FALSE;
+}
+
+void Connection::resetBulkWindow() {
+	m_bulkWindow = BulkWindowStart;
+	m_bulkAckCredit = 0;
+	m_lastBulkCutTime = 0;
+	m_bulkSent = 0;
+	m_bulkResent = 0;
+	m_lastBulkLogTime = 0;
+}
+
+// A piece waits behind the pieces sent before it, so its ack can take a full window's queue on top of the
+// round trip: retry later than a small command does, and never below a quarter of a second.
+time_t Connection::getBulkRetryTime(time_t interval) {
+	const Real srtt = m_stats.getLatency();
+	if (srtt <= 0.0f) {
+		return BulkRetryNoSampleMs;
+	}
+	time_t retry = (time_t)(2.0f * srtt + 4.0f * m_stats.getJitter()) + interval;
+	if (retry < m_retryTime) {
+		retry = m_retryTime;
+	}
+	if (retry < BulkRetryMinMs) {
+		retry = BulkRetryMinMs;
+	}
+	if (retry > BulkRetryMaxMs) {
+		retry = BulkRetryMaxMs;
+	}
+	return retry;
+}
+
+void Connection::noteBulkLoss(time_t now) {
+	++m_bulkResent;
+	const Real srtt = m_stats.getLatency();
+	time_t settle = (time_t)srtt;
+	if (settle < BulkCutMinMs) {
+		settle = BulkCutMinMs;
+	}
+	if ((m_lastBulkCutTime != 0) && ((now - m_lastBulkCutTime) < settle)) {
+		return; // one loss event per round trip, the other resends of this burst are the same event
+	}
+	m_lastBulkCutTime = now;
+	m_bulkAckCredit = 0;
+	m_bulkWindow = m_bulkWindow / 2;
+	if (m_bulkWindow < BulkWindowMin) {
+		m_bulkWindow = BulkWindowMin;
+	}
+}
+
+void Connection::noteBulkAck() {
+	if (m_bulkWindow >= BulkWindowMax) {
+		return;
+	}
+	// one more piece per ack up to the slow start limit, then one more per window of acks
+	++m_bulkAckCredit;
+	if ((m_bulkWindow < BulkSlowStartLimit) || (m_bulkAckCredit >= m_bulkWindow)) {
+		++m_bulkWindow;
+		m_bulkAckCredit = 0;
+	}
 }
 
 #if defined(GENONLINE)
@@ -535,7 +609,9 @@ void Connection::addRedundantCommands(NetPacket *packet, time_t curtime, time_t 
 	NetCommandRef *ref = m_netCommandList->getFirstMessage();
 	while ((ref != nullptr) && (count < MaxRedundantCandidates)) {
 		const time_t timeLastSent = ref->getTimeLastSent();
-		if ((timeLastSent != -1) && CommandRequiresAck(ref->getCommand())
+		// GeneralsX @bugfix Flux Build 11/12/2026 2.0 pieces of a map file are not repeated: they fill whole
+		// packets, and copies would only take room from the window (see BulkWindowStart)
+		if ((timeLastSent != -1) && CommandRequiresAck(ref->getCommand()) && !IsBulkCommand(ref)
 			&& ((curtime - timeLastSent) >= interval) && ((curtime - ref->getTimeFirstSent()) <= window)
 			&& (ref->getRedundantCopies() < depth)) {
 			Int slot = count;
@@ -599,6 +675,20 @@ UnsignedInt Connection::doSend() {
 #else
 	const Bool fastResend = FALSE;
 #endif
+
+	// pieces of big commands already on the wire and not acked yet
+	const time_t bulkRetryTime = getBulkRetryTime((m_frameGrouping > 1) ? m_frameGrouping : 1);
+	Int bulkInFlight = 0;
+	Int bulkPending = 0;
+	for (NetCommandRef *ref = m_netCommandList->getFirstMessage(); ref != nullptr; ref = ref->getNext()) {
+		if (IsBulkCommand(ref)) {
+			++bulkPending;
+			if (ref->getTimeLastSent() != -1) {
+				++bulkInFlight;
+			}
+		}
+	}
+	Int bulkResendsThisPass = 0;
 #else
 	}
 #endif
@@ -621,10 +711,23 @@ UnsignedInt Connection::doSend() {
 #if defined(GENONLINE)
 			// a command inside the redundancy window is not retried, it goes out again as a redundant copy
 			// fast resend: the first resend counts from the first send, not from the last redundant copy, and the window does not hold it back
-			const time_t sentAt = (fastResend && !msg->isRetried() && (timeLastSent != -1)) ? msg->getTimeFirstSent() : timeLastSent;
-			Bool due = (timeLastSent == -1) || ((curtime - sentAt) > m_retryTime);
-			if (due && redundancy && !fastResend && (timeLastSent != -1) && ((curtime - msg->getTimeFirstSent()) <= redundancyWindow)) {
-				due = FALSE;
+			const Bool isBulk = IsBulkCommand(msg);
+			time_t sentAt = (fastResend && !msg->isRetried() && (timeLastSent != -1)) ? msg->getTimeFirstSent() : timeLastSent;
+			Bool due;
+			if (isBulk) {
+				// GeneralsX @bugfix Flux Build 11/12/2026 2.0 a new piece waits for room in the window, a resend
+				// waits for the bulk retry time, and one pass resends no more than a window (see BulkWindowStart)
+				sentAt = timeLastSent;
+				if (timeLastSent == -1) {
+					due = (bulkInFlight < m_bulkWindow);
+				} else {
+					due = ((curtime - sentAt) > bulkRetryTime) && (bulkResendsThisPass < m_bulkWindow);
+				}
+			} else {
+				due = (timeLastSent == -1) || ((curtime - sentAt) > m_retryTime);
+				if (due && redundancy && !fastResend && (timeLastSent != -1) && ((curtime - msg->getTimeFirstSent()) <= redundancyWindow)) {
+					due = FALSE;
+				}
 			}
 
 			if (due) {
@@ -639,12 +742,19 @@ UnsignedInt Connection::doSend() {
 						if (timeLastSent != -1) {
 #if defined(GENONLINE)
 							m_stats.noteRetry(curtime);
-							if (!msg->isRetried() && !fastResend) {
+							if (isBulk) {
+								++bulkResendsThisPass;
+								noteBulkLoss(curtime);
+							} else if (!msg->isRetried() && !fastResend) {
 								noteLossEvent(curtime, TRUE); // the command and all its copies were lost, or their acks were
 							}
 							msg->setRetried(TRUE);
 						} else {
 							msg->setTimeFirstSent(curtime);
+							if (isBulk) {
+								++bulkInFlight;
+								++m_bulkSent;
+							}
 #else
 							++m_numRetries;
 #endif
@@ -690,7 +800,32 @@ UnsignedInt Connection::doSend() {
 		}
 	}
 
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 11/12/2026 2.0 one line every 2 s while a file is moving to this player,
+	// so a slow map transfer can be read from the device log (window, pieces left, resends, round trip)
+	if ((bulkPending > 0) && ((curtime - m_lastBulkLogTime) >= BulkLogIntervalMs)) {
+		m_lastBulkLogTime = curtime;
+		fprintf(stderr, "[GX-MAP-XFER] slot %d window=%d in-flight=%d left=%d sent=%d resent=%d srtt=%.0f jitter=%.0f retry=%d ms\n",
+			m_slot, m_bulkWindow, bulkInFlight, bulkPending, m_bulkSent, m_bulkResent,
+			m_stats.getLatency(), m_stats.getJitter(), (Int)bulkRetryTime);
+		fflush(stderr);
+	}
+
+#endif
 	return numpackets;
+}
+
+Int Connection::getPendingBulkCount() {
+	Int count = 0;
+	if (m_netCommandList == nullptr) {
+		return 0;
+	}
+	for (NetCommandRef *ref = m_netCommandList->getFirstMessage(); ref != nullptr; ref = ref->getNext()) {
+		if ((ref->getCommand() != nullptr) && (ref->getCommand()->getNetCommandType() == NETCOMMANDTYPE_WRAPPER)) {
+			++count;
+		}
+	}
+	return count;
 }
 
 NetCommandRef * Connection::processAck(NetAckStage1CommandMsg *msg) {
@@ -747,6 +882,9 @@ NetCommandRef * Connection::processAck(UnsignedShort commandID, UnsignedByte ori
 	// A retried command was last sent after its first send, so its round trip time would be too short.
 	// Redundant copies are not retries. Any ack of a copy counts as an ack of the first send.
 	const time_t now = timeGetTime();
+	if (IsBulkCommand(temp) && !temp->isRetried()) {
+		noteBulkAck();
+	}
 	if (temp->isRetried()) {
 		// an ack faster than any round trip so far answers the earlier send: the retry was for a late ack
 #if defined(GENONLINE)

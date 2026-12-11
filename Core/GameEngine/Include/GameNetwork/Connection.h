@@ -77,7 +77,9 @@ public:
 	void setShortGrouping(Bool shortGrouping);	///< Send at one frame while the run ahead is close to its floor.
 	Int getRedundancyDepth() const { return m_redundancyDepth; }
 	time_t getFrameGrouping() const { return m_frameGrouping; }	///< The send interval in use, shorter than the configured one while redundancy is on.
+	Int getBulkWindow() const { return m_bulkWindow; }	///< How many pieces of a big command (a map file) may be in flight at once.
 #endif
+	Int getPendingBulkCount();	///< Pieces of big commands (map files) still waiting for this player's ack.
 
 	void sendNetCommandMsg(NetCommandMsg *msg, SlotMaskType relay);
 
@@ -116,6 +118,10 @@ protected:
 	Bool isQueueBuilding(time_t now);	///< Round trip at 2x its low while packets are lost: a full queue
 	void applyFrameGrouping();
 	void addRedundantCommands(NetPacket *packet, time_t curtime, time_t window, Int depth);
+	void resetBulkWindow();
+	time_t getBulkRetryTime(time_t interval);	///< When an un-acked piece of a big command is sent again.
+	void noteBulkLoss(time_t now);	///< A piece of a big command was sent again: halve the window, once per round trip.
+	void noteBulkAck();	///< A piece of a big command arrived on its first send: grow the window.
 #else
 	void doRetryMetrics();
 #endif
@@ -137,6 +143,14 @@ protected:
 	time_t m_lastDepthChangeTime;		///< A burst needs a round trip to show whether the new depth helped.
 	Bool m_queueSuspected;				///< A full queue on the path, redundancy steps down instead of up.
 	Int m_slot;
+
+	// GeneralsX @bugfix Flux Build 11/12/2026 2.0 Congestion window for big commands (map transfer).
+	Int m_bulkWindow;						///< Pieces of big commands allowed in flight, between BulkWindowMin and BulkWindowMax.
+	Int m_bulkAckCredit;				///< First-send acks since the window last grew.
+	time_t m_lastBulkCutTime;		///< The window halves at most once per round trip.
+	Int m_bulkSent;							///< Diagnostics: pieces sent for the first time.
+	Int m_bulkResent;						///< Diagnostics: pieces sent again.
+	time_t m_lastBulkLogTime;
 #else
 	Real m_averageLatency;			///< The average time between sending a command and receiving an ACK.
 	Real m_latencies[CONNECTION_LATENCY_HISTORY_LENGTH];	///< List of the last 100 latencies.

@@ -127,6 +127,7 @@ public:
 	UnsignedShort sendFileAnnounce(AsciiString path, SlotMaskType playerMask);
 	Int getFileTransferProgress(Int playerID, AsciiString path);
 	Bool areAllQueuesEmpty();
+	Int getPendingFileData(Int playerID);
 
 	UnsignedInt getLocalPlayerID();
 	UnicodeString getPlayerName(Int playerNum);
