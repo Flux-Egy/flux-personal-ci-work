@@ -2076,6 +2076,18 @@ namespace
 		return GameWinBlockInput(window, msg, mData1, mData2);
 	}
 
+	// GeneralsX @bugfix Flux Build 11/12/2026 2.0 beta (owner: the in-game Tab panel did not answer touch) a press,
+	// release or drag carries its own position packed in mData1 (GameWindowManager::winProcessMouseEvent); on a phone
+	// the mouse status can still hold the previous finger position when the press arrives, so the hit test missed.
+	static void gxEventPos(UnsignedInt msg, WindowMsgData mData1, MouseIO& io)
+	{
+		if (msg == GWM_LEFT_DOWN || msg == GWM_LEFT_UP || msg == GWM_LEFT_DRAG)
+		{
+			io.pos.x = LOLONGTOSHORT(mData1);
+			io.pos.y = HILONGTOSHORT(mData1);
+		}
+	}
+
 	WindowMsgHandledType stripInput(GameWindow* window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
 	{
 		if (msg == GWM_CHAR)
@@ -2083,7 +2095,9 @@ namespace
 			return MSG_IGNORED;
 		}
 		const PanelRect strip = windowRect(window);
-		const MouseIO* mouse = TheMouse->getMouseStatus();
+		MouseIO eventMouse = *TheMouse->getMouseStatus();
+		gxEventPos(msg, mData1, eventMouse);
+		const MouseIO* mouse = &eventMouse;
 		GameWindow* parent = panelParent();
 		if (msg == GWM_LEFT_DRAG && s_dragging && parent != nullptr)
 		{
@@ -2144,7 +2158,9 @@ namespace
 
 	WindowMsgHandledType pageInput(GameWindow* window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2)
 	{
-		const MouseIO* mouse = TheMouse->getMouseStatus();
+		MouseIO eventMouse = *TheMouse->getMouseStatus();
+		gxEventPos(msg, mData1, eventMouse);
+		const MouseIO* mouse = &eventMouse;
 		switch (msg)
 		{
 		case GWM_CHAR:

@@ -608,7 +608,10 @@ WindowMsgHandledType inputStatusPopup(GameWindow *window, UnsignedInt msg, Windo
 		return MSG_IGNORED;
 	case GWM_LEFT_DOWN:
 	{
-		const MouseIO *mouse = TheMouse->getMouseStatus();
+		// GeneralsX @bugfix Flux Build 11/12/2026 2.0 beta: the touch position comes with the message (mData1); the mouse status can lag a finger
+		MouseIO gxEventMouse = *TheMouse->getMouseStatus();
+		if (msg == GWM_LEFT_DOWN || msg == GWM_LEFT_UP || msg == GWM_LEFT_DRAG) { gxEventMouse.pos.x = LOLONGTOSHORT(mData1); gxEventMouse.pos.y = HILONGTOSHORT(mData1); }
+		const MouseIO *mouse = &gxEventMouse;
 		for (const PanelHit &hit : s_popupHits)
 		{
 			if (inside(hit, mouse->pos.x, mouse->pos.y))
@@ -621,7 +624,10 @@ WindowMsgHandledType inputStatusPopup(GameWindow *window, UnsignedInt msg, Windo
 	}
 	case GWM_LEFT_UP:
 	{
-		const MouseIO *mouse = TheMouse->getMouseStatus();
+		// GeneralsX @bugfix Flux Build 11/12/2026 2.0 beta: the touch position comes with the message (mData1); the mouse status can lag a finger
+		MouseIO gxEventMouse = *TheMouse->getMouseStatus();
+		if (msg == GWM_LEFT_DOWN || msg == GWM_LEFT_UP || msg == GWM_LEFT_DRAG) { gxEventMouse.pos.x = LOLONGTOSHORT(mData1); gxEventMouse.pos.y = HILONGTOSHORT(mData1); }
+		const MouseIO *mouse = &gxEventMouse;
 		for (const PanelHit &hit : s_popupHits)
 		{
 			if (inside(hit, mouse->pos.x, mouse->pos.y))
@@ -869,7 +875,10 @@ WindowMsgHandledType inputPanel(GameWindow *window, UnsignedInt msg, WindowMsgDa
 	{
 	case GWM_LEFT_DOWN:
 	{
-		const MouseIO *mouse = TheMouse->getMouseStatus();
+		// GeneralsX @bugfix Flux Build 11/12/2026 2.0 beta: the touch position comes with the message (mData1); the mouse status can lag a finger
+		MouseIO gxEventMouse = *TheMouse->getMouseStatus();
+		if (msg == GWM_LEFT_DOWN || msg == GWM_LEFT_UP || msg == GWM_LEFT_DRAG) { gxEventMouse.pos.x = LOLONGTOSHORT(mData1); gxEventMouse.pos.y = HILONGTOSHORT(mData1); }
+		const MouseIO *mouse = &gxEventMouse;
 		for (const PanelHit &hit : s_hits)
 		{
 			if (inside(hit, mouse->pos.x, mouse->pos.y))
@@ -882,7 +891,10 @@ WindowMsgHandledType inputPanel(GameWindow *window, UnsignedInt msg, WindowMsgDa
 	}
 	case GWM_LEFT_UP:
 	{
-		const MouseIO *mouse = TheMouse->getMouseStatus();
+		// GeneralsX @bugfix Flux Build 11/12/2026 2.0 beta: the touch position comes with the message (mData1); the mouse status can lag a finger
+		MouseIO gxEventMouse = *TheMouse->getMouseStatus();
+		if (msg == GWM_LEFT_DOWN || msg == GWM_LEFT_UP || msg == GWM_LEFT_DRAG) { gxEventMouse.pos.x = LOLONGTOSHORT(mData1); gxEventMouse.pos.y = HILONGTOSHORT(mData1); }
+		const MouseIO *mouse = &gxEventMouse;
 		for (const PanelHit &hit : s_hits)
 		{
 			if (inside(hit, mouse->pos.x, mouse->pos.y))
