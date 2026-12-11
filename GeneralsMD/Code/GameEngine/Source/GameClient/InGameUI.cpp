@@ -123,6 +123,10 @@ static Int gxHudFontSize( Int size )
 #include "GameNetwork/GeneralsOnline/NGMP_include.h"
 #endif
 
+#if defined(GENONLINE)
+#include "GameNetwork/Online/IOnlineGameHooks.h" // GeneralsX @feature Flux Build 06/12/2026 2.0 GO connections overlay (F10 / Shift+F10)
+#endif
+
 #include "Common/UnitTimings.h" //Contains the DO_UNIT_TIMINGS define jba.
 #include "GXTrace.h"
 
@@ -951,6 +955,7 @@ const FieldParse InGameUI::s_fieldParseTable[] =
 	{ "RenderFpsPosition",      INI::parseCoord2D,      nullptr, offsetof( InGameUI, m_renderFpsPosition ) },
 	{ "RenderFpsColor",         INI::parseColorInt,     nullptr, offsetof( InGameUI, m_renderFpsColor ) },
 	{ "RenderFpsLimitColor",    INI::parseColorInt,     nullptr, offsetof( InGameUI, m_renderFpsLimitColor ) },
+	{ "RenderFpsLowColor",      INI::parseColorInt,     nullptr, offsetof( InGameUI, m_renderFpsLowColor ) }, // GeneralsX @feature Flux Build 06/12/2026 2.0 GO readout (genonline-client InGameUI.cpp)
 	{ "RenderFpsDropColor",     INI::parseColorInt,     nullptr, offsetof( InGameUI, m_renderFpsDropColor ) },
 	{ "RenderFpsRefreshMs",     INI::parseUnsignedInt,  nullptr, offsetof( InGameUI, m_renderFpsRefreshMs ) },
 
@@ -1224,6 +1229,10 @@ InGameUI::InGameUI()
 
 	m_renderFpsString = nullptr;
 	m_renderFpsLimitString = nullptr;
+	m_renderFpsLowString = nullptr; // GeneralsX @feature Flux Build 06/12/2026 2.0 GO readout (genonline-client InGameUI.cpp)
+	m_renderFpsLowColor = GameMakeColor( 190, 180, 130, 255 );
+	m_lastRenderFpsLow = ~0u;
+	m_lastNetworkLogicRate = ~0u;
 	m_renderFpsFont = "Tahoma";
 	m_renderFpsPointSize = TheGlobalData->m_renderFpsFontSize;
 	m_renderFpsBold = TRUE;
@@ -2772,12 +2781,18 @@ void InGameUI::freeMessageResources()
 
 void InGameUI::freeCustomUiResources()
 {
+#if defined(GENONLINE)
+	GetOnlineGameHooks()->releaseNetworkOverlay(); // GeneralsX @feature Flux Build 06/12/2026 2.0 GO connections overlay (F10 / Shift+F10), as genonline-client InGameUI.cpp
+#endif
 	TheDisplayStringManager->freeDisplayString(m_networkLatencyString);
 	m_networkLatencyString = nullptr;
 	TheDisplayStringManager->freeDisplayString(m_renderFpsString);
 	m_renderFpsString = nullptr;
 	TheDisplayStringManager->freeDisplayString(m_renderFpsLimitString);
 	m_renderFpsLimitString = nullptr;
+	if (m_renderFpsLowString) // GeneralsX @feature Flux Build 06/12/2026 2.0 GO readout (genonline-client InGameUI.cpp)
+		TheDisplayStringManager->freeDisplayString(m_renderFpsLowString);
+	m_renderFpsLowString = nullptr;
 	TheDisplayStringManager->freeDisplayString(m_systemTimeString);
 	m_systemTimeString = nullptr;
 	TheDisplayStringManager->freeDisplayString(m_gameTimeString);
@@ -6892,6 +6907,12 @@ void InGameUI::refreshRenderFpsResources()
 		m_lastRenderFpsUpdateMs = 0u;
 	}
 
+	if (!m_renderFpsLowString) // GeneralsX @feature Flux Build 06/12/2026 2.0 GO readout (genonline-client InGameUI.cpp)
+	{
+		m_renderFpsLowString = TheDisplayStringManager->newDisplayString();
+		m_lastRenderFpsLow = ~0u;
+	}
+
 	if (!m_renderFpsLimitString)
 	{
 		m_renderFpsLimitString = TheDisplayStringManager->newDisplayString();
@@ -6903,6 +6924,7 @@ void InGameUI::refreshRenderFpsResources()
 	GameFont *fpsFont = TheWindowManager->winFindFont(m_renderFpsFont, adjustedRenderFpsFontSize, m_renderFpsBold);
 	m_renderFpsString->setFont(fpsFont);
 	m_renderFpsLimitString->setFont(fpsFont);
+	m_renderFpsLowString->setFont(fpsFont); // GeneralsX @feature Flux Build 06/12/2026 2.0 GO readout (genonline-client InGameUI.cpp)
 
 	if (m_renderFpsPointSize > 0)
 	{
@@ -7029,11 +7051,35 @@ void InGameUI::updateRenderFpsString()
 		m_renderFpsString->setText(fpsStr);
 		m_lastRenderFps = renderFps;
 	}
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 06/12/2026 2.0 GO readout (genonline-client InGameUI.cpp)
+	const UnsignedInt renderFpsLow = (UnsignedInt)(TheDisplay->getLow1PercentFPS() + 0.5f);
+	if (m_renderFpsLowString != nullptr && renderFpsLow != m_lastRenderFpsLow)
+	{
+		UnicodeString fpsLowStr;
+		fpsLowStr.format(L"\x25BC%u", renderFpsLow);
+		m_renderFpsLowString->setText(fpsLowStr);
+		m_lastRenderFpsLow = renderFpsLow;
+	}
+#endif
 }
 
 void InGameUI::drawNetworkLatency(Int &x, Int &y)
 {
-#if defined(GENERALS_ONLINE)
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 06/12/2026 2.0 GO readout (genonline-client InGameUI.cpp) run-ahead frames, the same in ms, and the
+	// measured logic rate: "9 [150ms] [L60]".
+	const UnsignedInt networkLatencyFrames = TheNetwork->getRunAhead();
+	const UnsignedInt logicRate = TheNetwork->getMeasuredLogicRate();
+	if (networkLatencyFrames != m_lastNetworkLatencyFrames || logicRate != m_lastNetworkLogicRate)
+	{
+		UnicodeString latencyStr;
+		latencyStr.format(L"%u [%ums] [L%u]", networkLatencyFrames, (networkLatencyFrames * 1000 + LOGICFRAMES_PER_SECOND / 2) / LOGICFRAMES_PER_SECOND, logicRate);
+		m_networkLatencyString->setText(latencyStr);
+		m_lastNetworkLatencyFrames = networkLatencyFrames;
+		m_lastNetworkLogicRate = logicRate;
+	}
+#elif defined(GENERALS_ONLINE)
 	// The run-ahead is a frame count, so converting it to milliseconds depends on the tick rate.
 	const UnsignedInt actualLatencyInMS = TheNetwork->getRunAhead() * (1000 / GENERALS_ONLINE_HIGH_FPS_LIMIT);
 	const UnsignedInt actualFrames = ConvertMSLatencyToFrames(actualLatencyInMS);
@@ -7095,6 +7141,45 @@ void InGameUI::drawRenderFps(Int &x, Int &y)
 		updateRenderFpsString();
 	}
 
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 06/12/2026 2.0 GO readout (genonline-client InGameUI.cpp) FPS, "\x25BC" 1% low, "\x25B2" limit (X uncapped);
+	// an online match caps the render rate without the player's limit flag.
+	{
+		UnsignedInt goLimit = RenderFpsPreset::UncappedFpsValue;
+		if (TheFramePacer->isActualFramesPerSecondLimitEnabled())
+			goLimit = (UnsignedInt)TheFramePacer->getFramesPerSecondLimit();
+		if (goLimit != m_lastRenderFpsLimit)
+		{
+			UnicodeString fpsLimitStr;
+			if (goLimit == RenderFpsPreset::UncappedFpsValue)
+				fpsLimitStr.format(L"\x25B2X");
+			else
+				fpsLimitStr.format(L"\x25B2%u", goLimit);
+			m_renderFpsLimitString->setText(fpsLimitStr);
+			m_lastRenderFpsLimit = goLimit;
+		}
+		if (isAtHudAnchorPos(m_renderFpsPosition))
+		{
+			const Int drawY = kHudAnchorY + y;
+			m_renderFpsString->draw(kHudAnchorX + x, drawY, m_renderFpsColor, m_renderFpsDropColor);
+			x += m_renderFpsString->getWidth() + kHudGapPx / 2;
+			m_renderFpsLowString->draw(kHudAnchorX + x, drawY, m_renderFpsLowColor, m_renderFpsDropColor);
+			x += m_renderFpsLowString->getWidth() + kHudGapPx / 2;
+			m_renderFpsLimitString->draw(kHudAnchorX + x, drawY, m_renderFpsLimitColor, m_renderFpsDropColor);
+			x += m_renderFpsLimitString->getWidth() + kHudGapPx;
+		}
+		else
+		{
+			Int currentX = m_renderFpsPosition.x;
+			m_renderFpsString->draw(currentX, m_renderFpsPosition.y, m_renderFpsColor, m_renderFpsDropColor);
+			currentX += m_renderFpsString->getWidth() + kHudGapPx / 2;
+			m_renderFpsLowString->draw(currentX, m_renderFpsPosition.y, m_renderFpsLowColor, m_renderFpsDropColor);
+			currentX += m_renderFpsLowString->getWidth() + kHudGapPx / 2;
+			m_renderFpsLimitString->draw(currentX, m_renderFpsPosition.y, m_renderFpsLimitColor, m_renderFpsDropColor);
+		}
+		return;
+	}
+#endif
 	UnsignedInt renderFpsLimit = 0u;
 	if (TheGlobalData->m_useFpsLimit)
 	{
@@ -7153,6 +7238,10 @@ void InGameUI::drawSystemTime(Int &x, Int &y)
 
 void InGameUI::drawGameTime()
 {
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 06/12/2026 2.0 GO connections overlay (F10 / Shift+F10), as genonline-client InGameUI.cpp
+	GetOnlineGameHooks()->drawNetworkOverlay(m_gameTimeString, m_gameTimeDropColor);
+#endif
 	Int currentFrame = TheGameLogic->getFrame();
 	Int gameSeconds = (Int) (SECONDS_PER_LOGICFRAME_REAL * currentFrame );
 	Int hours = gameSeconds / 60 / 60;

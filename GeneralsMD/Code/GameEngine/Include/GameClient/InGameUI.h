@@ -919,6 +919,10 @@ protected:
 	Color												m_networkLatencyColor;
 	Color												m_networkLatencyDropColor;
 	UnsignedInt									m_lastNetworkLatencyFrames;
+	UnsignedInt									m_lastNetworkLogicRate;	// GeneralsX @feature Flux Build 06/12/2026 2.0 GO readout (genonline-client InGameUI.cpp): "[L60]" logic rate
+	DisplayString *							m_renderFpsLowString;	///< GO readout: "\x25BC63" 1% low FPS
+	Color												m_renderFpsLowColor;
+	UnsignedInt									m_lastRenderFpsLow;
 
 	// Render FPS Counter
 	DisplayString *							m_renderFpsString;
