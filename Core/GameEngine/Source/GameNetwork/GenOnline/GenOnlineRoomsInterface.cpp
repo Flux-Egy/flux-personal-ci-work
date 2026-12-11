@@ -557,6 +557,14 @@ void WebSocket::OnHubDisconnected(GenOnlineRealtime::DisconnectAction action, co
 	case GenOnlineRealtime::DisconnectAction::StopSignedInElsewhere:
 	case GenOnlineRealtime::DisconnectAction::ReturnToLogin:
 	default:
+		// GeneralsX @bugfix Flux Build 11/12/2026 2.0 from GO's client v2026.12: a match needs the hub for its connection
+		// repairs, so the session ends only after the match (see ReconnectsDuringMatch).
+		if (TheGameLogic != nullptr && TheGameLogic->isInInternetGame() && GenOnlineRealtime::ReconnectsDuringMatch(action, reason))
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Connection ended during a match with %s, reconnecting", reason.c_str());
+			BeginReconnect();
+			break;
+		}
 		EndReconnect();
 		if (reason == "moderation.kicked")
 		{

@@ -80,6 +80,18 @@ inline DisconnectAction ActionForCloseCode(const std::string& code, bool allowRe
 	return allowReconnect ? DisconnectAction::Reconnect : DisconnectAction::ReturnToLogin;
 }
 
+// GeneralsX @bugfix Flux Build 11/12/2026 2.0 from GO's client v2026.12: a dropped hub connection in a match used to sign the
+// player out ("connection lost") while the match needs the hub for its connection repairs. Only a moderator now ends the
+// session of a player in a match; any other failure keeps the hub reconnecting until the match ends.
+inline bool ReconnectsDuringMatch(DisconnectAction action, const std::string& reason)
+{
+	return action == DisconnectAction::ReturnToLogin && reason != "moderation.banned" && reason != "moderation.kicked";
+}
+
+// GeneralsX @bugfix Flux Build 11/12/2026 2.0 from GO's client v2026.12: the events kept while waiting for Ready, more of
+// them ends the connection.
+constexpr size_t MAX_EVENTS_BEFORE_READY = 64;
+
 struct SessionRecovery
 {
 	bool refreshToken = false;
@@ -343,6 +355,7 @@ public:
 	void OnTransportOpen(int64_t nowMs)
 	{
 		m_splitter.Reset();
+		m_eventsBeforeReady.clear();
 		m_state = State::Handshaking;
 		m_lastReceiveMs = nowMs;
 		m_lastSendMs = nowMs;
@@ -358,15 +371,15 @@ public:
 		m_lastReceiveMs = nowMs;
 		if (!m_splitter.Append(data, length))
 		{
-			Fail(DisconnectAction::ReturnToLogin, "record larger than the 64 KB limit");
+			Fail(DisconnectAction::ReturnToLogin, "record larger than the 1 MB limit");
 			return;
 		}
 		std::string record;
 		while (m_state != State::Closed && m_splitter.Next(record))
 		{
-			if (record.size() > MAX_RECORD_BYTES)
+			if (record.size() > MAX_RECEIVED_RECORD_BYTES)
 			{
-				Fail(DisconnectAction::ReturnToLogin, "record larger than the 64 KB limit");
+				Fail(DisconnectAction::ReturnToLogin, "record larger than the 1 MB limit");
 				return;
 			}
 			HandleRecord(record);
@@ -521,9 +534,16 @@ private:
 				DispatchEvent(record);
 				return;
 			}
+			// GeneralsX @bugfix Flux Build 11/12/2026 2.0 from GO's client v2026.12: an older service can send the state of a
+			// group before Ready after a server switch; that ended the connection ("connection lost"), the events now wait for Ready.
 			if (record.target != ReadyEvent::EVENT)
 			{
-				Fail(DisconnectAction::ReturnToLogin, "first event was " + record.target + " instead of Ready");
+				if (m_eventsBeforeReady.size() >= MAX_EVENTS_BEFORE_READY)
+				{
+					Fail(DisconnectAction::ReturnToLogin, "more than " + std::to_string(MAX_EVENTS_BEFORE_READY) + " events before Ready");
+					return;
+				}
+				m_eventsBeforeReady.push_back(record);
 				return;
 			}
 			ReadyEvent ready;
@@ -544,6 +564,14 @@ private:
 			m_state = State::Ready;
 			if (m_callbacks.onReady)
 				m_callbacks.onReady(ready);
+			std::vector<Record> eventsBeforeReady;
+			eventsBeforeReady.swap(m_eventsBeforeReady);
+			for (const Record& event : eventsBeforeReady)
+			{
+				if (m_state != State::Ready)
+					break;
+				DispatchEvent(event);
+			}
 			return;
 		}
 
@@ -628,6 +656,7 @@ private:
 	int64_t m_lastSendMs = 0;
 	bool m_disconnectReported = false;
 	std::optional<int64_t> m_serverSwitchingRetryAfterMs;
+	std::vector<Record> m_eventsBeforeReady;
 };
 
 // True when a Result failed with service.unavailable and what standby, the answer of a copy that hands over.
