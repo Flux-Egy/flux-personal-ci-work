@@ -577,6 +577,18 @@ static Bool gxArchiveIsDataMod(const AsciiString &baseName, ArchiveFile *archive
 		if (anyIni ? (lower.startsWith("data\\ini\\") || lower.startsWith("data/ini/")) : gxIsGameplayIni(lower))
 			return TRUE;
 	}
+#if defined(GENONLINE)
+	// GeneralsX @bugfix Flux Build 11/12/2026 2.0 beta (owner test of 20002: hotkey and control bar packs counted as mods and
+	// kept the player offline) the buttons were compared with the community patch's, and GO builds keep that patch off,
+	// so no pack could match. CommandButton INI is outside the INI checksum (ControlBar.cpp loads it with no CRC xfer) and
+	// a button only issues the command message every client then runs, so a buttons-and-look pack stays an interface
+	// pack here; with the patch on, the comparison below still decides whether the patch can be mounted beside it.
+	if (buttons && patch.archive == nullptr)
+	{
+		fprintf(stderr, "[gxbig] %s: CommandButtons and interface only, kept as an interface pack (online allowed)\n", baseName.str());
+		return FALSE;
+	}
+#endif
 	return buttons && !gxButtonsMatchPatch(baseName, archive, patch);
 }
 
