@@ -27,6 +27,7 @@
 
 #include "GameNetwork/Connection.h"
 #include "GameNetwork/networkutil.h"
+#include "GameNetwork/FileTransfer.h"
 #include "GameLogic/GameLogic.h"
 #if defined(GENONLINE)
 #include "../GenOnlineInclude.h"
@@ -321,6 +322,11 @@ void Connection::resetBulkWindow() {
 // A piece waits behind the pieces sent before it, so its ack can take a full window's queue on top of the
 // round trip: retry later than a small command does, and never below a quarter of a second.
 time_t Connection::getBulkRetryTime(time_t interval) {
+	// GeneralsX @bugfix Flux Build 11/12/2026 On the reliable link of an online map transfer GNS repairs the loss, a
+	// piece is only late, so the game layer waits the longest retry instead of adding copies to the reliable queue.
+	if (IsMapTransferOnReliableLink()) {
+		return BulkRetryMaxMs;
+	}
 	const Real srtt = m_stats.getLatency();
 	if (srtt <= 0.0f) {
 		return BulkRetryNoSampleMs;

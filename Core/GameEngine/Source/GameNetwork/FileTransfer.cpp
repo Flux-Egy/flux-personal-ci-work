@@ -40,6 +40,7 @@
 #include "GameNetwork/FileTransfer.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/networkutil.h"
+#include "GameNetwork/LANAPICallbacks.h"
 
 //-------------------------------------------------------------------------------------
 // GeneralsX @feature Flux Build v1.2.5 28/10/2026 Raw stderr diagnostics for the map
@@ -565,6 +566,34 @@ AsciiString GetReadmeFromMap( AsciiString path )
 //-------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------
 
+// GeneralsX @bugfix Flux Build 11/12/2026 True while an online map transfer runs, see FileTransfer.h.
+static Bool s_mapTransferOnReliableLink = FALSE;
+
+Bool IsMapTransferOnReliableLink()
+{
+	return s_mapTransferOnReliableLink;
+}
+
+namespace
+{
+	// Holds the reliable link for one call of DoAnyMapTransfers and gives it back on every return path.
+	struct MapTransferReliableLinkScope
+	{
+		MapTransferReliableLinkScope()
+		{
+			s_mapTransferOnReliableLink = (TheLAN == nullptr) ? TRUE : FALSE;
+			if (s_mapTransferOnReliableLink)
+				gxMapXferLog("t=%u game packets go reliable for the map transfer", timeGetTime());
+		}
+		~MapTransferReliableLinkScope()
+		{
+			if (s_mapTransferOnReliableLink)
+				gxMapXferLog("t=%u map transfer over, game packets follow the match send mode again", timeGetTime());
+			s_mapTransferOnReliableLink = FALSE;
+		}
+	};
+}
+
 Bool DoAnyMapTransfers(GameInfo *game)
 {
 	TheGameInfo = game;
@@ -621,6 +650,8 @@ Bool DoAnyMapTransfers(GameInfo *game)
 
 	gxMapXferLog("t=%u launch: map='%s' host=%d slot=%d mask=0x%02X contents=0x%02X",
 		timeGetTime(), mapPath.str(), amHost ? 1 : 0, TheGameInfo->getLocalSlotNum(), mask, contents);
+
+	MapTransferReliableLinkScope reliableLink;
 
 	TheShell->hideShell();
 	MapTransferLoadScreen *ls = NEW MapTransferLoadScreen;

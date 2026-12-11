@@ -12,6 +12,7 @@
 #include <deque>
 #include "GameNetwork/NetworkDefs.h"
 #include "GameNetwork/NetworkInterface.h"
+#include "GameNetwork/FileTransfer.h"
 #include "Common/GlobalData.h"
 #include "GameLogic/GameLogic.h"
 #include "../GenOnlineRoomsInterface.h"
@@ -2830,7 +2831,9 @@ int PlayerConnection::SendGamePacket(void* pBuffer, uint32_t totalDataSize)
 
 	// datagram mode leaves loss repair to the game layer, the restart flag only applies to ISteamNetworkingMessages
 	int sendFlags = k_nSteamNetworkingSend_Reliable | k_nSteamNetworkingSend_AutoRestartBrokenSession; // default from last patch
-	if (serviceConf.send.IsDatagram())
+	// GeneralsX @bugfix Flux Build 11/12/2026 The map transfer goes over reliable GNS messages as it did up to Flux 1.4.5,
+	// GNS then paces and repairs the burst of map pieces; the match goes back to datagrams when the transfer ends.
+	if (serviceConf.send.IsDatagram() && !IsMapTransferOnReliableLink())
 	{
 		sendFlags = k_nSteamNetworkingSend_UnreliableNoNagle;
 	}
