@@ -1358,4 +1358,10 @@
     <string name="ona_el_color">Barva</string>
     <string name="ona_el_size">Veličina: %1$d%%</string>
     <string name="ona_key_none">Ničto</string>
+    <!-- GeneralsX @feature Flux Build 11/12/2026 2.0 beta GO data pack update -->
+    <string name="go_update_title">Dane Generals Online</string>
+    <string name="go_update_checking">Iščem novy paket danyh Generals Online…</string>
+    <string name="go_update_progress">Obnovjenje danyh Generals Online… %1$d%%</string>
+    <string name="go_update_done">Dane Generals Online obnovjene do %1$s</string>
+    <string name="go_update_failed">Ne bylo možno obnoviti dane (%1$s). Start s tekučimi danymi.</string>
 </resources>

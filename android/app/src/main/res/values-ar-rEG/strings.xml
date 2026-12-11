@@ -1295,4 +1295,10 @@
     <string name="ona_el_color">اللون</string>
     <string name="ona_el_size">الحجم: %1$d%%</string>
     <string name="ona_key_none">ولا حاجة</string>
+    <!-- GeneralsX @feature Flux Build 11/12/2026 2.0 beta GO data pack update -->
+    <string name="go_update_title">بيانات جنرالز أونلاين</string>
+    <string name="go_update_checking">بندوّر على حزمة بيانات جديدة لجنرالز أونلاين…</string>
+    <string name="go_update_progress">بنحدّث بيانات جنرالز أونلاين… %1$d%%</string>
+    <string name="go_update_done">بيانات جنرالز أونلاين اتحدثت لـ %1$s</string>
+    <string name="go_update_failed">ماقدرناش نحدّث بيانات جنرالز أونلاين (%1$s). اللعبة هتبدأ بالبيانات الحالية.</string>
 </resources>

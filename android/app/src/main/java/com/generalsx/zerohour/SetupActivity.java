@@ -9548,6 +9548,12 @@ public class SetupActivity extends Activity {
         // before its window is measured; there is no portrait window to race
         // the native size probe. The sensor still chooses normal or reverse
         // landscape for the 180-degree flip.
+        // GeneralsX @feature Flux Build 11/12/2026 2.0 beta (owner): GO's newest data pack first, with progress shown;
+        // the game starts either way (a failed check keeps the pack it has).
+        GoDataUpdater.ensureCurrent(this, () -> startGameActivity(online));
+    }
+
+    private void startGameActivity(boolean online) {
         try {
             Intent play = new Intent(this, GeneralsZHActivity.class);
             if (online) play.putExtra(GeneralsZHActivity.EXTRA_OPEN_ONLINE, true);

@@ -1358,4 +1358,10 @@
     <string name="ona_el_color">Couleur</string>
     <string name="ona_el_size">Taille : %1$d%%</string>
     <string name="ona_key_none">Aucune</string>
+    <!-- GeneralsX @feature Flux Build 11/12/2026 2.0 beta GO data pack update -->
+    <string name="go_update_title">Données Generals Online</string>
+    <string name="go_update_checking">Recherche d\'un nouveau pack de données Generals Online…</string>
+    <string name="go_update_progress">Mise à jour des données Generals Online… %1$d%%</string>
+    <string name="go_update_done">Données Generals Online mises à jour vers %1$s</string>
+    <string name="go_update_failed">Mise à jour impossible (%1$s). Démarrage avec les données actuelles.</string>
 </resources>

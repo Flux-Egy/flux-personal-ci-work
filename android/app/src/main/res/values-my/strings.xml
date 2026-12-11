@@ -1348,4 +1348,10 @@
     <string name="wb_autopaint_snow">နှင်း</string>
     <string name="wb_autopaint_done">အမြင့်နှင့် ဆင်ခြေလျှောအလိုက် ဆေးခြယ်ပြီးပါပြီ။ Undo က ပြန်ဖျက်ပေးသည်။</string>
     <string name="wb_autopaint_fail">ဆေးခြယ်၍ မရပါ: ဤဂိမ်းတွင် ထို texture များ မရှိပါ။</string>
+    <!-- GeneralsX @feature Flux Build 11/12/2026 2.0 beta GO data pack update -->
+    <string name="go_update_title">Generals Online ဒေတာ</string>
+    <string name="go_update_checking">Generals Online ဒေတာအသစ် ရှာနေသည်…</string>
+    <string name="go_update_progress">Generals Online ဒေတာ အပ်ဒိတ်လုပ်နေသည်… %1$d%%</string>
+    <string name="go_update_done">Generals Online ဒေတာကို %1$s သို့ အပ်ဒိတ်လုပ်ပြီး</string>
+    <string name="go_update_failed">ဒေတာ အပ်ဒိတ် မလုပ်နိုင်ပါ (%1$s)။ လက်ရှိဒေတာဖြင့် စတင်မည်။</string>
 </resources>

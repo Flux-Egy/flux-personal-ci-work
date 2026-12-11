@@ -1348,4 +1348,10 @@
     <string name="wb_autopaint_snow">雪原</string>
     <string name="wb_autopaint_done">高さと傾斜に応じて地形を塗りました。「元に戻す」で元に戻せます。</string>
     <string name="wb_autopaint_fail">ペイントできませんでした: このゲームには該当するテクスチャがありません。</string>
+    <!-- GeneralsX @feature Flux Build 11/12/2026 2.0 beta GO data pack update -->
+    <string name="go_update_title">Generals Online データ</string>
+    <string name="go_update_checking">新しい Generals Online データパックを確認中…</string>
+    <string name="go_update_progress">Generals Online データを更新中… %1$d%%</string>
+    <string name="go_update_done">Generals Online データを %1$s に更新しました</string>
+    <string name="go_update_failed">データを更新できませんでした (%1$s)。現在のデータで起動します。</string>
 </resources>

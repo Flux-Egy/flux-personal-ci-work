@@ -163,6 +163,8 @@ dependencies {
     // GeneralsZHActivity (the actual game surface) stays on its own plain
     // fullscreen theme and never touches these widgets.
     implementation 'com.google.android.material:material:1.12.0'
+    // GeneralsX @feature Flux Build 11/12/2026 2.0 beta: GO's CDN serves its data pack zstd-compressed (GoDataUpdater)
+    implementation 'com.github.luben:zstd-jni:1.5.7-6@aar'
     // GeneralsX @feature Flux Build 23/10/2026 Navigation drawer (DrawerLayout) used by Setup.
     implementation 'androidx.drawerlayout:drawerlayout:1.2.0'
 

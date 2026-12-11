@@ -1358,4 +1358,10 @@
     <string name="ona_el_color">رنگ</string>
     <string name="ona_el_size">اندازه: %1$d%%</string>
     <string name="ona_key_none">هیچ</string>
+    <!-- GeneralsX @feature Flux Build 11/12/2026 2.0 beta GO data pack update -->
+    <string name="go_update_title">داده‌های جنرالز آنلاین</string>
+    <string name="go_update_checking">در حال بررسی بستهٔ دادهٔ جدید جنرالز آنلاین…</string>
+    <string name="go_update_progress">به‌روزرسانی داده‌های جنرالز آنلاین… %1$d%%</string>
+    <string name="go_update_done">داده‌های جنرالز آنلاین به %1$s به‌روز شد</string>
+    <string name="go_update_failed">به‌روزرسانی داده‌ها ممکن نشد (%1$s). بازی با داده‌های فعلی شروع می‌شود.</string>
 </resources>

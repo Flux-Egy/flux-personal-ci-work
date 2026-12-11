@@ -1348,4 +1348,10 @@
     <string name="wb_autopaint_snow">หิมะ</string>
     <string name="wb_autopaint_done">ระบายพื้นผิวตามความสูงและความลาดชันแล้ว กดเลิกทำ (Undo) เพื่อย้อนกลับ</string>
     <string name="wb_autopaint_fail">ไม่สามารถระบายพื้นได้: เกมภาคนี้ไม่มีพื้นผิว (Texture) ดังกล่าว</string>
+    <!-- GeneralsX @feature Flux Build 11/12/2026 2.0 beta GO data pack update -->
+    <string name="go_update_title">ข้อมูล Generals Online</string>
+    <string name="go_update_checking">กำลังตรวจหาแพ็กข้อมูล Generals Online ใหม่…</string>
+    <string name="go_update_progress">กำลังอัปเดตข้อมูล Generals Online… %1$d%%</string>
+    <string name="go_update_done">อัปเดตข้อมูล Generals Online เป็น %1$s แล้ว</string>
+    <string name="go_update_failed">อัปเดตข้อมูลไม่ได้ (%1$s) จะเริ่มด้วยข้อมูลปัจจุบัน</string>
 </resources>

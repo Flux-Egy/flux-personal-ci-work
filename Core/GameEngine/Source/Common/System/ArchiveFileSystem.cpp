@@ -919,8 +919,24 @@ void ArchiveFileSystem::loadMods()
 		// The PC client has a settings switch for this (DataPacks_UseCommunityPatch)
 		// and a command-line override; a marker file is this port's equivalent, and
 		// it sits beside the patch so turning the data off never means deleting it.
+#if defined(GENONLINE)
+		// GeneralsX @bugfix Flux Build 11/12/2026 2.0 beta: the PC GeneralsOnline release (2026.12.x manifest) ships
+		// retail INI plus its own pack (ZZ_GenOnline_Colors12.INI) and no community patch, so the old
+		// 500_900_CommunityPatch_CoreINI.big changed this phone's INI CRC and every PC room said "modified INI".
+		// Off unless the player turns it on (gx_community_patch_on.txt beside it, written by the launcher).
+		AsciiString enableMarkerPath = disableMarkerPath;
+		if (enableMarkerPath.isNotEmpty())
+		{
+			enableMarkerPath = userData;
+			enableMarkerPath.concat("gx_community_patch_on.txt");
+		}
+		const Bool disabled = enableMarkerPath.isEmpty() || !TheLocalFileSystem->doesFileExist(enableMarkerPath.str());
+		if (disabled)
+			fprintf(stderr, "[gxbig] community patch off for GeneralsOnline (PC rooms use retail INI + the GO pack)\n");
+#else
 		const Bool disabled = disableMarkerPath.isNotEmpty()
 			&& TheLocalFileSystem->doesFileExist(disableMarkerPath.str());
+#endif
 
 		// GeneralsX @bugfix Android port 27/09/2026 Not with a mod. The patch is the whole Zero
 		// Hour INI set re-laid out as directories (Data\INI\CommandButton\*.ini, Object\...,
