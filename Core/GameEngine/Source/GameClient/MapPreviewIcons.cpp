@@ -449,6 +449,12 @@ Bool positionTypedPreviewImages( const MapMetaData *mmd, const ICoord2D &ul, Int
 	// tech markers first so supply markers draw on top, like the retail lists
 	addTypedMarkers(mmd, cached->m_typedObjects.m_objects, TRUE, ul, smallWidth, smallHeight);
 	addTypedMarkers(mmd, cached->m_typedObjects.m_objects, FALSE, ul, smallWidth, smallHeight);
+	// GeneralsX @bugfix Flux Build 11/12/2026 2.0 beta (owner: map previews lost their oil / supply markers; 1.5 shows
+	// them) a map whose typed objects came back empty -- a stored cache entry without objects, or a read that found
+	// none -- returned TRUE here and skipped the retail supply / tech lists; those are drawn instead now.
+	if (TheSupplyAndTechImageLocations.m_typedMarkers.empty()
+		&& (!mmd->m_supplyPositions.empty() || !mmd->m_techPositions.empty()))
+		return FALSE;
 	return TRUE;
 }
 
