@@ -360,8 +360,8 @@ def main(argv):
     print("ini_crc         : %u (0x%08X)" % (crc.value(), crc.value()))
     if raw:
         print("                  3723696912 (0xDDF31B10) = untouched retail data")
-        print("                  3740021493 (0xDEEC32F5) = retail + GO pack 2026.12.2, no patch")
-        print("                  3752428084 (0xDFA98234) = + community patch 1.0.1 (PC Standard)")
+        print("                  with GO pack 2026.12.3: 1901233474 (0x71528542) no patch, 932649960 (0x37971BE8) + patch 1.0.1 (PC Standard)")
+        print("                  with GO pack 2026.12.2: 3740021493 (0xDEEC32F5) no patch, 3752428084 (0xDFA98234) + patch 1.0.1")
         print("                  (the retail checkpoints above are swapped-era values: UNEXPECTED is normal with --raw)")
     else:
         print("                  4272612339 = untouched retail data")

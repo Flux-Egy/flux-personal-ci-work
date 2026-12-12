@@ -36,10 +36,11 @@
 // constant, from the retail-compatible (byte-swapped) era; it only picks an error wording there and is left as it is.
 // INI CRC of unmodified Zero Hour 1.04 data, hashed raw (0xDDF31B10)
 #define GENONLINE_VANILLA_RAW_INI_CRC 3723696912u
-// INI CRC of Zero Hour 1.04 + GenOnline Colors12, no Community Patch (0xDEEC32F5)
-#define GENONLINE_RETAIL_INI_CRC 3740021493u
-// INI CRC of Zero Hour 1.04 + Community Patch 1.0.1 + GenOnline Colors12 (0xDFA98234)
-#define GENONLINE_STANDARD_INI_CRC 3752428084u
+// INI CRC of Zero Hour 1.04 + GO pack 2026.12.3, no Community Patch (0x71528542; 2026.12.2 gave 0xDEEC32F5)
+#define GENONLINE_RETAIL_INI_CRC 1901233474u
+// INI CRC of Zero Hour 1.04 + Community Patch 1.0.1 + GO pack 2026.12.3 (0x37971BE8, seen on a PC Standard room footer
+// 12/12/2026; 2026.12.2 gave 0xDFA98234). GO 2026.12.3 changed ZZ_GenOnline_Colors12.ini, which is inside the checksum.
+#define GENONLINE_STANDARD_INI_CRC 932649960u
 #else
 #define GENONLINE_GAMETYPE_GENERALS
 #endif
