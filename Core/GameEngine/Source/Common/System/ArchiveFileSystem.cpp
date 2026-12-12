@@ -183,6 +183,25 @@ static Bool gxIsOnlineScreen(const AsciiString &path)
 			return TRUE;
 	return FALSE;
 }
+
+// GeneralsX @bugfix Flux Build 12/12/2026 2.0 personal: the in-game screens left to retail / HUD mods (see loadIntoDirectoryTree).
+// Diplomacy*.wnd (GO's match report) and everything under Window\Menus stay with the pack.
+static Bool gxIsGoPackInGameScreen(const AsciiString &path)
+{
+	AsciiString lower = path;
+	lower.toLower();
+	const std::string p = gxSlashPath(lower);
+	static const char *const kScreens[] = {
+		"window\\controlbar.wnd", "window\\controlbarpopupdescription.wnd", "window\\genpowersshortcutbarchina.wnd",
+		"window\\genpowersshortcutbargla.wnd", "window\\genpowersshortcutbarus.wnd", "window\\generalsexppoints.wnd",
+		"window\\imecandidatewindow.wnd", "window\\imestatuswindow.wnd", "window\\ingamechat.wnd",
+		"window\\ingamepopupmessage.wnd", "window\\motd.wnd", "window\\replaycontrol.wnd",
+	};
+	for (size_t i = 0; i < sizeof(kScreens) / sizeof(kScreens[0]); ++i)
+		if (p == kScreens[i])
+			return TRUE;
+	return FALSE;
+}
 #endif
 
 // GeneralsX @tweak Flux Build 12/12/2026 2.0 personal NOTE: the INI numbers in the comment below (4272612339, 2180732466) are
@@ -642,6 +661,15 @@ void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool ove
 	const AsciiString treeBaseName = getBaseFilename(archiveFile->getName());
 	const Bool skipOnlineScreens = s_gxLoadingManagedMod
 		|| (treeBaseName.isNotEmpty() && treeBaseName.getCharAt(0) == '!');
+	// GeneralsX @bugfix Flux Build 12/12/2026 2.0 personal: GO's own pack (the one in the APK, or the release the launcher
+	// downloaded) carries its copy of the in-game screens. Mounted over every archive it replaced the ControlBar.wnd of a
+	// HUD mod such as ControlBar Pro while the mod's art and scheme stayed: empty minimap frame, buttons out of their
+	// slots (12313, fixed in 12314 by leaving them out of the pack; the 2.0 base and the downloaded pack brought them
+	// back). They are left out here, whatever the pack holds; retail or the HUD mod supplies them (GO's copies differ
+	// from retail's only in highlight colours or by a pixel).
+	AsciiString lowerTreeBase = treeBaseName;
+	lowerTreeBase.toLower();
+	const Bool isGoPack = strncmp(lowerTreeBase.str(), "genonline_zerohour", 18) == 0;
 #endif
 
 	FilenameListIter it = filenameList.begin();
@@ -650,6 +678,11 @@ void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool ove
 	{
 #if defined(GENONLINE)
 		if (skipOnlineScreens && gxIsOnlineScreen(*it))
+		{
+			it++;
+			continue;
+		}
+		if (isGoPack && gxIsGoPackInGameScreen(*it))
 		{
 			it++;
 			continue;
