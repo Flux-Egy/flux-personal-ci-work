@@ -89,7 +89,12 @@ SpectreGunshipUpdateModuleData::SpectreGunshipUpdateModuleData()
 /*************/  m_gunshipOrbitRadius           = 250.0f;
   m_strafingIncrement = 20.0f;
   m_orbitInsertionSlope = 0.7f;
+#if defined(GENONLINE)
+  // GenOnline @bugfix arcticdolphin 09/12/2026 The default is given in base frames.
+  m_howitzerFiringRate = ConvertBaseFramesToFrames(10);
+#else
   m_howitzerFiringRate = 10;
+#endif
   m_howitzerFollowLag = 0;
   m_randomOffsetForHowitzer = 20.0f;
 }
@@ -306,7 +311,7 @@ Bool SpectreGunshipUpdate::isPointOffMap( const Coord3D& testPos ) const
 	Region3D mapRegion;
 	TheTerrainLogic->getExtentIncludingBorder( &mapRegion );
 
-	if (!mapRegion.isInRegionNoZ( testPos ))
+	if (!mapRegion.containsWithin( testPos.asCoord2D() ))
 		return true;
 
 	return false;
@@ -615,8 +620,13 @@ UpdateSleepTime SpectreGunshipUpdate::update()
 
 
           // GATTLING TARGETING LOGIC------------------------------------------
+#if RETAIL_COMPATIBLE_CRC
+				  // TheSuperHackers @fix The particle system is now decoupled from the logic crc
 				  const ParticleSystemTemplate *tmp = data->m_gattlingStrafeFXParticleSystem;
 				  if (tmp && gattling && gattling->testStatus( OBJECT_STATUS_IS_FIRING_WEAPON) )
+#else
+				  if (gattling && gattling->testStatus( OBJECT_STATUS_IS_FIRING_WEAPON) )
+#endif
 				  {
 
 
@@ -628,7 +638,12 @@ UpdateSleepTime SpectreGunshipUpdate::update()
             Coord3D delta = m_positionToShootAt;
             delta.sub( m_gattlingTargetPosition );
             Real dist = delta.length();
+#if defined(GENONLINE)
+            // GenOnline @bugfix arcticdolphin 09/12/2026 The strafing step is authored per base frame and applies every logic frame.
+            if ( dist < data->m_strafingIncrement / (Real)LOGICFRAMES_PER_BASEFRAME )
+#else
             if ( dist < data->m_strafingIncrement )
+#endif
             {
               m_gattlingTargetPosition = m_positionToShootAt;
               ++m_okToFireHowitzerCounter;
@@ -637,7 +652,11 @@ UpdateSleepTime SpectreGunshipUpdate::update()
             {
               m_okToFireHowitzerCounter = ZERO;
               delta.normalize();
+#if defined(GENONLINE)
+              delta.scale( data->m_strafingIncrement / (Real)LOGICFRAMES_PER_BASEFRAME );
+#else
               delta.scale( data->m_strafingIncrement );
+#endif
               m_gattlingTargetPosition.add( delta );
             }
 
@@ -649,7 +668,7 @@ UpdateSleepTime SpectreGunshipUpdate::update()
 			{
 
 				// This makes the client smoke effects of the gattling cannon strafing the ground toward the attack position
-						  ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(tmp);
+						  ParticleSystem *sys = TheParticleSystemManager->createParticleSystem(data->m_gattlingStrafeFXParticleSystem);
 						  if (sys)
 				{
 				  Coord3D impactPosition;

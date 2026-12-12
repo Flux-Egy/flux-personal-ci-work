@@ -24,6 +24,8 @@
 #include "Common/Radar.h"
 
 #include "GameClient/ControlBar.h"
+#include "GameClient/Display.h"
+#include "GameClient/GUICallbacks.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ParticleSys.h"
@@ -127,6 +129,22 @@ void changeObservedPlayer(Player* player)
 		if (becomePlayer == nullptr)
 			becomePlayer = ThePlayerList->findPlayerWithNameKey(TheNameKeyGenerator->nameToKey("ReplayObserver"));
 		detail::changePlayerCommon(becomePlayer);
+	}
+}
+
+// GeneralsX @feature Flux Build 12/12/2026 GO 12.3 sim port: GeneralsOnline 12.3's helper, used by the script
+// letter box action and by ScriptEngine after a save is loaded. Client side only.
+void enableLetterBox(Bool enable)
+{
+	if (enable)
+	{
+		HideControlBar(TRUE);
+		TheDisplay->enableLetterBox(TRUE);
+	}
+	else
+	{
+		ShowControlBar(FALSE);
+		TheDisplay->enableLetterBox(FALSE);
 	}
 }
 

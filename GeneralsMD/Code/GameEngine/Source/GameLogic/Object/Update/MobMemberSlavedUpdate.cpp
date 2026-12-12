@@ -64,7 +64,12 @@ MobMemberSlavedUpdate::MobMemberSlavedUpdate( Thing *thing, const ModuleData* mo
 {
 
 	m_slaver = INVALID_ID;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The mob member wait counts are authored in base frames.
+	m_framesToWait = ConvertBaseFramesToFrames(GameLogicRandomValue(0,20));
+#else
 	m_framesToWait = GameLogicRandomValue(0,20);
+#endif
 
 	// MDC: moving to GameLogicRandomValue.  This does not need to be synced, but having it so makes searches *so* much nicer.
 	m_personalColor.red = GameLogicRandomValueReal( 0.2f, 0.4f );
@@ -176,7 +181,11 @@ UpdateSleepTime MobMemberSlavedUpdate::update()
 
 
 
+#if defined(GENONLINE)
+	if ( ++m_framesToWait < ConvertBaseFramesToFrames(16))
+#else
 	if ( ++m_framesToWait < 16)
+#endif
 		return UPDATE_SLEEP_NONE;
 
 	m_framesToWait = 0;
@@ -248,7 +257,11 @@ UpdateSleepTime MobMemberSlavedUpdate::update()
 		{
 			++ m_catchUpCrisisTimer; // I'm way too far from the nexus this frame
 
+#if defined(GENONLINE)
+			if ( m_catchUpCrisisTimer > (UnsignedInt)ConvertBaseFramesToFrames(data->m_catchUpCrisisBailTime))
+#else
 			if ( m_catchUpCrisisTimer > data->m_catchUpCrisisBailTime)
+#endif
 			{
 				me->kill();
 				return UPDATE_SLEEP_NONE;
@@ -264,7 +277,11 @@ UpdateSleepTime MobMemberSlavedUpdate::update()
 //				}
 //				m_catchUpCrisisTimer = 0;
 			}
+#if defined(GENONLINE)
+			else if ( m_catchUpCrisisTimer > (UnsignedInt)ConvertBaseFramesToFrames(data->m_catchUpCrisisBailTime)/3 )
+#else
 			else if ( m_catchUpCrisisTimer > data->m_catchUpCrisisBailTime/3 )
+#endif
 			{
 				myAI->aiMoveToPosition( master->getPosition(), CMD_FROM_AI ); // NASTY BEEHIVE EFFECT
 			}

@@ -578,17 +578,13 @@ Bool TransportContain::isSpecificRiderFreeToExit(Object* specificObject)
 	if (ai && ai->getAiFreeToExit(specificObject) != FREE_TO_EXIT)
 		return FALSE;
 
-#if !RETAIL_COMPATIBLE_CRC && defined(USE_STUBBJAX_TRANSPORT_CONTAIN_FIX)
-	// TheSuperHackers @bugfix Stubbjax 02/03/2026 If our parent container is held, then we
-	// are not free to exit.
-	//
-	// The client leaves USE_STUBBJAX_TRANSPORT_CONTAIN_FIX commented out, so it compiles
-	// nothing here and lets the rider out. Ours compiled the early return, which unloaded
-	// transports differently and put units in different places.
-	const Object* containedBy = specificObject->getContainedBy();
-	DEBUG_ASSERTCRASH(containedBy, ("rider must be contained"));
-	if (containedBy->isDisabledByType(DISABLED_HELD))
+#if !RETAIL_COMPATIBLE_CRC
+	// TheSuperHackers @bugfix Stubbjax/bobtista 01/08/2026 If our container is itself contained,
+	// then we are not free to exit.
+	if (me->isContained())
+	{
 		return FALSE;
+	}
 #endif
 
   // I can always kick people out if I am in the air, I know what I'm doing
@@ -600,7 +596,7 @@ Bool TransportContain::isSpecificRiderFreeToExit(Object* specificObject)
 		return FALSE;
 
 	const Locomotor *hisLocomotor = specificObject->getAIUpdateInterface()->getCurLocomotor();
-	if( hisLocomotor == FALSE )
+	if( hisLocomotor == nullptr )
    	return FALSE;
 
   // He can't get to this spot naturally, so I can't force him there.  (amphib transport)
@@ -673,7 +669,13 @@ void TransportContain::onCapture( Player *oldOwner, Player *newOwner )
 		else
 		{
 			//Use standard
+#if RETAIL_COMPATIBLE_CRC
 			orderAllPassengersToExit( CMD_FROM_AI, FALSE );
+#else
+      // TheSuperHackers @bugfix Stubbjax 20/11/2025 Only eject passengers if the new owner is not allied with the old owner.
+			if (oldOwner->getRelationship(newOwner->getDefaultTeam()) != ALLIES)
+				orderAllPassengersToExit(CMD_FROM_AI, FALSE);
+#endif
 		}
 	}
 }

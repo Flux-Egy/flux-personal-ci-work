@@ -241,7 +241,6 @@ public:
 	virtual const ActionTemplate *getActionTemplate( Int ndx); ///< Get the template for a script action.
 	virtual const ConditionTemplate *getConditionTemplate( Int ndx); ///< Get the template for a script Condition.
 #if defined(GENONLINE)
-	// GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline holds the screen 5x longer after a CRC mismatch so the message can be read.
 	virtual void startEndGameTimer(bool bExtendForErrorMsg = false); ///< Starts the end game timer after a mission is won or lost.
 #else
 	virtual void startEndGameTimer(); ///< Starts the end game timer after a mission is won or lost.
@@ -314,6 +313,9 @@ public:
 	Bool isTimeFrozenScript();		///< Ask whether a script has frozen time or not
 	void doFreezeTime();
 	void doUnfreezeTime();
+
+	void friend_notifyLetterBoxActive(Bool active);
+	Bool isLetterBoxActive() const; ///< Ask whether the letterbox has been activated by a script; indicates an active cinematic
 
 	/// The following functions are used to update and query the debug window
 	Bool isTimeFrozenDebug();		///< Ask whether the debug window has requested a pause.
@@ -438,6 +440,7 @@ protected:
 	Int								m_numAttackInfo;
 	Int								m_endGameTimer;
 	Int								m_closeWindowTimer;
+	Bool							m_letterBoxActive; ///< A scripted letterbox sequence is running
 	Team							*m_callingTeam;					///< Team that is calling script, used for THIS_TEAM
 	Object						*m_callingObject;					///< Object that is calling script, used for THIS_OBJECT
 	Team							*m_conditionTeam;				///< Team that is being used to evaluate conditions, used for THIS_TEAM

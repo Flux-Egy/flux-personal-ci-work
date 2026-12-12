@@ -220,21 +220,11 @@ m_bridgeInfo(theInfo)
 	m_templateName = bridgeTemplateName;
 
 	//Coord3D fromLeft, fromRight, toLeft, toRight; /// The 4 corners of the rectangle that the bridge covers.
-	m_bounds.lo.x = m_bridgeInfo.fromLeft.x;
-	m_bounds.lo.y = m_bridgeInfo.fromLeft.y;
+	m_bounds.lo = m_bridgeInfo.fromLeft.asCoord2D();
 	m_bounds.hi = m_bounds.lo;
-	if (m_bounds.lo.x > m_bridgeInfo.fromRight.x) m_bounds.lo.x = m_bridgeInfo.fromRight.x;
-	if (m_bounds.lo.y > m_bridgeInfo.fromRight.y) m_bounds.lo.y = m_bridgeInfo.fromRight.y;
-	if (m_bounds.hi.x < m_bridgeInfo.fromRight.x) m_bounds.hi.x = m_bridgeInfo.fromRight.x;
-	if (m_bounds.hi.y < m_bridgeInfo.fromRight.y) m_bounds.hi.y = m_bridgeInfo.fromRight.y;
-	if (m_bounds.lo.x > m_bridgeInfo.toLeft.x) m_bounds.lo.x = m_bridgeInfo.toLeft.x;
-	if (m_bounds.lo.y > m_bridgeInfo.toLeft.y) m_bounds.lo.y = m_bridgeInfo.toLeft.y;
-	if (m_bounds.hi.x < m_bridgeInfo.toLeft.x) m_bounds.hi.x = m_bridgeInfo.toLeft.x;
-	if (m_bounds.hi.y < m_bridgeInfo.toLeft.y) m_bounds.hi.y = m_bridgeInfo.toLeft.y;
-	if (m_bounds.lo.x > m_bridgeInfo.toRight.x) m_bounds.lo.x = m_bridgeInfo.toRight.x;
-	if (m_bounds.lo.y > m_bridgeInfo.toRight.y) m_bounds.lo.y = m_bridgeInfo.toRight.y;
-	if (m_bounds.hi.x < m_bridgeInfo.toRight.x) m_bounds.hi.x = m_bridgeInfo.toRight.x;
-	if (m_bounds.hi.y < m_bridgeInfo.toRight.y) m_bounds.hi.y = m_bridgeInfo.toRight.y;
+	m_bounds.uniteWith(m_bridgeInfo.fromRight.asCoord2D());
+	m_bounds.uniteWith(m_bridgeInfo.toLeft.asCoord2D());
+	m_bounds.uniteWith(m_bridgeInfo.toRight.asCoord2D());
 
 	m_bridgeInfo.curDamageState = BODY_PRISTINE;
 
@@ -356,21 +346,11 @@ Bridge::Bridge(Object *bridgeObj)
 	m_bridgeInfo.to.z = (m_bridgeInfo.toLeft.z + m_bridgeInfo.toRight.z)/2.0f;
 
 	//Coord3D fromLeft, fromRight, toLeft, toRight; /// The 4 corners of the rectangle that the bridge covers.
-	m_bounds.lo.x = m_bridgeInfo.fromLeft.x;
-	m_bounds.lo.y = m_bridgeInfo.fromLeft.y;
+	m_bounds.lo = m_bridgeInfo.fromLeft.asCoord2D();
 	m_bounds.hi = m_bounds.lo;
-	if (m_bounds.lo.x > m_bridgeInfo.fromRight.x) m_bounds.lo.x = m_bridgeInfo.fromRight.x;
-	if (m_bounds.lo.y > m_bridgeInfo.fromRight.y) m_bounds.lo.y = m_bridgeInfo.fromRight.y;
-	if (m_bounds.hi.x < m_bridgeInfo.fromRight.x) m_bounds.hi.x = m_bridgeInfo.fromRight.x;
-	if (m_bounds.hi.y < m_bridgeInfo.fromRight.y) m_bounds.hi.y = m_bridgeInfo.fromRight.y;
-	if (m_bounds.lo.x > m_bridgeInfo.toLeft.x) m_bounds.lo.x = m_bridgeInfo.toLeft.x;
-	if (m_bounds.lo.y > m_bridgeInfo.toLeft.y) m_bounds.lo.y = m_bridgeInfo.toLeft.y;
-	if (m_bounds.hi.x < m_bridgeInfo.toLeft.x) m_bounds.hi.x = m_bridgeInfo.toLeft.x;
-	if (m_bounds.hi.y < m_bridgeInfo.toLeft.y) m_bounds.hi.y = m_bridgeInfo.toLeft.y;
-	if (m_bounds.lo.x > m_bridgeInfo.toRight.x) m_bounds.lo.x = m_bridgeInfo.toRight.x;
-	if (m_bounds.lo.y > m_bridgeInfo.toRight.y) m_bounds.lo.y = m_bridgeInfo.toRight.y;
-	if (m_bounds.hi.x < m_bridgeInfo.toRight.x) m_bounds.hi.x = m_bridgeInfo.toRight.x;
-	if (m_bounds.hi.y < m_bridgeInfo.toRight.y) m_bounds.hi.y = m_bridgeInfo.toRight.y;
+	m_bounds.uniteWith(m_bridgeInfo.fromRight.asCoord2D());
+	m_bounds.uniteWith(m_bridgeInfo.toLeft.asCoord2D());
+	m_bounds.uniteWith(m_bridgeInfo.toRight.asCoord2D());
 
 	m_bridgeInfo.curDamageState = BODY_PRISTINE;
 
@@ -672,17 +652,13 @@ Bool Bridge::isCellOnEnd(const Region2D *cell)
 	if (PointInRegion2D(&toLeft, cell)) return false;
 	if (PointInRegion2D(&toRight, cell)) return false; */
 	Coord2D line1, line2;
-	line1.x = fromLeft.x;
-	line1.y = fromLeft.y;
-	line2.x = fromRight.x;
-	line2.y = fromRight.y;
+	line1 = fromLeft.asCoord2D();
+	line2 = fromRight.asCoord2D();
 	if (LineInRegion(&line1, &line2, cell)) {
 		return true;
 	}
-	line1.x = toLeft.x;
-	line1.y = toLeft.y;
-	line2.x = toRight.x;
-	line2.y = toRight.y;
+	line1 = toLeft.asCoord2D();
+	line2 = toRight.asCoord2D();
 	if (LineInRegion(&line1, &line2, cell)) {
 		return true;
 	}
@@ -720,17 +696,13 @@ Bool Bridge::isCellOnSide(const Region2D *cell)
 	toRight.y += endVector.y;
 
 	Coord2D line1, line2;
-	line1.x = fromLeft.x;
-	line1.y = fromLeft.y;
-	line2.x = toLeft.x;
-	line2.y = toLeft.y;
+	line1 = fromLeft.asCoord2D();
+	line2 = toLeft.asCoord2D();
 	if (LineInRegion(&line1, &line2, cell)) {
 		return true;
 	}
-	line1.x = fromRight.x;
-	line1.y = fromRight.y;
-	line2.x = toRight.x;
-	line2.y = toRight.y;
+	line1 = fromRight.asCoord2D();
+	line2 = toRight.asCoord2D();
 	if (LineInRegion(&line1, &line2, cell)) {
 		return true;
 	}
@@ -746,17 +718,13 @@ Bool Bridge::isCellOnSide(const Region2D *cell)
 	toRight.x += endVector.x;
 	toRight.y += endVector.y;
 
-	line1.x = fromLeft.x;
-	line1.y = fromLeft.y;
-	line2.x = toLeft.x;
-	line2.y = toLeft.y;
+	line1 = fromLeft.asCoord2D();
+	line2 = toLeft.asCoord2D();
 	if (LineInRegion(&line1, &line2, cell)) {
 		return true;
 	}
-	line1.x = fromRight.x;
-	line1.y = fromRight.y;
-	line2.x = toRight.x;
-	line2.y = toRight.y;
+	line1 = fromRight.asCoord2D();
+	line2 = toRight.asCoord2D();
 	if (LineInRegion(&line1, &line2, cell)) {
 		return true;
 	}
@@ -815,17 +783,13 @@ Bool Bridge::isCellEntryPoint(const Region2D *cell)
 	if (PointInRegion2D(&toRight, cell)) return false;
 	*/
 	Coord2D line1, line2;
-	line1.x = fromLeft.x;
-	line1.y = fromLeft.y;
-	line2.x = fromRight.x;
-	line2.y = fromRight.y;
+	line1 = fromLeft.asCoord2D();
+	line2 = fromRight.asCoord2D();
 	if (LineInRegion(&line1, &line2, cell)) {
 		return true;
 	}
-	line1.x = toLeft.x;
-	line1.y = toLeft.y;
-	line2.x = toRight.x;
-	line2.y = toRight.y;
+	line1 = toLeft.asCoord2D();
+	line2 = toRight.asCoord2D();
 	if (LineInRegion(&line1, &line2, cell)) {
 		return true;
 	}
@@ -1175,6 +1139,8 @@ void TerrainLogic::enableWaterGrid( Bool enable )
 			// the fact that the map Data\CHI01\CHI01.map will turn into Save\CHI01.map when
 			// loading the map from a save game file
 			//
+			// GeneralsX @build Flux Build 12/12/2026 GO 12.3 sim port: this build has no Lib/PathUtil.h (getFileName); the
+			// earlier name strip is kept. Client water settings only.
 			AsciiString strippedMapNameOnly;
 			AsciiString strippedCompareMapNameOnly;
 			const char *c;
@@ -1267,7 +1233,8 @@ Bool TerrainLogic::loadMap( AsciiString filename, Bool query )
 		ChunkInputStream *pStrm = &theInputStream;
 		pStrm->absoluteSeek(0);
 		DataChunkInput file( pStrm );
-		if (file.isValidFileType()) {	// Backwards compatible files aren't valid data chunk files.
+		if (file.isValidFileType()) {
+			// Backwards compatible files aren't valid data chunk files.
 			// Read the waypoints.
 			file.registerParser( "WaypointsList", AsciiString::TheEmptyString, parseWaypointDataChunk );
 			if (!file.parse(this)) {
@@ -1468,7 +1435,7 @@ void makeAlignToNormalMatrix( Real angle, const Coord3D& pos, const Coord3D& nor
 	/*
 		It is extremely important that the resulting matrix is such that
 		the xvector points in the angle we specified; specifically,
-		that atan2(xvec.y, xvec.x) == angle. So we must construct
+		that WWMath::Atan2(xvec.y, xvec.x) == angle. So we must construct
 		the matrix carefully to ensure this!
 	*/
 	x.x = Cos( angle );
@@ -1489,7 +1456,7 @@ void makeAlignToNormalMatrix( Real angle, const Coord3D& pos, const Coord3D& nor
 		x.normalize();
 	}
 
-	DEBUG_ASSERTCRASH(fabs(x.x*z.x + x.y*z.y + x.z*z.z)<0.0001,("dot is not zero (%f)",fabs(x.x*z.x + x.y*z.y + x.z*z.z)));
+	DEBUG_ASSERTCRASH(WWMath::Fabs(x.x*z.x + x.y*z.y + x.z*z.z)<0.0001,("dot is not zero (%f)",WWMath::Fabs(x.x*z.x + x.y*z.y + x.z*z.z)));
 
 	// now computing the y vector is trivial.
 	y.crossProduct( z, x, y );
@@ -1685,12 +1652,12 @@ PathfindLayerEnum TerrainLogic::getLayerForDestination(const Coord3D *pos)
 {
 	Bridge *pBridge = getFirstBridge();
 	PathfindLayerEnum bestLayer = LAYER_GROUND;
-	Real bestDistance = fabs(pos->z - getGroundHeight(pos->x, pos->y));
+	Real bestDistance = WWMath::Fabs(pos->z - getGroundHeight(pos->x, pos->y));
 
 	if (bestDistance > TheAI->pathfinder()->getWallHeight()/2) {
 		// check wall.
 		if (TheAI->pathfinder()->isPointOnWall(pos)) {
-			Real delta = fabs(pos->z-TheAI->pathfinder()->getWallHeight());
+			Real delta = WWMath::Fabs(pos->z-TheAI->pathfinder()->getWallHeight());
 			if (delta<bestDistance) {
 				bestLayer = (PathfindLayerEnum)LAYER_WALL;
 				bestDistance = delta;
@@ -1700,7 +1667,7 @@ PathfindLayerEnum TerrainLogic::getLayerForDestination(const Coord3D *pos)
 
 	while (pBridge ) {
 		if (pBridge->isPointOnBridge(pos) ) {
-			Real delta = fabs(pos->z-pBridge->getBridgeHeight(pos, nullptr));
+			Real delta = WWMath::Fabs(pos->z-pBridge->getBridgeHeight(pos, nullptr));
 			if (delta<bestDistance) {
 				bestLayer = pBridge->getLayer();
 				bestDistance = delta;
@@ -1724,7 +1691,7 @@ PathfindLayerEnum TerrainLogic::getHighestLayerForDestination(const Coord3D *pos
 		if (TheAI->pathfinder()->isPointOnWall(pos)) {
 			Real delta = pos->z - TheAI->pathfinder()->getWallHeight();
 			// must be ABOVE (or on) the wall for this call. (srj)
-			if (delta >= 0 && fabs(delta) < fabs(bestDistance)) {
+			if (delta >= 0 && WWMath::Fabs(delta) < WWMath::Fabs(bestDistance)) {
 				bestLayer = (PathfindLayerEnum)LAYER_WALL;
 				bestDistance = delta;
 			}
@@ -1739,7 +1706,7 @@ PathfindLayerEnum TerrainLogic::getHighestLayerForDestination(const Coord3D *pos
 		if (pBridge->isPointOnBridge(pos) ) {
 			Real delta = pos->z - pBridge->getBridgeHeight(pos, nullptr);
 			// must be ABOVE (or on) the bridge for this call. (srj)
-			if (delta >= 0 && fabs(delta) < fabs(bestDistance)) {
+			if (delta >= 0 && WWMath::Fabs(delta) < WWMath::Fabs(bestDistance)) {
 				bestLayer = pBridge->getLayer();
 				bestDistance = delta;
 			}
@@ -1775,8 +1742,7 @@ Bool TerrainLogic::objectInteractsWithBridgeLayer(Object *obj, Int layer, Bool c
 			Real radius = obj->getGeometryInfo().getMinorRadius();
 			radius += PATHFIND_CELL_SIZE_F/2.0f;
 			Region2D bounds;
-			bounds.lo.x = obj->getPosition()->x;
-			bounds.lo.y = obj->getPosition()->y;
+			bounds.lo = obj->getPosition()->asCoord2D();
 			bounds.hi = bounds.lo;
 			bounds.lo.x -= radius;
 			bounds.lo.y -= radius;
@@ -1788,7 +1754,7 @@ Bool TerrainLogic::objectInteractsWithBridgeLayer(Object *obj, Int layer, Bool c
 
 			if (match) {
 				Real bridgeHeight = pBridge->getBridgeHeight(obj->getPosition(), nullptr);
-				Real delta = fabs(obj->getPosition()->z-bridgeHeight);
+				Real delta = WWMath::Fabs(obj->getPosition()->z-bridgeHeight);
 				if (delta>LAYER_Z_CLOSE_ENOUGH_F) {
 					return false;
 				}
@@ -1824,8 +1790,7 @@ Bool TerrainLogic::objectInteractsWithBridgeEnd(Object *obj, Int layer) const
 			Real radius = obj->getGeometryInfo().getMinorRadius();
 			radius += PATHFIND_CELL_SIZE_F/2.0f;
 			Region2D bounds;
-			bounds.lo.x = obj->getPosition()->x;
-			bounds.lo.y = obj->getPosition()->y;
+			bounds.lo = obj->getPosition()->asCoord2D();
 			bounds.hi = bounds.lo;
 			bounds.lo.x -= radius;
 			bounds.lo.y -= radius;
@@ -1837,7 +1802,7 @@ Bool TerrainLogic::objectInteractsWithBridgeEnd(Object *obj, Int layer) const
 
 			if (match) {
 				Real bridgeHeight = pBridge->getBridgeHeight(obj->getPosition(), nullptr);
-				Real delta = fabs(obj->getPosition()->z-bridgeHeight);
+				Real delta = WWMath::Fabs(obj->getPosition()->z-bridgeHeight);
 				if (delta>LAYER_Z_CLOSE_ENOUGH_F)
 				{
 					return false;
@@ -2055,10 +2020,10 @@ Coord3D TerrainLogic::findClosestEdgePoint ( const Coord3D *closestTo ) const
 	getExtent( &mapExtent );
 
 	Real distances[4];
-	distances[0] = fabs( closestTo->y - mapExtent.lo.y );//top
-	distances[1] = fabs( closestTo->x - mapExtent.hi.x );//right
-	distances[2] = fabs( closestTo->y - mapExtent.hi.y );//bottom
-	distances[3] = fabs( closestTo->x - mapExtent.lo.x );//left
+	distances[0] = WWMath::Fabs( closestTo->y - mapExtent.lo.y );//top
+	distances[1] = WWMath::Fabs( closestTo->x - mapExtent.hi.x );//right
+	distances[2] = WWMath::Fabs( closestTo->y - mapExtent.hi.y );//bottom
+	distances[3] = WWMath::Fabs( closestTo->x - mapExtent.lo.x );//left
 	Real bestDistance = distances[0];
 	Int bestDistanceIndex = 0;
 	for( Int lameIndex = 1; lameIndex < 4; lameIndex++ )
@@ -2369,7 +2334,7 @@ void TerrainLogic::setWaterHeight( const WaterHandle *water, Real height, Real d
 		center.z = 0.0f;  // irrelevant
 
 		// the max radius to scan around us is the diagonal of the bounding region
-		Real maxDist = sqrt( affectedRegion.width() * affectedRegion.width() +
+		Real maxDist = WWMath::Sqrt( affectedRegion.width() * affectedRegion.width() +
 												 affectedRegion.height() * affectedRegion.height() );
 
 		// scan the objects in the area of the water affected
@@ -2683,12 +2648,16 @@ void TerrainLogic::flattenTerrain(Object *obj)
 			iMin.y = REAL_TO_INT_FLOOR(minY/MAP_XY_FACTOR);
 			iMax.x = REAL_TO_INT_FLOOR(maxX/MAP_XY_FACTOR);
 			iMax.y = REAL_TO_INT_FLOOR(maxY/MAP_XY_FACTOR);
+#if RETAIL_COMPATIBLE_CRC
+			// TheSuperHackers @info bobtista 29/09/2026 Retail scans from row 0, so rows below the map edge stay untouched.
+			iMin.y = std::max(0, iMin.y);
+#endif
 
 			Int i, j;
 			Real totalHeight = 0;
 			Int numSamples = 0;
 			for (i=iMin.x; i<=iMax.x; i++) {
-				for (j=0; j<=iMax.y; j++) {
+				for (j=iMin.y; j<=iMax.y; ++j) {
 					Vector3	testPt(i*MAP_XY_FACTOR, j*MAP_XY_FACTOR, 0);
 					Bool match = false;
 					unsigned char flags;
@@ -2714,7 +2683,7 @@ void TerrainLogic::flattenTerrain(Object *obj)
 			if (rawDataHeight>centerHeight) rawDataHeight = centerHeight;
 
 			for (i=iMin.x; i<=iMax.x; i++) {
-				for (j=0; j<=iMax.y; j++) {
+				for (j=iMin.y; j<=iMax.y; ++j) {
 					Vector3	testPt(i*MAP_XY_FACTOR, j*MAP_XY_FACTOR, 0);
 					Bool match = false;
 					unsigned char flags;
@@ -2774,12 +2743,16 @@ void TerrainLogic::flattenTerrain(Object *obj)
 			iMin.y = REAL_TO_INT_FLOOR((pos->y-radius)/MAP_XY_FACTOR);
 			iMax.x = REAL_TO_INT_FLOOR((pos->x+radius)/MAP_XY_FACTOR);
 			iMax.y = REAL_TO_INT_FLOOR((pos->y+radius)/MAP_XY_FACTOR);
+#if RETAIL_COMPATIBLE_CRC
+			// TheSuperHackers @info bobtista 29/09/2026 Retail scans from row 0, so rows below the map edge stay untouched.
+			iMin.y = std::max(0, iMin.y);
+#endif
 
 			Int i, j;
 			Real totalHeight = 0;
 			Int numSamples = 0;
 			for (i=iMin.x; i<=iMax.x; i++) {
-				for (j=0; j<=iMax.y; j++) {
+				for (j=iMin.y; j<=iMax.y; ++j) {
 					Vector3	testPt(i*MAP_XY_FACTOR, j*MAP_XY_FACTOR, 0);
 					Bool match = false;
 					Real dx = testPt.X - pos->x;
@@ -2797,7 +2770,7 @@ void TerrainLogic::flattenTerrain(Object *obj)
 			Real avgHeight = totalHeight/numSamples;
 			Int rawDataHeight = REAL_TO_INT_FLOOR(0.5f + avgHeight/MAP_HEIGHT_SCALE);
 			for (i=iMin.x; i<=iMax.x; i++) {
-				for (j=0; j<=iMax.y; j++) {
+				for (j=iMin.y; j<=iMax.y; ++j) {
 					Vector3	testPt(i*MAP_XY_FACTOR, j*MAP_XY_FACTOR, 0);
 					Bool match = false;
 					Real dx = testPt.X - pos->x;
@@ -2848,8 +2821,6 @@ void TerrainLogic::flattenTerrain(Object *obj)
 
 }
 
-
-
 // ------------------------------------------------------------------------------------------------
 /** Dig a deep circular gorge into the terrain beneath an object. */
 // ------------------------------------------------------------------------------------------------
@@ -2869,17 +2840,21 @@ void TerrainLogic::createCraterInTerrain(Object *obj)
   iMin.y = REAL_TO_INT_FLOOR( ( pos->y - radius ) / MAP_XY_FACTOR );
   iMax.x = REAL_TO_INT_FLOOR( ( pos->x + radius ) / MAP_XY_FACTOR );
 	iMax.y = REAL_TO_INT_FLOOR( ( pos->y + radius ) / MAP_XY_FACTOR );
+#if RETAIL_COMPATIBLE_CRC
+	// TheSuperHackers @info bobtista 29/09/2026 Retail scans from row 0, so rows below the map edge stay untouched.
+	iMin.y = std::max( 0, iMin.y );
+#endif
 
   Real deltaX, deltaY;
 
 	for (Int i = iMin.x; i <= iMax.x; i++ )
   {
-		for ( Int j=0; j <= iMax.y; j++ )
+		for ( Int j=iMin.y; j <= iMax.y; ++j )
     {
 			deltaX = ( i * MAP_XY_FACTOR ) - pos->x;
 			deltaY = ( j * MAP_XY_FACTOR ) - pos->y;
 
-      Real distance = sqrt( sqr( deltaX ) + sqr( deltaY ) );
+      Real distance = WWMath::Sqrt( sqr( deltaX ) + sqr( deltaY ) );
 
 			if ( distance < radius ) //inside circle
       {
@@ -2898,12 +2873,6 @@ void TerrainLogic::createCraterInTerrain(Object *obj)
   }
 
 }
-
-
-
-
-
-
 
 // ------------------------------------------------------------------------------------------------
 /** CRC */

@@ -222,21 +222,6 @@ static WWINLINE float	SqrtOrigin(float x) { return gm_sqrtf(x); }
 static WWINLINE double	SqrtOrigin(double x) { return sqrt(x); }
 static WWINLINE float	SqrtOrigin(float x) { return sqrtf(x); }
 #endif
-// GeneralsX @build Flux Build 12/12/2026 GO 12.3 sim port, phase 1 only: the earlier helpers that the not yet ported
-// Weapon, SlowDeathBehavior and ActiveBody still call, with their earlier bodies. Phase 2 ports those files and removes this.
-#if USE_DETERMINISTIC_MATH
-static WWINLINE float	Atan2Origin(float y, float x) { return gm_atan2f(y, x); }
-#else
-static WWINLINE float	Atan2Origin(float y, float x) { return atan2f(y, x); }
-#endif
-static WWINLINE float	Div_FixNaN(float dividend, float divisor, float fallback = 0.0f)
-{
-#if USE_DETERMINISTIC_MATH
-	return (divisor == 0.0f) ? fallback : dividend / divisor;
-#else
-	return dividend / divisor;
-#endif
-}
 
 };
 

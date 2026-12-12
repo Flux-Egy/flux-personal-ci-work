@@ -164,6 +164,11 @@ public:
 	UnsignedInt getFrameLegacyLast(void);
 	bool HasLegacyFrameAdvanced(void);
 #endif
+#if defined(GENONLINE)
+	// GeneralsX @feature Flux Build 12/12/2026 GO 12.3 sim port: GeneralsOnline 12.3's base frame test (its ScriptEngine
+	// steps the script countdown timers on it). Unlike HasLegacyFrameAdvanced() it is true on frame 0, as on the PC.
+	bool IsBaseFrame(void);
+#endif
 
 	//-----------------------------------------------------------------------------------------------
 	void setBuildableStatusOverride(const ThingTemplate* tt, BuildableStatus bs);
@@ -549,6 +554,9 @@ inline Bool GameLogic::isInMultiplayerGame() { return (m_gameMode == GAME_LAN) |
 inline UnsignedInt GameLogic::getFrameLegacy(void) { return m_frameLegacy; }
 inline UnsignedInt GameLogic::getFrameLegacyLast(void) { return m_frameLegacyLast; }
 inline bool GameLogic::HasLegacyFrameAdvanced(void) { return m_frameLegacy != m_frameLegacyLast; }
+#endif
+#if defined(GENONLINE)
+inline bool GameLogic::IsBaseFrame(void) { return (m_frame % LOGICFRAMES_PER_BASEFRAME) == 0; }
 #endif
 inline Bool GameLogic::isInInteractiveGame() const { return isInInteractiveGame(m_gameMode); }
 inline Bool GameLogic::isInReplayGame() { return (m_gameMode == GAME_REPLAY); }
