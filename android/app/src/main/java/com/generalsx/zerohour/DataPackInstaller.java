@@ -21,6 +21,10 @@
 // Fetches the GeneralsOnline game data this device needs to play against PC
 // players, so that playing online needs no PC at all.
 //
+// GeneralsX @tweak Flux Build 12/12/2026 2.0 personal NOTE: the INI numbers in the comment below (4272612339, 2180732466) are
+// from the old GeneralsOnline service, hashed byte-swapped (retail-compatible CRC). With XferCRC raw, as GeneralsOnline's
+// 2026.12.2 client, the current values are 0xDDF31B10 (retail alone), 0xDEEC32F5 (retail + GO pack) and 0xDFA98234 (+ patch
+// 1.0.1); see GenOnlineDefines.h.
 // Two things live outside the retail game and are not optional online. The
 // community data patch is an INI archive the PC client mounts on every launch
 // (ArchiveFileSystem::loadMods), and it moves the INI checksum every lobby is

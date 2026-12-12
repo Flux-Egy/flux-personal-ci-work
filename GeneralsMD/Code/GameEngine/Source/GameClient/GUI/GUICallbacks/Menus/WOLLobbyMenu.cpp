@@ -2713,6 +2713,10 @@ WindowMsgHandledType WOLLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 							// CRC Check
 							//
 							// GeneralsX @bugfix Android port 13/09/2026 The messages below used to
+							// GeneralsX @tweak Flux Build 12/12/2026 2.0 personal NOTE: the INI numbers in the comment below (4272612339, 2180732466) are
+							// from the old GeneralsOnline service, hashed byte-swapped (retail-compatible CRC). With XferCRC raw, as GeneralsOnline's
+							// 2026.12.2 client, the current values are 0xDDF31B10 (retail alone), 0xDEEC32F5 (retail + GO pack) and 0xDFA98234 (+ patch
+							// 1.0.1); see GenOnlineDefines.h.
 							// blame whichever side was not "vanilla", which on this port means the
 							// host is accused every single time -- and wrongly. A device log of a
 							// full lobby list makes the real situation plain: 27 lobbies at
