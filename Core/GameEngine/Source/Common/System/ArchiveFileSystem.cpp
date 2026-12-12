@@ -1247,6 +1247,26 @@ void ArchiveFileSystem::getFileListInDirectory(const AsciiString& currentDirecto
 {
 	ArchiveFileMap::const_iterator it = m_archiveFileMap.begin();
 	while (it != m_archiveFileMap.end()) {
+#if defined(GENONLINE)
+		// GeneralsX @bugfix Flux Build 12/12/2026 2.0 personal: the archive lists everything it holds, while loadIntoDirectoryTree
+		// left GO's pack entries out of the tree that opens files (the PC cursors, the in-game screens). A directory load
+		// (INI::loadDirectory) then found "ZZ_GenOnline_Cursor.INI" in the list, could not open it and ended the start with
+		// "Technical Difficulties" (12/12 build 20003). The list leaves out the same entries.
+		AsciiString lowerBase = getBaseFilename(it->second->getName());
+		lowerBase.toLower();
+		if (strncmp(lowerBase.str(), "genonline_zerohour", 18) == 0)
+		{
+			FilenameList part;
+			it->second->getFileListInDirectory(currentDirectory, originalDirectory, searchName, part, searchSubdirectories);
+			for (FilenameListIter f = part.begin(); f != part.end(); ++f)
+			{
+				if (!gxIsGoPackInGameScreen(*f))
+					filenameList.insert(*f);
+			}
+			it++;
+			continue;
+		}
+#endif
 		it->second->getFileListInDirectory(currentDirectory, originalDirectory, searchName, filenameList, searchSubdirectories);
 		it++;
 	}
