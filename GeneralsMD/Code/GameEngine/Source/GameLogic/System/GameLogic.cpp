@@ -972,7 +972,8 @@ static void populateRandomStartPosition( GameInfo *game )
 				{
 					Coord3D p1 = c1->second;
 					Coord3D p2 = c2->second;
-					startSpotDistance[i][j] = sqrt( sqr(p1.x-p2.x) + sqr(p1.y-p2.y) );
+					// GeneralsX @bugfix Flux Build 12/12/2026 GO 12.3 sim port (startNewGame): WWMath::Sqrt as GeneralsOnline 12.3.
+					startSpotDistance[i][j] = WWMath::Sqrt( sqr(p1.x-p2.x) + sqr(p1.y-p2.y) );
 				}
 			}
 			else
@@ -1110,6 +1111,10 @@ static void populateRandomStartPosition( GameInfo *game )
 
 		//choose a starting position
 		Int team = slot->getTeamNumber();
+		// GenOnline @bugfix arcticdolphin 24/11/2026 A team outside the team table counts as no team so a bad lobby value cannot write past teamPosIdx.
+		// GeneralsX @bugfix Flux Build 12/12/2026 GO 12.3 sim port (startNewGame): GeneralsOnline 12.3's guard.
+		if (team < 0 || team >= MAX_SLOTS)
+			team = -1;
 		if( !hasStartSpotBeenPicked )
 		{	// We're the first real spot.  Pick randomly.
 			while (posIdx == -1)
@@ -1710,7 +1715,10 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 			d.setInt(TheKey_multiplayerStartIndex, slot->getStartPos());
 //			d.setBool(TheKey_multiplayerIsLocal, slot->isLocalPlayer());
 //			d.setBool(TheKey_multiplayerIsLocal, slot->getIP() == game->getLocalIP());
-			d.setBool(TheKey_multiplayerIsLocal, slot->isHuman() && (slot->getName().compare(TheGameInfo->getSlot(TheGameInfo->getLocalSlotNum())->getName().str()) == 0));
+			// GeneralsX @bugfix Flux Build 12/12/2026 GO 12.3 sim port (startNewGame): the local player is the human in the local slot, as
+			// GeneralsOnline 12.3 decides it; matching by name broke on equal names and needed a local slot (a replay can have -1).
+			const Bool isLocalPlayer = slot->isHuman() && i == TheGameInfo->getLocalSlotNum();
+			d.setBool(TheKey_multiplayerIsLocal, isLocalPlayer);
 
 /*
 			if (slot->getIP() == game->getLocalIP())
@@ -1731,9 +1739,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 				}
 			}
 
-			AsciiString slotNameAscii;
-			slotNameAscii.translate(slot->getName());
-			if (slot->isHuman() && TheGameInfo->getSlotNum(slotNameAscii) == TheGameInfo->getLocalSlotNum()) {
+			if (isLocalPlayer)
+			{
 				localSlot = i;
 			}
 			TheSidesList->addSide(&d);

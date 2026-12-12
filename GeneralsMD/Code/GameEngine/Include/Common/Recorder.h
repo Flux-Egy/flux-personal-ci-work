@@ -46,11 +46,36 @@ private:
 	GameSlot m_ReplaySlot[MAX_SLOTS];
 
 public:
-	ReplayGameInfo()
+	ReplayGameInfo() : m_localSlotNum(-1)
 	{
 		for (Int i = 0; i< MAX_SLOTS; ++i)
 			setSlotPointer(i, &m_ReplaySlot[i]);
 	}
+
+	// GeneralsX @bugfix Flux Build 12/12/2026 GO 12.3 sim port (startNewGame): as GeneralsOnline 12.3 (TheSuperHackers,
+	// bobtista 17/09/2026): a replay keeps the local slot its header records, -1 for none. Deriving it from the slot IPs
+	// could pick another slot, and the local slot decides which player startNewGame marks as local.
+	virtual void reset() override
+	{
+		GameInfo::reset();
+		m_localSlotNum = -1;
+	}
+
+	virtual Int getLocalSlotNum() const override
+	{
+		DEBUG_ASSERTCRASH(isInGame(), ("Looking for local game slot while not in game"));
+		if (!isInGame())
+		{
+			return -1;
+		}
+
+		return m_localSlotNum;
+	}
+
+	void setLocalSlotNum(Int slotNum) { m_localSlotNum = slotNum; }
+
+private:
+	Int m_localSlotNum;
 };
 
 enum RecorderModeType CPP_11(: Int) {

@@ -1175,6 +1175,8 @@ Bool RecorderClass::readReplayHeader(ReplayHeader& header)
 		m_file = nullptr;
 		return FALSE;
 	}
+	// GeneralsX @bugfix Flux Build 12/12/2026 GO 12.3 sim port (startNewGame): the recorded local slot, -1 included (Recorder.h).
+	m_gameInfo.setLocalSlotNum(header.localPlayerIndex);
 	if (header.localPlayerIndex >= 0)
 	{
 		Int localIP = m_gameInfo.getSlot(header.localPlayerIndex)->getIP();
