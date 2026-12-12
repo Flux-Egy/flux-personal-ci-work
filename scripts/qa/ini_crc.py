@@ -89,7 +89,11 @@ CRC_LOAD_ORDER = [
 class XferCRC(object):
     """XferCRC from Core/GameEngine/Source/Common/System/XferCRC.cpp."""
 
-    def __init__(self):
+    def __init__(self, raw=False):
+        # raw: GENONLINE builds (RETAIL_COMPATIBLE_CRC 0, GeneralsOnline's own client) hash each word as it comes
+        # and report the state as it is. Without it, words are read big-endian and the result is byte-swapped, as
+        # the retail-compatible build does (and as this port did until 12/12/2026).
+        self.raw = raw
         self.crc = 0
 
     def _add(self, val):
@@ -98,7 +102,7 @@ class XferCRC(object):
     def xfer(self, data):
         whole = len(data) // 4
         for i in range(whole):
-            self._add(int.from_bytes(data[i * 4:i * 4 + 4], "big"))
+            self._add(int.from_bytes(data[i * 4:i * 4 + 4], "little" if self.raw else "big"))
         rest = data[whole * 4:]
         if rest:
             val = rest[0]
@@ -109,6 +113,8 @@ class XferCRC(object):
             self._add(val)
 
     def value(self):
+        if self.raw:
+            return self.crc & MASK
         return int.from_bytes((self.crc & MASK).to_bytes(4, "little"), "big")
 
 
@@ -168,12 +174,13 @@ def read_big(path):
 class GameFiles(object):
     """The merged archive tree, with the engine's first-archive-wins rule."""
 
-    def __init__(self, root, community_patch=None):
+    def __init__(self, root, community_patch=None, go_pack=None):
         self.files = {}
         self.dirs = {}
-        # Held back until mount_patch(): the engine mounts it from loadMods(),
+        # Held back until mount_patch(): the engine mounts them from loadMods(),
         # partway through the INI loads rather than alongside the game folder.
-        self._pending_patch = community_patch
+        # The GeneralsOnline data pack (genonline_zerohour@<release>.gpk, a plain BIG) mounts with the patch.
+        self._pending_patch = [path for path in (community_patch, go_pack) if path]
         for display, real in self._archives(root):
             # The engine skips a duplicate INIZH.big in Data\\INI; some SKUs
             # shipped two, and the one in Data\\INI would otherwise win.
@@ -213,16 +220,17 @@ class GameFiles(object):
         what the addon-number convention is for: digits come before letters, so
         the patch wins every file it defines and later packs slot in by number.
         """
-        if self._pending_patch is None:
+        if not self._pending_patch:
             return
         retail_files, retail_dirs = self.files, self.dirs
         self.files, self.dirs = {}, {}
-        self._mount(self._pending_patch)
+        for pending in self._pending_patch:
+            self._mount(pending)
         for key, locations in retail_files.items():
             self.files.setdefault(key, []).extend(locations)
         for key, names in retail_dirs.items():
             self.dirs.setdefault(key, set()).update(names)
-        self._pending_patch = None
+        self._pending_patch = []
 
     def exists(self, path):
         return path.replace("/", "\\").lower() in self.files
@@ -282,19 +290,32 @@ def load_directory(files, name, crc, loaded):
 
 
 def main(argv):
-    if len(argv) not in (2, 3):
-        sys.stderr.write("usage: ini_crc.py <game folder> [community patch .big]\n")
+    raw = False
+    go_pack = None
+    positional = []
+    args = list(argv[1:])
+    while args:
+        arg = args.pop(0)
+        if arg == "--raw":
+            raw = True
+        elif arg == "--go-pack" and args:
+            go_pack = args.pop(0)
+        else:
+            positional.append(arg)
+    if len(positional) not in (1, 2):
+        sys.stderr.write("usage: ini_crc.py [--raw] [--go-pack genonline_zerohour@x.gpk] <game folder> [community patch .big]\n")
         return 2
 
-    root = argv[1]
+    root = positional[0]
     if not os.path.isdir(root):
         sys.stderr.write("not a directory: %s\n" % root)
         return 2
 
-    patch = argv[2] if len(argv) == 3 else None
-    if patch and not os.path.isfile(patch):
-        sys.stderr.write("not a file: %s\n" % patch)
-        return 2
+    patch = positional[1] if len(positional) == 2 else None
+    for label, path in (("community patch", patch), ("GO pack", go_pack)):
+        if path and not os.path.isfile(path):
+            sys.stderr.write("not a file (%s): %s\n" % (label, path))
+            return 2
 
     duplicate = None
     for dirpath, _, filenames in os.walk(root):
@@ -303,8 +324,8 @@ def main(argv):
             if joined.endswith("data/ini/inizh.big"):
                 duplicate = os.path.join(dirpath, name)
 
-    files = GameFiles(root, community_patch=patch)
-    crc = XferCRC()
+    files = GameFiles(root, community_patch=patch, go_pack=go_pack)
+    crc = XferCRC(raw=raw)
     loaded = []
     checkpoints = {}
 
@@ -328,6 +349,8 @@ def main(argv):
 
     print("folder          : %s" % os.path.abspath(root))
     print("community patch : %s" % (os.path.abspath(patch) if patch else "none"))
+    print("GO data pack    : %s" % (os.path.abspath(go_pack) if go_pack else "none"))
+    print("hashing         : %s" % ("raw (GENONLINE, RETAIL_COMPATIBLE_CRC 0)" if raw else "byte-swapped (retail-compatible)"))
     print("INI files hashed: %d, from %s" % (len(loaded), ", ".join(sources)))
     print("checkpoints     : weather %08X (%s), object %08X (%s)" % (
         checkpoints.get("weather", 0), "ok" if weather_ok else "UNEXPECTED",
@@ -335,14 +358,19 @@ def main(argv):
     if duplicate:
         print("duplicate INIZH : %s -- skipped, as the engine does" % duplicate)
     print("ini_crc         : %u (0x%08X)" % (crc.value(), crc.value()))
-    print("                  4272612339 = untouched retail data")
-    print("                  2180732466 = what PC GeneralsOnline lobbies report")
+    if raw:
+        print("                  3723696912 (0xDDF31B10) = untouched retail data")
+        print("                  3740021493 (0xDEEC32F5) = retail + GO pack 2026.12.2, no patch")
+        print("                  3752428084 (0xDFA98234) = + community patch 1.0.1 (PC Standard)")
+        print("                  (the retail checkpoints above are swapped-era values: UNEXPECTED is normal with --raw)")
+    else:
+        print("                  4272612339 = untouched retail data")
+        print("                  2180732466 = what the old PC GeneralsOnline service's lobbies reported")
 
     if patch:
         print("")
         print("The retail checkpoints are not expected to hold with a patch mounted --")
-        print("the patch redefines the data they were computed over. 2180732466 is the")
-        print("value to compare against here.")
+        print("the patch redefines the data they were computed over. Compare with the numbers above.")
     elif not (weather_ok and object_ok):
         print("")
         print("The checkpoint values the engine hardcodes for retail data did not come")
