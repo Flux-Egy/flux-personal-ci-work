@@ -61,9 +61,6 @@
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/NetworkDefs.h"
 
-#include <algorithm>
-
-
 //-----------------------------------------------------------------------------
 /*extern*/ PlayerList *ThePlayerList = nullptr;
 
@@ -266,50 +263,11 @@ void PlayerList::init()
 		m_players[i]->init(nullptr);
 
 	std::fill(m_slotIndices, m_slotIndices + ARRAY_SIZE(m_slotIndices), -1);
+	std::fill(m_slotToPlayerIndices, m_slotToPlayerIndices + ARRAY_SIZE(m_slotToPlayerIndices), -1);
 
 	// call setLocalPlayer so that becomingLocalPlayer() gets called appropriately
 	setLocalPlayer(m_players[0]);
 
-}
-
-//-----------------------------------------------------------------------------
-void PlayerList::setSlotIndex(Int playerIndex, Int slotIndex)
-{
-	if (playerIndex >= 0 && playerIndex < ARRAY_SIZE(m_slotIndices))
-	{
-		m_slotIndices[playerIndex] = slotIndex;
-	}
-}
-
-//-----------------------------------------------------------------------------
-Int PlayerList::getSlotIndex(Int playerIndex) const
-{
-	if (playerIndex >= 0 && playerIndex < ARRAY_SIZE(m_slotIndices))
-	{
-		return m_slotIndices[playerIndex];
-	}
-
-	return -1;
-}
-
-//-----------------------------------------------------------------------------
-void PlayerList::assignSlotIndices(const GameInfo& gameInfo)
-{
-	AsciiString playerName;
-
-	for (Int i = 0; i < MAX_SLOTS; ++i)
-	{
-		const GameSlot* slot = gameInfo.getConstSlot(i);
-		if (!slot || !slot->isOccupied())
-			continue;
-
-		playerName.format("player%d", i);
-
-		if (Player* player = findPlayerWithNameKey(TheNameKeyGenerator->nameToKey(playerName)))
-		{
-			setSlotIndex(player->getPlayerIndex(), i);
-		}
-	}
 }
 
 //-----------------------------------------------------------------------------
@@ -358,11 +316,7 @@ Team *PlayerList::validateTeam( AsciiString owner )
 {
 	// owner could be a player or team. first, check team names.
 	Team *t = TheTeamFactory->findTeam(owner);
-	if (t)
-	{
-		//DEBUG_LOG(("assigned obj %08lx to team %s",obj,owner.str()));
-	}
-	else
+	if (!t)
 	{
 		DEBUG_CRASH(("no team or player named %s could be found!", owner.str()));
 		t = getNeutralPlayer()->getDefaultTeam();
@@ -452,7 +406,6 @@ Player *PlayerList::getEachPlayerFromMask( PlayerMaskType& maskToAdjust )
 	maskToAdjust = 0;
 	return nullptr; // mask not found
 }
-
 
 //-------------------------------------------------------------------------------------------------
 PlayerMaskType PlayerList::getPlayersWithRelationship( Int srcPlayerIndex, UnsignedInt allowedRelationships )
@@ -553,16 +506,75 @@ void PlayerList::loadPostProcess()
 }
 
 //-----------------------------------------------------------------------------
-// GeneralsX @feature Flux Build 05/12/2026 GO port: newer TheSuperHackers API that GeneralsOnline calls. TheSuperHackers keeps
-// a reverse table; this scans m_slotIndices instead, so no new state goes into saves or the CRC.
+void PlayerList::setSlotIndex(Int playerIndex, Int slotIndex)
+{
+	if (playerIndex >= 0 && playerIndex < ARRAY_SIZE(m_slotIndices))
+	{
+		const Int oldSlotIndex = m_slotIndices[playerIndex];
+		if (oldSlotIndex >= 0 && oldSlotIndex < ARRAY_SIZE(m_slotToPlayerIndices))
+		{
+			m_slotToPlayerIndices[oldSlotIndex] = -1;
+		}
+
+		m_slotIndices[playerIndex] = slotIndex;
+
+		if (slotIndex >= 0 && slotIndex < ARRAY_SIZE(m_slotToPlayerIndices))
+		{
+			m_slotToPlayerIndices[slotIndex] = playerIndex;
+		}
+	}
+}
+
+//-----------------------------------------------------------------------------
+Int PlayerList::getSlotIndex(Int playerIndex) const
+{
+	if (playerIndex >= 0 && playerIndex < ARRAY_SIZE(m_slotIndices))
+	{
+		return m_slotIndices[playerIndex];
+	}
+
+	return -1;
+}
+
+//-----------------------------------------------------------------------------
+Int PlayerList::getPlayerIndexFromSlotIndex(Int slotIndex) const
+{
+	if (slotIndex >= 0 && slotIndex < ARRAY_SIZE(m_slotToPlayerIndices))
+	{
+		return m_slotToPlayerIndices[slotIndex];
+	}
+
+	return -1;
+}
+
+//-----------------------------------------------------------------------------
 Player *PlayerList::getPlayerFromSlotIndex(Int slotIndex) const
 {
-	if (slotIndex < 0)
-		return nullptr;
-	for (Int i = 0; i < m_playerCount; ++i)
+	const Int playerIndex = getPlayerIndexFromSlotIndex(slotIndex);
+	if (playerIndex >= 0 && playerIndex < m_playerCount)
 	{
-		if (getSlotIndex(i) == slotIndex)
-			return m_players[i];
+		return m_players[playerIndex];
 	}
+
 	return nullptr;
+}
+
+//-----------------------------------------------------------------------------
+void PlayerList::assignSlotIndices(const GameInfo& gameInfo)
+{
+	AsciiString playerName;
+
+	for (Int i = 0; i < MAX_SLOTS; ++i)
+	{
+		const GameSlot* slot = gameInfo.getConstSlot(i);
+		if (!slot || !slot->isOccupied())
+			continue;
+
+		playerName.format("player%d", i);
+
+		if (Player* player = findPlayerWithNameKey(TheNameKeyGenerator->nameToKey(playerName)))
+		{
+			setSlotIndex(player->getPlayerIndex(), i);
+		}
+	}
 }

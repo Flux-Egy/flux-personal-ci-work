@@ -1351,6 +1351,14 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
       oldFactionsOnly = ( val.compareNoCase( "Y" ) == 0 );
       sawOldFactions = TRUE;
     }
+		// GeneralsX @feature Flux Build 12/12/2026 GO 12.3 sim port: GeneralsOnline 12.3 appends "CH=<max camera
+		// height>;AO=<Y|N>;" (allow observers) to the game options it records and sends; its own parser reads them, and
+		// an unknown key fails the whole options string here, so a 12.3 replay (match_1955366885376) would not load.
+		// Both are lobby and camera settings, not simulation state; this build has no lobby or camera field for them
+		// yet, so they are accepted and not used.
+		else if (key.compare("CH") == 0 || key.compare("AO") == 0)
+		{
+		}
 		else if (key.getLength() == 1 && *key.str() == slotListID)
 		{
 			sawSlotlist = true;

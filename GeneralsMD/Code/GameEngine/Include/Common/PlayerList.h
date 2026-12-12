@@ -48,6 +48,7 @@
 #include "Common/GameCommon.h"
 #include "Common/NameKeyGenerator.h"
 #include "Common/Snapshot.h"
+#include "GameNetwork/NetworkDefs.h"
 
 class DataChunkInput;
 struct DataChunkInfo;
@@ -165,7 +166,7 @@ public:
 		asking the network about a player has to come through here first.
 	*/
 	Int getSlotIndex(Int playerIndex) const;
-	Player *getPlayerFromSlotIndex(Int slotIndex) const; ///< GeneralsX @feature Flux Build 05/12/2026 GO port (newer TheSuperHackers API that GeneralsOnline calls)
+	Player *getPlayerFromSlotIndex(Int slotIndex) const;
 
 protected:
 
@@ -173,6 +174,8 @@ protected:
 	virtual void crc( Xfer *xfer ) override;
 	virtual void xfer( Xfer *xfer ) override;
 	virtual void loadPostProcess() override;
+
+	Int getPlayerIndexFromSlotIndex(Int slotIndex) const;
 
 private:
 
@@ -183,6 +186,7 @@ private:
 	Int						m_playerCount;
 	Player				*m_players[MAX_PLAYER_COUNT];
 	Int						m_slotIndices[MAX_PLAYER_COUNT];
+	Int						m_slotToPlayerIndices[MAX_SLOTS];
 
 };
 
