@@ -1522,7 +1522,7 @@ static void JoinListedLobby(const LobbyEntry& Lobby, Bool bInvited)
 		const UnsignedInt hostIni = Lobby.ini_crc;
 		const Bool localIsClean = (localIni == GENONLINE_STANDARD_INI_CRC
 			|| localIni == GENONLINE_RETAIL_INI_CRC
-			|| localIni == VANILLA_INI_CRC);
+			|| localIni == GENONLINE_VANILLA_RAW_INI_CRC);
 		UnicodeString msg;
 		if (!localIsClean)
 		{
@@ -1530,11 +1530,11 @@ static void JoinListedLobby(const LobbyEntry& Lobby, Bool bInvited)
 		}
 		else if (hostIni == GENONLINE_RETAIL_INI_CRC && localIni == GENONLINE_STANDARD_INI_CRC)
 		{
-			msg = L"Host has Community Patch OFF (Vanilla 1.04). Turn off Community Patch in Launcher -> Generals Online to join.";
+			msg = L"Host has the Community Patch OFF (retail 1.04 data). Turn the Community Patch off in Launcher -> Generals Online to join.";
 		}
 		else if (hostIni == GENONLINE_STANDARD_INI_CRC && localIni == GENONLINE_RETAIL_INI_CRC)
 		{
-			msg = L"Host has Community Patch ON (Standard). Enable Community Patch in Launcher -> Generals Online to join.";
+			msg = L"Host has the Community Patch ON (Standard 1.0.1). Turn the Community Patch on in Launcher -> Generals Online to join.";
 		}
 		else
 		{

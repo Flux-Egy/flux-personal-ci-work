@@ -29,10 +29,17 @@
 #define GENONLINE_GAMETYPE_ZEROHOUR
 // INI CRC of unmodified Zero Hour 1.04 data
 #define VANILLA_INI_CRC 4272612339
-// INI CRC of Zero Hour 1.04 + GenOnline Colors12 (no Community Patch)
-#define GENONLINE_RETAIL_INI_CRC 2571549228u
-// INI CRC of Zero Hour 1.04 + Community Patch 1.0.1 + GenOnline Colors12
-#define GENONLINE_STANDARD_INI_CRC 2465931379u
+// GeneralsX @bugfix Flux Build 12/12/2026 2.0 personal: the values below are what a GENONLINE client reports once
+// XferCRC hashes raw (RETAIL_COMPATIBLE_CRC 0, as GeneralsOnline's own 2026.12.2 client). Reproduced offline from the
+// retail INIZH.big, GO pack genonline_zerohour@2026.12.2.gpk and community_patch@1.0.1 with Data\INI\GameData read
+// before the packs are mounted; DFA98234 is the PC Standard footer. VANILLA_INI_CRC above is GeneralsOnline's own
+// constant, from the retail-compatible (byte-swapped) era; it only picks an error wording there and is left as it is.
+// INI CRC of unmodified Zero Hour 1.04 data, hashed raw (0xDDF31B10)
+#define GENONLINE_VANILLA_RAW_INI_CRC 3723696912u
+// INI CRC of Zero Hour 1.04 + GenOnline Colors12, no Community Patch (0xDEEC32F5)
+#define GENONLINE_RETAIL_INI_CRC 3740021493u
+// INI CRC of Zero Hour 1.04 + Community Patch 1.0.1 + GenOnline Colors12 (0xDFA98234)
+#define GENONLINE_STANDARD_INI_CRC 3752428084u
 #else
 #define GENONLINE_GAMETYPE_GENERALS
 #endif

@@ -940,12 +940,16 @@ void GameEngine::init()
 		// carries it: the PC client hashes its own Windows binary, this port hashes
 		// a version number and the .scb scripts, and no arrangement of game files
 		// will ever make those agree.
-#if defined(GENONLINE_STANDARD_INI_CRC) && defined(GENONLINE_RETAIL_INI_CRC)
-		// GeneralsX @bugfix Flux Build 11/12/2026 2.0: 2180732466 was the old GeneralsOnline service's value. The current PC
-		// GeneralsOnline reports GENONLINE_STANDARD_INI_CRC with Community Patch 1.0.1 and GENONLINE_RETAIL_INI_CRC without it.
-		fprintf(stderr, "[GX-CRC] ini_crc=%u exe_crc=%u  (vanilla ini=%u, PC GeneralsOnline ini=%u with community patch 1.0.1, %u without it)\n",
-			(unsigned)TheGlobalData->m_iniCRC, (unsigned)TheGlobalData->m_exeCRC,
-			(unsigned)VANILLA_INI_CRC, (unsigned)GENONLINE_STANDARD_INI_CRC, (unsigned)GENONLINE_RETAIL_INI_CRC);
+#if defined(GENONLINE_STANDARD_INI_CRC) && defined(GENONLINE_RETAIL_INI_CRC) && defined(GENONLINE_VANILLA_RAW_INI_CRC)
+		// GeneralsX @bugfix Flux Build 12/12/2026 2.0 personal: 2180732466 / 4272612339 are byte-swapped, retail-compatible
+		// era numbers. XferCRC now hashes raw, as GeneralsOnline's client does, so the numbers to compare with are the raw
+		// ones: GENONLINE_STANDARD_INI_CRC (0xDFA98234, PC Standard with Community Patch 1.0.1), GENONLINE_RETAIL_INI_CRC
+		// (0xDEEC32F5, retail + GO pack, no patch) and GENONLINE_VANILLA_RAW_INI_CRC (0xDDF31B10, retail data alone).
+		fprintf(stderr, "[GX-CRC] ini_crc=%u (0x%08X) exe_crc=%u  (raw hashing; retail alone=%u 0x%08X; retail+GO pack, no patch=%u 0x%08X; PC Standard with community patch 1.0.1=%u 0x%08X)\n",
+			(unsigned)TheGlobalData->m_iniCRC, (unsigned)TheGlobalData->m_iniCRC, (unsigned)TheGlobalData->m_exeCRC,
+			(unsigned)GENONLINE_VANILLA_RAW_INI_CRC, (unsigned)GENONLINE_VANILLA_RAW_INI_CRC,
+			(unsigned)GENONLINE_RETAIL_INI_CRC, (unsigned)GENONLINE_RETAIL_INI_CRC,
+			(unsigned)GENONLINE_STANDARD_INI_CRC, (unsigned)GENONLINE_STANDARD_INI_CRC);
 #else
 		fprintf(stderr, "[GX-CRC] ini_crc=%u exe_crc=%u  (vanilla ini=%u, PC GeneralsOnline ini=2180732466, PC exe=%s from update settings)\n",
 			(unsigned)TheGlobalData->m_iniCRC, (unsigned)TheGlobalData->m_exeCRC,
