@@ -124,6 +124,13 @@ include(cmake/curl.cmake)
 # Upstream reference: Okladnoj, PR #2670
 # https://github.com/TheSuperHackers/GeneralsGameCode/pull/2670
 # Self-guarded with if(SAGE_USE_DETERMINISTIC_MATH), so always safe to include.
+# GeneralsX @feature Flux Build 12/12/2026 GO 12.3 sim port: GeneralsOnline 12.3's Lib/BaseDefines.h makes a build
+# without GENONLINE retail CRC compatible (and then switches deterministic math off). GENONLINE only reaches the Zero
+# Hour engine targets here, so the shared libraries (WWMath, WWLib, Core) and the base game would compile retail
+# CRC code and plain CRT math while Zero Hour compiles GameMath -- one inline math header resolving two ways in one
+# binary. Every target of this port has always been non-retail (the old GameDefines.h set it to 0 for all of them),
+# so it is set once, for everything, on the command line; the headers only default it when it is not defined.
+add_compile_definitions(RETAIL_COMPATIBLE_CRC=0)
 include(cmake/gamemath.cmake)
 
 if (IS_VS6_BUILD)

@@ -88,14 +88,11 @@ target_sources(core_wwmath PRIVATE ${WWMATH_SRC})
 target_link_libraries(core_wwmath PRIVATE
     core_wwcommon
     corei_always
-    core_wwsaveload
 )
 
-# GeneralsX @feature fbraz 03/05/2026 Phase 4: link the fdlibm-backed GameMath library that
-# the deterministic wrappers dispatch to. PUBLIC: wwmath.h is a public header of this target
-# and its deterministic arms need gmath.h everywhere the engine includes it.
-# Upstream reference: Okladnoj, PR #2670
-# https://github.com/TheSuperHackers/GeneralsGameCode/pull/2670
+# GeneralsX @build Flux Build 12/12/2026 GO 12.3 sim port: GO links GameMath unconditionally; this tree fetches it
+# only with SAGE_USE_DETERMINISTIC_MATH (ON by default on the Personal branch, see cmake/gamemath.cmake).
+# pot.cpp/pot.h and wwmathids.h stay: GO dropped them, but WW3D2 still includes pot.h.
 if (SAGE_USE_DETERMINISTIC_MATH)
     target_link_libraries(core_wwmath PUBLIC
         gamemath

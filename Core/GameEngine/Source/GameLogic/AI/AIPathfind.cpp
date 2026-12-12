@@ -106,7 +106,7 @@ struct TCheckMovementInfo
 	Bool							allyGoal;
 };
 
-inline Int IABS(Int x) {	if (x>=0) return x; return -x;};
+// GeneralsX @build Flux Build 12/12/2026 GO 12.3 sim port: IABS now comes from Lib/BaseType.h (same body), as in GeneralsOnline 12.3.
 
 //-----------------------------------------------------------------------------------
 static Int frameToShowObstacles;

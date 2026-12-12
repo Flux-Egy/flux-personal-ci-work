@@ -27,8 +27,13 @@
 # so flipping this on prematurely would desync every Android vs PC client that has not yet
 # updated. Flip it ON the day the GeneralsOnline client ships GameMath; see
 # docs/WORKDIR/planning/PLAN-024_UPSTREAM_DETERMINISTIC_MATH.md.
+#
+# GeneralsX @feature Flux Build 12/12/2026 GO 12.3 sim port: ON. The GeneralsOnline PC client 2026.12.3 builds with
+# GameMath (its BaseDefines.h turns USE_DETERMINISTIC_MATH on whenever <gmath.h> is reachable and the build is not
+# retail CRC compatible), so the Personal build now computes the same deterministic math as the PC. Same pinned
+# GameMath commit as GeneralsOnline (59f7ccd), intrinsics off (they only change x86 sqrt; aarch64 is unaffected).
 if(NOT IS_VS6_BUILD)
-    option(SAGE_USE_DETERMINISTIC_MATH "Use fdlibm-based deterministic math for cross-platform replay validation" OFF)
+    option(SAGE_USE_DETERMINISTIC_MATH "Use fdlibm-based deterministic math for cross-platform replay validation" ON)
 else()
     # VC6 uses native x87 inline asm; deterministic mode not applicable
     set(SAGE_USE_DETERMINISTIC_MATH OFF)

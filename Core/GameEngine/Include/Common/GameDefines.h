@@ -18,10 +18,22 @@
 
 #pragma once
 
-#include "WWDefines.h"
+#include "WWLib/WWDefines.h"
 
-// Note: Retail compatibility must not be broken before this project officially does.
-// Use RETAIL_COMPATIBLE_CRC and RETAIL_COMPATIBLE_XFER_SAVE to guard breaking changes.
+// GeneralsX @feature Flux Build 12/12/2026 GO 12.3 sim port: from here on this is GeneralsOnline client v2026.12.3's
+// GameDefines.h, so Zero Hour (built with GENONLINE) gets exactly GO's simulation switches. The base game is built
+// without GENONLINE and must keep the switches this port has always given it (the earlier Flux GameDefines.h): GO's
+// non-GENONLINE arms would turn on retail xfer/pathfinding/AIGroup/networking and change three PRESERVE_* fixes.
+#if !defined(GENONLINE)
+#define PRESERVE_NO_XP_FROM_POISON_KILLS (1)
+#define PRESERVE_OCCUPANT_DETECTION_VIA_DRAG_SELECTION (1)
+#define PRESERVE_PREMATURE_BATTLE_BUS_DEATH (1)
+#define RETAIL_COMPATIBLE_XFER_SAVE (0)
+#define RETAIL_COMPATIBLE_PATHFINDING_ALLOCATION (0)
+#define RETAIL_COMPATIBLE_AIGROUP (0)
+#define RETAIL_COMPATIBLE_NETWORKING (0)
+#define RETAIL_COMPATIBLE_PATHFINDING (0)
+#endif
 
 #ifndef PRESERVE_BUILDING_RESUMPTION_DELAY
 #define PRESERVE_BUILDING_RESUMPTION_DELAY (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
@@ -43,32 +55,20 @@
 #define PRESERVE_NO_XP_FROM_FLAME_KILLS (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
 #endif
 
+#ifndef PRESERVE_NO_XP_FROM_HELIX_ATTACHMENT_KILLS
+#define PRESERVE_NO_XP_FROM_HELIX_ATTACHMENT_KILLS (1)
+#endif
+
 #ifndef PRESERVE_NO_XP_FROM_OCL_KILLS
 #define PRESERVE_NO_XP_FROM_OCL_KILLS (1)
 #endif
 
-// GeneralsX @bugfix Android port 24/09/2026 Three of the switches below follow the
-// GeneralsOnline client's community-patch arm. The client writes them as a choice on
-// defined(GENERALS_ONLINE) && defined(GENERALS_ONLINE_COMMUNITY_PATCH_CHANGES), and that
-// macro IS visible here: Common/GameCommon.h includes WWLib/WWCommon.h (which includes
-// NextGenMP_defines.h, where it is defined to 1) before this file. A 15/09/2026 note
-// claimed the opposite and flattened all three to (1); Global_War2.rep then diverged on the
-// first poison kill (5771), because the PC credits experience for it. Zero Hour takes the
-// (0) arm like the client; the base game keeps retail behaviour.
 #ifndef PRESERVE_NO_XP_FROM_POISON_KILLS
-#if RTS_GENERALS
-#define PRESERVE_NO_XP_FROM_POISON_KILLS (1)
-#else
-#define PRESERVE_NO_XP_FROM_POISON_KILLS (0)
-#endif
+#define PRESERVE_NO_XP_FROM_POISON_KILLS (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
 #endif
 
 #ifndef PRESERVE_OCCUPANT_DETECTION_VIA_DRAG_SELECTION
-#if RTS_GENERALS
-#define PRESERVE_OCCUPANT_DETECTION_VIA_DRAG_SELECTION (1)
-#else
-#define PRESERVE_OCCUPANT_DETECTION_VIA_DRAG_SELECTION (0)
-#endif
+#define PRESERVE_OCCUPANT_DETECTION_VIA_DRAG_SELECTION (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
 #endif
 
 #ifndef PRESERVE_PERPETUAL_HORDE_BONUS
@@ -76,11 +76,7 @@
 #endif
 
 #ifndef PRESERVE_PREMATURE_BATTLE_BUS_DEATH
-#if RTS_GENERALS
-#define PRESERVE_PREMATURE_BATTLE_BUS_DEATH (1)
-#else
-#define PRESERVE_PREMATURE_BATTLE_BUS_DEATH (0)
-#endif
+#define PRESERVE_PREMATURE_BATTLE_BUS_DEATH (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
 #endif
 
 #ifndef PRESERVE_RADAR_WARNING_SUPPRESSION
@@ -107,65 +103,65 @@
 #define PRESERVE_RETAIL_SCRIPTED_CAMERA (1) // Retain scripted camera behavior present in retail Generals 1.08 and Zero Hour 1.04
 #endif
 
-// GeneralsX @bugfix Android port 13/09/2026 Match the simulation switches the
-// GeneralsOnline client is built with, so a match against one can agree with it.
-//
-// A PC-hosted match now starts and runs, and then the two simulations disagree
-// at the first CRC exchange: frame 100, this device AD768702, the PC 9EAFC02B.
-// The cause is not the architecture. Upstream guards these defaults with
-// defined(GENERALS_ONLINE) and turns them all off for its own client; this
-// port, whose GameDefines.h came from TheSuperHackers where that macro does not
-// exist, left them on. They are not cosmetic -- RETAIL_COMPATIBLE_CRC alone
-// changes which bytes go into the per-frame checksum (m_objectUpgradesCompleted
-// is hashed as eight bytes with it on, and as the full bit field with it off),
-// so two simulations doing exactly the same thing still report different
-// numbers. The other three change pathfinding allocation, AIGroup behaviour and
-// save/xfer layout, all of which feed the simulation.
-//
-// Set unconditionally rather than by mirroring upstream's GENERALS_ONLINE
-// guard, for the reason the networking switch below gives: that macro is added
-// by GeneralsMD's CMakeLists and never reaches Core's targets, and a switch
-// this deep resolving differently per target would be far worse than either
-// value. This port is only ever a GeneralsOnline client -- retail's servers are
-// gone -- so there is nothing on the other side of these to stay compatible
-// with.
-//
-// The three PRESERVE_* switches above are deliberately NOT changed. Upstream
-// gates those on GENERALS_ONLINE_COMMUNITY_PATCH_CHANGES as well, and that is
-// defined in NextGenMP_defines.h, which GameDefines.h does not include and
-// PreRTS.h does not pull in first -- so in the shipped client they resolve to
-// the retail branch, which is what this file already has.
-//
-// Changing these changes this build's checksums: an older build and this one
-// will now disagree with each other exactly as this port and the PC did.
-
 #ifndef PRESERVE_RETAIL_PARTICLES
 #define PRESERVE_RETAIL_PARTICLES (1) // Preserve original look of particles present in retail Generals 1.08 and Zero Hour 1.04
 #endif
 
-#ifndef RETAIL_COMPATIBLE_CRC
-#define RETAIL_COMPATIBLE_CRC (0) // GeneralsOnline builds with this off; see the note below
+#ifndef PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_SEARCH
+#define PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_SEARCH (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
 #endif
+
+#ifndef PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_DAMAGE
+#define PRESERVE_RETAIL_NUKE_MISSILE_OUTER_RADIUS_DAMAGE (0) // The fix for this unfavorable behavior was approved by the Game Design Committee.
+#endif
+
+// Whether to preserve the 1.41x speed discrepancy between straight and diagonal movements of all objects that move via a Locomotor.
+// Set this to 0 when world objects need to move at consistent speed in all directions.
+#ifndef PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY
+#define PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY (1)
+#endif
+
+// Whether to preserve the harmonic mean of the straight and diagonal speeds of the original forward speed discrepancy bug.
+// The locomotor speeds from the INI files are effectively scaled up a bit so that on average the world objects travel at comparable speeds.
+// Set this to 0 when speeds are set correctly by INI settings (recommended).
+#ifndef PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_AVERAGE
+#define PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_AVERAGE (1)
+#endif
+
+// Whether to preserve the 1.41x speed discrepancy between straight and diagonal movements of all objects during cinematics.
+// Is mostly relevant for the original campaign missions.
+#ifndef PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY_IN_CINEMATICS
+#define PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY_IN_CINEMATICS (1)
+#endif
+
+
+// Note: Retail compatibility must not be broken before this project officially does.
+// Use RETAIL_COMPATIBLE_CRC, RETAIL_COMPATIBLE_DATA and RETAIL_COMPATIBLE_XFER_SAVE to guard breaking changes.
+
+// RETAIL_COMPATIBLE_CRC and RETAIL_COMPATIBLE_DATA are default defined in BaseDefines.h
 
 #ifndef RETAIL_COMPATIBLE_XFER_SAVE
-#define RETAIL_COMPATIBLE_XFER_SAVE (0) // GeneralsOnline builds with this off; see the note below
+#if defined(GENONLINE)
+#define RETAIL_COMPATIBLE_XFER_SAVE (0)
+#else
+#define RETAIL_COMPATIBLE_XFER_SAVE (1) // Game is expected to be Xfer Save compatible with retail Generals 1.08, Zero Hour 1.04
+#endif
 #endif
 
+#if !defined(GENONLINE)
 // This is here to easily toggle between the retail compatible with fixed pathfinding fallback and pure fixed pathfinding mode
-//
-// The GeneralsOnline client never defines this symbol at all, so every #if on it in
-// AIPathfind.cpp - 93 of them - takes the false arm there. It was (1) here, which changed the
-// A* search itself: at AIPathfind.cpp:1309 the start cell is opened with m_open = TRUE on this
-// side and FALSE on the client's, because s_useFixedPathfinding is initialised false and only
-// the retail arm consults it. A different start node expands differently, which gives a
-// different path, which puts units in different places - and unit positions are hashed.
 #ifndef RETAIL_COMPATIBLE_PATHFINDING
-#define RETAIL_COMPATIBLE_PATHFINDING (0)
+#define RETAIL_COMPATIBLE_PATHFINDING (1)
 #endif
 
+#endif
 // This is here to easily toggle between the retail compatible pathfinding memory allocation and the new static allocated data mode
 #ifndef RETAIL_COMPATIBLE_PATHFINDING_ALLOCATION
-#define RETAIL_COMPATIBLE_PATHFINDING_ALLOCATION (0) // GeneralsOnline builds with this off; see the note below
+#if defined(GENONLINE)
+#define RETAIL_COMPATIBLE_PATHFINDING_ALLOCATION (0)
+#else
+#define RETAIL_COMPATIBLE_PATHFINDING_ALLOCATION (1)
+#endif
 #endif
 
 #ifndef RETAIL_COMPATIBLE_CIRCLE_FILL_ALGORITHM
@@ -173,31 +169,10 @@
 #endif
 
 // Disable non retail fixes in the networking, such as putting more data per UDP packet
-//
-// GeneralsX @bugfix Android port 13/09/2026 Default to the non-retail wire
-// format, because that is the only one anything this port can talk to speaks.
-//
-// GeneralsOnline builds with this off (upstream guards the default with
-// !defined(GENERALS_ONLINE)), which makes its UDP payloads up to 1100 bytes
-// against retail's 476, its TransportMessage::data correspondingly wider, and
-// its command-id ordering overflow-safe. This port had it on, so a PC-hosted
-// match and this device disagreed about the size and shape of every game
-// packet -- and nothing catches that: the lobby compares INI and EXE
-// checksums, not the transport, so the match starts, the loading screen sits
-// at 0%, and the peer eventually times out. A device log of exactly that shows
-// 268 packets from the PC rejected as "Is NOT a generals packet".
-//
-// Set here rather than by mirroring upstream's GENERALS_ONLINE guard on
-// purpose: that macro is added by GeneralsMD's CMakeLists and so does not
-// reach Core's own targets, which compile NetworkDefs.h too. Guarding on it
-// would give one binary two different TransportMessage layouts depending on
-// which target a translation unit landed in, which is worse than either value.
-//
-// Retail networking is not a mode this port can use anyway -- retail's
-// GameSpy servers are long gone -- so there is nothing on the other side of
-// this switch to stay compatible with.
+#if !defined(GENONLINE) // GENONLINE builds use the non retail networking
 #ifndef RETAIL_COMPATIBLE_NETWORKING
-#define RETAIL_COMPATIBLE_NETWORKING (0)
+#define RETAIL_COMPATIBLE_NETWORKING (1)
+#endif
 #endif
 
 // This is essentially synonymous for RETAIL_COMPATIBLE_CRC. There is a lot wrong with AIGroup, such as use-after-free, double-free, leaks,
@@ -205,7 +180,11 @@
 // but put them behind this macro.
 
 #ifndef RETAIL_COMPATIBLE_AIGROUP
-#define RETAIL_COMPATIBLE_AIGROUP (0) // GeneralsOnline builds with this off; see the note below
+#if defined(GENONLINE)
+#define RETAIL_COMPATIBLE_AIGROUP (0)
+#else
+#define RETAIL_COMPATIBLE_AIGROUP (1) // AIGroup logic is expected to be CRC compatible with retail Generals 1.08, Zero Hour 1.04
+#endif
 #endif
 
 #ifndef ENABLE_GAMETEXT_SUBSTITUTES
@@ -241,6 +220,11 @@
 #define PRIORITIZE_TEXTURES_BY_SIZE (1)
 #endif
 
+// Enable drawing particles as a terrain-conforming overlay.
+#ifndef ENABLE_TERRAIN_CONFORMING_PARTICLES
+#define ENABLE_TERRAIN_CONFORMING_PARTICLES (1)
+#endif
+
 // Enable obsolete code. This mainly refers to code that existed in Generals but was removed in GeneralsMD.
 // Disable and remove this when Generals and GeneralsMD are merged.
 #if RTS_GENERALS
@@ -266,3 +250,26 @@
 #define DEFAULT_DISPLAY_BIT_DEPTH   32
 #define DEFAULT_DISPLAY_WIDTH      800 // The standard resolution this game was designed for
 #define DEFAULT_DISPLAY_HEIGHT     600 // The standard resolution this game was designed for
+
+
+// NON-TWEAKABLE DEFINES ARE DOWN HERE
+
+// Whether the retail forward speed is used unconditionally, for every object at all times.
+#define USE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY() \
+	(PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY || RETAIL_COMPATIBLE_CRC)
+
+// Whether the forward speed is scaled to a former averaged value.
+#define USE_RETAIL_PHYSICS_FORWARD_SPEED_AVERAGE() \
+	(PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_AVERAGE && !USE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY())
+
+// Whether the retail forward speed is used for the duration of a cinematic event.
+// Is only meaningful when the retail forward speed discrepancy is not preserved and the forward speed is scaled.
+#define USE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY_IN_CINEMATICS() \
+	(PRESERVE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY_IN_CINEMATICS && !USE_RETAIL_PHYSICS_FORWARD_SPEED_DISCREPANCY() && USE_RETAIL_PHYSICS_FORWARD_SPEED_AVERAGE())
+
+// GeneralsX @build Flux Build 12/12/2026 GO 12.3 sim port: GeneralsOnline 12.3 leaves RETAIL_COMPATIBLE_NETWORKING
+// undefined under GENONLINE, which every #if reads as 0. This port's code also prints it ([GX-BUILD] sim flags), so it
+// is given that same value explicitly. Nothing tests whether it is defined.
+#ifndef RETAIL_COMPATIBLE_NETWORKING
+#define RETAIL_COMPATIBLE_NETWORKING (0)
+#endif

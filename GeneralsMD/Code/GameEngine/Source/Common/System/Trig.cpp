@@ -16,203 +16,80 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-////////////////////////////////////////////////////////////////////////////////
-//																																						//
-//  (c) 2001-2003 Electronic Arts Inc.																				//
-//																																						//
-////////////////////////////////////////////////////////////////////////////////
-
-// Trig.cpp
-// fast trig functions
-// Author: Michael S. Booth, March 1994
-// Converted to Generals by Matthew D. Campbell, February 2002
+// GeneralsX @feature Flux Build 12/12/2026 GO 12.3 sim port: this file is GeneralsOnline client v2026.12.3's
+// Core/Libraries/Source/Lib/Trig.cpp (GameMath single-precision functions when USE_DETERMINISTIC_MATH). The port's
+// double-and-narrow versions matched the old VC6 client and are gone with it; Real Sqrt(Real) is new in Lib/trig.h.
 
 #include "PreRTS.h"
 
 #include <math.h>
-#include <limits.h>
 
-#include "Lib/BaseType.h"
+#include "Lib/BaseDefines.h"
 #include "Lib/trig.h"
-#include "WWMath/wwmath.h"
 
-#define TWOPI			6.28318530718f
-#define DEG2RAD 	0.0174532925199f
-#define TRIG_RES 4096
-
-// the following are for fixed point ints with 12 fractional bits
-#define INT_ONE								4096
-#define INT_TWOPI							25736
-#define INT_THREEPIOVERTWO 		19302
-#define INT_PI								12868
-#define INT_HALFPI 						6434
-
-// These five feed object orientation and the transform matrix, which the lockstep
-// CRC hashes raw, so they must be the exact same operations the client we play
-// against performs.
-//
-// GeneralsX @bugfix Android port 20/09/2026 They used to call sinf/cosf/tanf/
-// acosf/asinf, on the reasoning that the client calls those too. The source
-// does -- but the source is not what decides the answer, the C runtime behind
-// it is. The client is VC6 for 32-bit x86, whose CRT has no genuine
-// single-precision transcendentals: sinf promotes to double and evaluates on
-// the x87 unit. bionic does have real single-precision implementations, with
-// their own error, so the same source line lands on a different float.
-//
-// Measured against the client's exact contract -- x87 with the control word
-// setFPMode() installs (PC=24, round-to-nearest) -- over 62801 angles across
-// [-pi, pi]:
-//
-//     x87 fsin  vs  sinf                      776 differ  (1.236%)
-//     x87 fcos  vs  cosf                      768 differ  (1.223%)
-//     x87 fsin  vs  (float)sin((double)x)       0 differ
-//     x87 fcos  vs  (float)cos((double)x)       0 differ
-//
-// One angle in eighty, on a function that rebuilds the rotation matrix of every
-// moving object every frame (Thing::setOrientation -> Cos/Sin -> m_transform,
-// which Object::crc hashes). That is the observed signature of the cross-play
-// desync: replaying a PC recording on Android diverges at the first checkpoint
-// with only the objects that MOVE disagreeing, every static one byte-identical.
-//
-// So evaluate in double and narrow once. Off MSVC only: a VC6 build must keep
-// calling the CRT entry points, because there they already are this.
-
-// GeneralsX @refactor fbraz 03/05/2026 Conditionally route the legacy trig functions through
-// the deterministic GameMath wrappers. In deterministic builds every call answers through
-// fdlibm; otherwise the arm below is unchanged: the measured VC6/x87 contract that matches
-// the deployed GeneralsOnline PC client (evaluate in double, narrow once).
-// Upstream reference: Okladnoj, PR #2670
-// https://github.com/TheSuperHackers/GeneralsGameCode/pull/2670
+#if USE_DETERMINISTIC_MATH
+#include <gmath.h>
+#endif
 
 Real Sin(Real x)
 {
-#if defined(USE_DETERMINISTIC_MATH)
-	return WWMath::SinTrig(x);
-#elif defined(_MSC_VER) && defined(_M_IX86)
-	return sinf(x);
+#if USE_DETERMINISTIC_MATH
+	return gm_sinf(x);
 #else
-	return (Real)sin((double)x);
+	return sinf(x);
 #endif
 }
 
 Real Cos(Real x)
 {
-#if defined(USE_DETERMINISTIC_MATH)
-	return WWMath::CosTrig(x);
-#elif defined(_MSC_VER) && defined(_M_IX86)
-	return cosf(x);
+#if USE_DETERMINISTIC_MATH
+	return gm_cosf(x);
 #else
-	return (Real)cos((double)x);
+	return cosf(x);
 #endif
 }
 
 Real Tan(Real x)
 {
-#if defined(USE_DETERMINISTIC_MATH)
-	return WWMath::TanTrig(x);
-#elif defined(_MSC_VER) && defined(_M_IX86)
-	return tanf(x);
+#if USE_DETERMINISTIC_MATH
+	return gm_tanf(x);
 #else
-	return (Real)tan((double)x);
+	return tanf(x);
 #endif
 }
 
 Real ACos(Real x)
 {
-#if defined(USE_DETERMINISTIC_MATH)
-	return WWMath::ACosTrig(x);
-#elif defined(_MSC_VER) && defined(_M_IX86)
-	return acosf(x);
+#if USE_DETERMINISTIC_MATH
+	return gm_acosf(x);
 #else
-	return (Real)acos((double)x);
+	return acosf(x);
 #endif
 }
 
 Real ASin(Real x)
 {
-#if defined(USE_DETERMINISTIC_MATH)
-	return WWMath::ASinTrig(x);
-#elif defined(_MSC_VER) && defined(_M_IX86)
-	return asinf(x);
+#if USE_DETERMINISTIC_MATH
+	return gm_asinf(x);
 #else
-	return (Real)asin((double)x);
+	return asinf(x);
+#endif
+}
+
+Real Sqrt(Real x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_sqrtf(x);
+#else
+	return (Real)sqrt((double)x);
 #endif
 }
 
 double Sqrt(double x)
 {
-	return WWMath::SqrtOrigin(x);
+#if USE_DETERMINISTIC_MATH
+	return gm_sqrt(x);
+#else
+	return sqrt(x);
+#endif
 }
-
-#ifdef REGENERATE_TRIG_TABLES
-void initTrig()
-{
-	static Byte inited = FALSE;
-	Real angle, r;
-	int i;
-
-	if (inited)
-		return;
-
-	inited = TRUE;
-
-	static int columns = 8;
-	int column = 0;
-	FILE *fp = fopen("trig.txt", "w");
-	fprintf(fp, "static Int sinLookup[TRIG_RES] = {\n");
-	for( i=0; i<TRIG_RES; i++ ) {
-		angle = TWOPI * i / (Real)TRIG_RES;
-		sinLookup[i] = (Int)(sin(angle) * INT_ONE);
-
-		if (i == 0)
-		{
-			fprintf(fp, "\t0x%8.8X", sinLookup[i]);
-		}
-		else if (column == 0)
-		{
-		fprintf(fp, ",\n\t0x%8.8X", sinLookup[i]);
-		}
-		else
-		{
-		fprintf(fp, ", 0x%8.8X", sinLookup[i]);
-		}
-		column = (column + 1) % columns;
-	}
-	fprintf(fp, "\n};\n\n");
-
-	column = 0;
-	fprintf(fp, "static Int arcCosLookup[2 * INT_ONE] = {\n");
-	for( i=0; i<2*INT_ONE; i++ ) {
-		r = (Real)i / (Real)INT_ONE - 1.0f;
-
-		arcCosLookup[i] = (Int)(acos( (double)r ) * INT_TWOPI / TWOPI );
-
-		if (i == 0)
-		{
-			fprintf(fp, "\t0x%8.8X", arcCosLookup[i]);
-		}
-		else if (column == 0)
-		{
-		fprintf(fp, ",\n\t0x%8.8X", arcCosLookup[i]);
-		}
-		else
-		{
-		fprintf(fp, ", 0x%8.8X", arcCosLookup[i]);
-		}
-		column = (column + 1) % columns;
-	}
-	fprintf(fp, "\n};\n\n");
-
-	fclose(fp);
-}
-
-class TrigInit
-{
-public:
-	TrigInit() { initTrig(); }
-};
-TrigInit trigInitializer;
-
-#endif // REGENERATE_TRIG_TABLES
-
-
