@@ -200,6 +200,13 @@ static Bool gxIsGoPackInGameScreen(const AsciiString &path)
 	for (size_t i = 0; i < sizeof(kScreens) / sizeof(kScreens[0]); ++i)
 		if (p == kScreens[i])
 			return TRUE;
+	// GeneralsX @bugfix Flux Build 12/12/2026 2.0 personal: GO's PC mouse cursors (Art\\Textures\\GenOnline_Cursor*.tga,
+	// Data\\Cursors\\GenOnline_Cursor*.ani, MappedImages\\...ZZ_GenOnline_Cursor.INI, Data\\INI\\Mouse\\GenOnline_Cursor.ini)
+	// stay out too (GenOnline/data/README.md: Android keeps its own cursor). The pack the launcher downloaded on
+	// 12/12 defines MouseCursor Text, MoveShell, ResizeHorizontal and ResizeVertical, names this engine's Mouse.cpp
+	// has not got: INI::load threw "unrecognized type" on them and the game died at start ("Technical Difficulties").
+	if (p.find("genonline_cursor") != std::string::npos)
+		return TRUE;
 	return FALSE;
 }
 #endif
