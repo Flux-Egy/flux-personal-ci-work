@@ -244,6 +244,17 @@ set(GAMEENGINE_SRC
 #    Include/GameLogic/AIGuard.h
 #    Include/GameLogic/AIGuardRetaliate.h
     Include/GameLogic/AIPathfind.h
+    # GeneralsX @feature Flux Build 12/12/2026 GO 12.3 sim port: the pathfinder split out of AIPathfind, and GameMode.h
+    Include/GameLogic/Pathfinder/Path.h
+    Include/GameLogic/Pathfinder/PathfindCell.h
+    Include/GameLogic/Pathfinder/PathfindCellInfo.h
+    Include/GameLogic/Pathfinder/PathfindCellList.h
+    Include/GameLogic/Pathfinder/PathfindConstants.h
+    Include/GameLogic/Pathfinder/PathfindLayer.h
+    Include/GameLogic/Pathfinder/PathfindZoneManager.h
+    Include/GameLogic/Pathfinder/PathNode.h
+    Include/GameLogic/Pathfinder/ZoneBlock.h
+    Include/GameLogic/GameMode.h
 #    Include/GameLogic/AIPlayer.h
 #    Include/GameLogic/AISkirmishPlayer.h
 #    Include/GameLogic/AIStateMachine.h
@@ -856,6 +867,16 @@ set(GAMEENGINE_SRC
 #    Source/GameLogic/AI/AIGuard.cpp
 #    Source/GameLogic/AI/AIGuardRetaliate.cpp
     Source/GameLogic/AI/AIPathfind.cpp
+    # GeneralsX @feature Flux Build 12/12/2026 GO 12.3 sim port: the pathfinder split out of AIPathfind.cpp
+    Source/GameLogic/AI/Pathfinder/Path.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindCell.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindCellInfo.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindCellList.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindConstants.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindLayer.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindZoneManager.cpp
+    Source/GameLogic/AI/Pathfinder/PathNode.cpp
+    Source/GameLogic/AI/Pathfinder/ZoneBlock.cpp
 #    Source/GameLogic/AI/AIPlayer.cpp
 #    Source/GameLogic/AI/AISkirmishPlayer.cpp
 #    Source/GameLogic/AI/AIStates.cpp
