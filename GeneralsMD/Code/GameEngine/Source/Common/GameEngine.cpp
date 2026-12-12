@@ -28,6 +28,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 #include "Common/GXRemoteConfig.h"
+#include "Common/GXCommunityIni.h"
 #if defined(__ANDROID__) || defined(__linux__) || defined(__APPLE__)
 #include <dlfcn.h>
 #include <sys/stat.h>
@@ -922,6 +923,16 @@ void GameEngine::init()
 
 		xferCRC.close();
 		TheWritableGlobalData->m_iniCRC = xferCRC.getCRC();
+		// GeneralsX @feature Flux Build 12/12/2026 2.0 community: the Community build mixes its own constant in (see
+		// GXCommunityIni.h) so it meets Community players only; zero for every other package, so nothing changes there.
+		const UnsignedInt gxRawIniCrc = TheWritableGlobalData->m_iniCRC;
+		TheWritableGlobalData->m_iniCRC ^= gxIniCrcSalt();
+		if (gxIniCrcSalt() != 0)
+		{
+			fprintf(stderr, "[GX-CRC] Community build: ini_crc=0x%08X is the raw 0x%08X with the Flux constant mixed in\n",
+				(unsigned)TheGlobalData->m_iniCRC, (unsigned)gxRawIniCrc);
+			fflush(stderr);
+		}
 		DEBUG_LOG(("INI CRC is 0x%8.8X", TheGlobalData->m_iniCRC));
 
 		// GeneralsX @feature Android port 13/09/2026 Report both checksums once, in

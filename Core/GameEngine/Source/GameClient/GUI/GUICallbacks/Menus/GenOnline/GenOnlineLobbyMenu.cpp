@@ -30,6 +30,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/GXCommunityIni.h"
 #include "GameClient/GameFont.h"
 #include "GameClient/GenOnlineChatWrap.h"
 #include "GameClient/GenOnlineContextMenu.h"
@@ -1518,13 +1519,23 @@ static void JoinListedLobby(const LobbyEntry& Lobby, Bool bInvited)
 	{
 		// Only Zero Hour knows the CRC of its unmodified INI files, so Generals shows the plain mismatch.
 #if defined(GENONLINE_STANDARD_INI_CRC) && defined(GENONLINE_RETAIL_INI_CRC)
-		const UnsignedInt localIni = TheGlobalData->m_iniCRC;
+		// GeneralsX @feature Flux Build 12/12/2026 2.0 community: the Community build's checksum has its own constant mixed in
+		// (GXCommunityIni.h), so the clean-data test uses the raw number, and a host that reports one of the PC client's numbers
+		// is a PC room this build does not join.
+		const UnsignedInt localIni = TheGlobalData->m_iniCRC ^ gxIniCrcSalt();
 		const UnsignedInt hostIni = Lobby.ini_crc;
 		const Bool localIsClean = (localIni == GENONLINE_STANDARD_INI_CRC
 			|| localIni == GENONLINE_RETAIL_INI_CRC
 			|| localIni == GENONLINE_VANILLA_RAW_INI_CRC);
+		const Bool hostIsPcBuild = (hostIni == GENONLINE_STANDARD_INI_CRC
+			|| hostIni == GENONLINE_RETAIL_INI_CRC
+			|| hostIni == GENONLINE_VANILLA_RAW_INI_CRC);
 		UnicodeString msg;
-		if (!localIsClean)
+		if (gxIniCrcSalt() != 0 && hostIsPcBuild)
+		{
+			msg = L"This is a PC room. The Community build plays with other Community players only.";
+		}
+		else if (!localIsClean)
 		{
 			msg.format(UnicodeString(L"You have modified INI files or a modification (INI CRC: 0x%08X)."), (unsigned)localIni);
 		}
