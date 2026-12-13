@@ -2195,7 +2195,7 @@ AsciiString WorldHeightMapEdit::getTexClassUiName(int ndx)
 
 static const Real HEIGHT_SCALE = MAP_HEIGHT_SCALE / MAP_XY_FACTOR;
 static const Real STRETCH_LIMIT = 1.5f;	 // If it is stretching less than this, don't adjust.
-static inline Int IABS(Int x) {	if (x>=0) return x; return -x;};
+// GeneralsX @bugfix Flux Build 13/12/2026 GO 12.3 sim port: IABS now comes from Lib/BaseType.h (as in GO 12.3); the local copy was a redefinition.
 
 static const Real TEX_PER_CELL = 32.0f/TEXTURE_WIDTH; // we use 32 texels per cell.
 
