@@ -27,7 +27,7 @@ Make the PERSONAL Android build (com.generalsx.flux.personal, private, never pub
 - Scratchpad (may be cleared): /tmp/claude-0/-root/c16a1284-4277-4b71-9d2f-e2b64c83bb4d/scratchpad -- simport_classification.md
   (every file: take-theirs / merged / kept ours, with reasons), simport_test_plan.md (test procedure + decision tree),
   orchestrator_plan.md, synzh_ci.sh (clang syntax checker), l_gosim1.log / l_gosim2.log (CI failure logs).
-  Copies of the key notes should be moved into docs/WORKDIR if the scratchpad is gone.
+  Copies are now in docs/WORKDIR/gosim/ (orchestrator_plan, simport_classification, simport_test_plan) and docs/WORKDIR/planning/PLAN-QuickMatch-Android-2026-12-12.md.
 
 ## What was done (local commits on v2.0-personal-work, all pushed)
 - 33f74aac0 phase 1: math, WWMath, Lib headers, GO sim switches; RETAIL_COMPATIBLE_CRC=0; GameMath ON by default.
