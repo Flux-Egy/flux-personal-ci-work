@@ -55,6 +55,8 @@ Build 20005 (run 49044444115) built and installed; on the original 12.3 replay e
 ## RESULT 13/12 ~05:00: build 20005 run 49048436742 matched the 12.3 snowy replay 975/975 checkpoints, 0 diverged.
 Next: live PC room, other replays, performance vs 20004.
 
+## 13/12 ~03:45: owner played a live PC room on 20005 without desync (0 DESYNC lines in the log). Map transfer stall at 99% is open (see diary 13/12).
+
 ## Next steps
 1. Finish the two-mode syntax check (scratchpad hz_run.sh -> hz30_fail.txt / hz60_fail.txt), fix anything real, commit, push.
 2. Ask the owner for the next CI build, watch it: `gh run view <id> -R Flux-Egy/flux-personal-ci-work --log-failed`.
