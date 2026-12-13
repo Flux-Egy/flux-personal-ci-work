@@ -29,7 +29,7 @@ You are taking over part of the Flux project (an Android port of Command & Conqu
 - The Personal build (private, never published; package com.generalsx.flux.personal, versionCode 20005) now has GO client 2026.12.3's simulation (commit 481526c51 in /root/GO_Source on the phone, public genonline-client).
 - A replay recorded on a PC client 12.3 plays with 975/975 checkpoints matching. A live room against a PC player ran without desync in the log.
 - Build 20005 = CI run 49048436742, branch head 4ca1c924f.
-- Community build (worktree `wt/v20-beta`, branch `v2.0-community`) was NOT touched by the port.
+- Community build (worktree `wt/v20-beta`, branch `v2.0-beta`) was NOT touched by the port.
 
 ## 5. Open items for you to plan (propose, do not start)
 A. **Quick join button for the Personal build** (plan only): a button in the online room list that picks the best open room (same exe/INI identity as ours, free slot) and joins through the normal join check. No change on GO's side. Real Quick Match is refused for Android by GO's playlist rule (EAC required), see the Quick Match plan; do not try to get around it.
