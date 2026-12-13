@@ -33,14 +33,18 @@
 // picks Steam/Discord/GameReplays on the site and comes back. Ported that
 // exact flow here, including the refresh_token cache so repeat logins skip
 // the browser entirely (LoginWithToken).
+//
+// GeneralsX @feature Flux Build 13/12/2026 2.0 personal: the flow above is retired. The game signs in by itself now
+// (GenOnlineSignIn.cpp, login.generals.online) and keeps its session in files/genonline/credentials.json; this
+// screen only says whether that session is saved and can forget it (GoLauncherState). The data card shows the
+// GeneralsOnline pack and community patch actually on the phone, and Update checks GO's live channel and says
+// "up to date" when nothing is newer -- it no longer installs the old playgenerals.online package, which replaced
+// community patch 1.0.1 with an older file PC rooms refuse.
 
 package com.generalsx.zerohour;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Intent;
-import android.content.SharedPreferences;
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -50,37 +54,9 @@ import android.widget.Toast;
 
 import com.google.android.material.button.MaterialButton;
 
-import org.json.JSONObject;
-
 import java.io.File;
 
-
 public class GeneralsOnlineActivity extends Activity {
-
-    // GeneralsX @bugfix Android port 12/07/2026 session store + HTTP auth
-    // calls moved to GeneralsOnlineSession so GeneralsZHActivity can refresh
-    // the session token at game launch (they expire server-side within
-    // hours; a stale marker file made the game's Online button fail with
-    // "HTTP response code said error"/401 despite a "valid" local session).
-    // GeneralsX @bugfix Android port 13/09/2026 &client= dropped. A note
-    // here used to claim the reference client always appended it and that
-    // the site needed it; upstream's BeginLogin no longer sends it, and the
-    // site demonstrably ignores it -- the page is byte-identical with and
-    // without, and the parameter appears nowhere in it. What actually
-    // broke that July sign-in was the client id itself; see
-    // GeneralsOnlineSession.CLIENT_ID.
-    private static final String LOGIN_URL_FMT = "https://www.playgenerals.online/login/?gamecode=%s";
-
-    private static final String PREFS_NAME = GeneralsOnlineSession.PREFS_NAME;
-    private static final String PREF_SESSION_TOKEN = GeneralsOnlineSession.PREF_SESSION_TOKEN;
-    private static final String PREF_USER_ID = GeneralsOnlineSession.PREF_USER_ID;
-    private static final String PREF_DISPLAY_NAME = GeneralsOnlineSession.PREF_DISPLAY_NAME;
-    private static final String PREF_WS_URI = GeneralsOnlineSession.PREF_WS_URI;
-
-    // Matches the reference client's own 1s poll cadence
-    // (OnlineServices_Auth.cpp::Tick, timeBetweenChecks = 1000).
-    private static final int POLL_INTERVAL_MS = 1000;
-    private static final int POLL_MAX_ATTEMPTS = 180; // ~3 minutes
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView dataPackStatus;
@@ -94,40 +70,17 @@ public class GeneralsOnlineActivity extends Activity {
     private String detectedDataMod;
     private TextView dataPackChip;
     private boolean dataPackBusy;
-    private boolean dataPackPrompted;
     // The automatic version check runs once per process, like the Updates card's.
     private static boolean sDataPackCheckedThisProcess;
     private TextView networkSettingsStatus;
+    private TextView dataPackVersions;
+    // Set once Update has written its result, so a later redraw does not replace it with the hint.
+    private boolean dataPackShowsResult;
     private TextView crossPlayPatchChip;
     private TextView crossPlayHzChip;
 
     private TextView statusText;
-    private MaterialButton signInButton;
     private MaterialButton signOutButton;
-
-    private int pollAttempt = 0;
-    private boolean busy = false;
-
-    // GeneralsX @bugfix Android port 13/09/2026 Tapping Sign In again while
-    // a sign-in was already running left the first poll loop alive, so two
-    // codes were polled a second apart -- double the request rate, with
-    // whichever loop answered last owning the screen. Each attempt carries
-    // a generation and a superseded result is dropped.
-    //
-    // Static, and that is the point. The first version of this was an
-    // instance field, which did not help at all: the sign-in flow sends the
-    // user to a browser, and coming back can bring a NEW Activity instance
-    // with it. The old instance's loop kept running -- its handler is bound
-    // to the main Looper, not to the Activity -- and checked its OWN
-    // generation field, which of course still matched. A successful sign-in
-    // log shows exactly that: the abandoned instance polled its dead code
-    // for another 26 seconds after the live one had finished.
-    //
-    // One counter for the process means a new attempt in any instance
-    // retires every older loop, while a recreation that does NOT start a
-    // new attempt leaves the in-flight sign-in alone -- which matters,
-    // since that sign-in is the reason we were sent to the browser.
-    private static int signInGeneration = 0;
 
     @Override
     protected void attachBaseContext(android.content.Context newBase) {
@@ -149,17 +102,12 @@ public class GeneralsOnlineActivity extends Activity {
         setTitle(R.string.online_window_title);
         buildUi();
         refreshStatus();
-        maybeSilentReauth();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        // Only when the screen is really being left. A bare recreation --
-        // which is what returning from the sign-in browser can look like --
-        // must not cancel the sign-in that recreation is the result of.
         if (isFinishing()) {
-            ++signInGeneration;
             handler.removeCallbacksAndMessages(null);
         }
     }
@@ -194,15 +142,10 @@ public class GeneralsOnlineActivity extends Activity {
         if (UpdateManager.featureEnabled(this, "pc_crossplay", false)) {
             UiKit.supporting(statusCard, getString(R.string.setup_online_anticheat_note));
         }
+        // GeneralsX @feature Flux Build 13/12/2026 Sign-in is the game's (GenOnlineSignIn); this card says how.
+        UiKit.supporting(statusCard, getString(R.string.online_signin_in_game));
         signOutButton = UiKit.button(statusCard, UiKit.BTN_DANGER, R.drawable.ic_gzh_trash,
             getString(R.string.online_button_sign_out), this::onSignOut);
-
-        LinearLayout stepsCard = UiKit.card(page);
-        UiKit.sectionHeader(stepsCard, R.drawable.ic_gzh_check,
-            getString(R.string.online_card_sign_in), false);
-        UiKit.supporting(stepsCard, getString(R.string.online_signin_help));
-        signInButton = UiKit.button(stepsCard, UiKit.BTN_PRIMARY, R.drawable.ic_gzh_account,
-            getString(R.string.online_button_sign_in), this::onSignIn);
 
         // GeneralsX @feature Android port 13/09/2026 The online data comes before
         // the cross-play toggle because it gates it: without the community patch
@@ -236,13 +179,16 @@ public class GeneralsOnlineActivity extends Activity {
         LinearLayout card = UiKit.card(page);
         UiKit.sectionHeader(card, R.drawable.ic_gzh_download,
             getString(R.string.online_card_datapacks), false);
-        UiKit.supporting(card, getString(R.string.online_datapacks_help));
+        UiKit.supporting(card, getString(R.string.online_datapacks_help_go));
 
         dataPackChip = UiKit.chip(card, R.drawable.ic_gzh_info, "",
             R.color.gzh_status_warn, R.color.gzh_surface_container_high);
 
         dataPackStatus = UiKit.body(card, null);
         dataPackStatus.setTextIsSelectable(true);
+        // GeneralsX @feature Flux Build 13/12/2026 What is installed, read from the files (GoLauncherState).
+        dataPackVersions = UiKit.supporting(card, "");
+        dataPackVersions.setTextIsSelectable(true);
         networkSettingsStatus = UiKit.supporting(card, "");
 
         dataPackButton = UiKit.button(card, UiKit.BTN_PRIMARY, R.drawable.ic_gzh_download,
@@ -296,84 +242,77 @@ public class GeneralsOnlineActivity extends Activity {
         }, "gx-mod-scan").start();
 
         refreshDataPackCard();
+        readPatchInBackground();
         maybeAutoCheckDataPacks();
     }
 
-    /**
-     * GeneralsX @feature Android port 27/09/2026 The card checks for a newer patch by itself, with
-     * the same decision the Updates card makes (UpdateManager.checkDatapackOnly) and under the
-     * same "Check automatically" switch: on Wi-Fi a newer patch is installed with its progress
-     * shown here, on mobile data the card says a new version is there and the button installs it.
-     */
-    private void maybeAutoCheckDataPacks() {
-        if (sDataPackCheckedThisProcess || dataPackBusy) {
+    /** Hashes the community patch once (cached by size and date), then redraws the card with its real version. */
+    private void readPatchInBackground() {
+        if (GoLauncherState.patchSha256IfKnown(this) != null || !DataPackInstaller.communityPatchFile().isFile()) {
             return;
         }
-        if (!UpdateManager.isAutoCheckEnabled(this)) {
-            // GeneralsX @feature Android port 18/10/2026 "Check automatically" holds back downloads
-            // (engine, data patch), not the signed settings: they are a few lines, and what they
-            // switch on or off online (pc_crossplay, the servers) must reach everyone who plays
-            // online, also when the GeneralsOnline developers ask for something to stop.
-            sDataPackCheckedThisProcess = true;
-            final android.content.Context app = getApplicationContext();
-            new Thread(() -> UpdateManager.check(app, false), "gx-online-settings-check").start();
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            GoLauncherState.patchSha256(app);
+            handler.post(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    refreshDataPackCard();
+                }
+            });
+        }, "gx-patch-hash").start();
+    }
+
+    /**
+     * GeneralsX @feature Flux Build 13/12/2026 Under "Check automatically", the card reads GO's live channel once per
+     * process (a few bytes, nothing downloaded) so it can say whether a newer GeneralsOnline pack is out. The old
+     * automatic install of the playgenerals.online package is gone: it overwrote community patch 1.0.1.
+     */
+    private void maybeAutoCheckDataPacks() {
+        if (sDataPackCheckedThisProcess || dataPackBusy || !UpdateManager.isAutoCheckEnabled(this)) {
             return;
         }
         sDataPackCheckedThisProcess = true;
-        final boolean havePatch = DataPackInstaller.installedVersion(this) != null;
-        dataPackBusy = havePatch;
-        refreshDataPackCard();
         final android.content.Context app = getApplicationContext();
-        final boolean install = UpdateManager.isUnmeteredNetwork(app);
         new Thread(() -> {
-            // The network settings first: a few lines from the signed manifest, and the ones the
-            // game uses online (servers, the PC checksum). The engine is the home screen's.
-            UpdateManager.check(app, false);
-            UpdateManager.Result r = havePatch
-                ? UpdateManager.checkDatapackOnly(app, install, cardProgress())
-                : null;
+            try {
+                GoDataUpdater.checkLive(app);
+            } catch (Exception e) {
+                NetworkTrace.write(app, "[go-data] live channel not reached: " + e.getClass().getSimpleName());
+            }
             handler.post(() -> {
-                dataPackBusy = false;
-                refreshDataPackCard();
-                if (r != null && r.datapackInstalled != null) {
-                    dataPackStatus.setText(getString(R.string.setup_updates_datapack_installed,
-                        r.datapackInstalled));
+                if (!isFinishing() && !isDestroyed()) {
+                    refreshDataPackCard();
                 }
             });
         }, "gx-online-update-check").start();
     }
 
-    private DataPackInstaller.Progress cardProgress() {
-        return new DataPackInstaller.Progress() {
-            @Override public void onChecking() {
-                handler.post(() -> dataPackStatus.setText(R.string.online_datapacks_checking));
-            }
-
-            @Override public void onDownloading(long bytes, long total) {
-                final int percent = total > 0 ? (int) (bytes * 100 / total) : 0;
-                handler.post(() -> dataPackStatus.setText(
-                    getString(R.string.online_datapacks_downloading, percent)));
-            }
-
-            @Override public void onInstalling() {
-                handler.post(() -> dataPackStatus.setText(R.string.online_datapacks_installing));
-            }
+    private GoDataUpdater.Progress goProgress() {
+        return (done, total) -> {
+            final int percent = (int) (done * 100 / Math.max(1, total));
+            handler.post(() -> dataPackStatus.setText(
+                getString(R.string.online_datapacks_downloading, percent)));
         };
     }
 
     /**
-     * One place decides what the card says, because three things feed it:
-     * whether the account is signed in, whether the data is installed, and
-     * whether it is switched on.
+     * One place decides what the card says. GeneralsX @feature Flux Build 13/12/2026 It reads the files: the GO pack
+     * release in use (GoDataUpdater), the patch's own hash (GoLauncherState), the live release seen at the last check.
+     * Nothing here waits for a sign-in any more; the data is the same for everyone.
      */
     private void refreshDataPackCard() {
         if (dataPackStatus == null) {
             return;
         }
 
-        final boolean signedIn = getSignedInDisplayName(this) != null;
-        final String version = DataPackInstaller.installedVersion(this);
-        final boolean installed = version != null && !version.isEmpty();
+        final File patch = DataPackInstaller.communityPatchFile();
+        final boolean installed = patch.isFile();
+        final String patchSha = GoLauncherState.patchSha256IfKnown(this);
+        final String patchVersion = GoLauncherState.knownPatchVersion(patchSha, installed ? patch.length() : -1);
+        // Known to be another file than 1.0.1 only once it has been hashed; until then nothing is claimed.
+        final boolean patchMismatch = installed && patchSha != null && patchVersion == null;
+        final String goRelease = GoDataUpdater.currentRelease(this);
+        final String goNewer = GoDataUpdater.newerLiveSeen(this);
 
         final java.util.Date settingsDate = UpdateManager.settingsPublished(this);
         networkSettingsStatus.setText(settingsDate != null
@@ -381,26 +320,27 @@ public class GeneralsOnlineActivity extends Activity {
                 android.text.format.DateFormat.getDateFormat(this).format(settingsDate))
             : getString(R.string.online_network_settings_builtin));
 
-        final boolean updateWanted = installed && UpdateManager.datapackUpdateWanted(this);
-        final String latest = UpdateManager.datapackLatestSeen(this);
+        final String goLine = goNewer != null
+            ? getString(R.string.online_pack_go_newer, goRelease, goNewer)
+            : getString(R.string.online_pack_go, goRelease);
+        final String patchLine;
         if (!installed) {
-            dataPackStatus.setText(R.string.online_datapacks_not_installed);
-        } else if (updateWanted && latest != null && !latest.equals(version)) {
-            dataPackStatus.setText(getString(R.string.online_datapacks_update_available, version, latest));
-        } else if (updateWanted && UpdateManager.featureEnabled(this, "pc_crossplay", false)) {
-            // Only cross-play needs the PC checksum computed from the package.
-            dataPackStatus.setText(getString(R.string.online_datapacks_update_for_crc, version));
-        } else if (latest != null) {
-            dataPackStatus.setText(getString(R.string.online_datapacks_up_to_date, version));
+            patchLine = getString(R.string.online_pack_patch_missing);
+        } else if (patchSha == null) {
+            patchLine = getString(R.string.online_pack_patch_reading);
+        } else if (patchVersion != null) {
+            patchLine = getString(R.string.online_pack_patch_known, patchVersion);
         } else {
-            dataPackStatus.setText(getString(R.string.online_datapacks_installed, version));
+            patchLine = getString(R.string.online_pack_patch_other);
+        }
+        dataPackVersions.setText(goLine + "\n" + patchLine);
+        if (!dataPackBusy && !dataPackShowsResult) {
+            dataPackStatus.setText(goNewer != null
+                ? getString(R.string.online_update_go_available, goNewer)
+                : getString(R.string.online_update_press_to_check));
         }
 
-        // Downloading before sign-in would be allowed by the CDN, but it would
-        // also be the wrong order to learn this in: the data exists to make an
-        // account's games joinable, so the account comes first and the card
-        // says so rather than failing quietly later.
-        dataPackButton.setEnabled(signedIn && !dataPackBusy);
+        dataPackButton.setEnabled(!dataPackBusy);
         dataPackDeleteButton.setEnabled(installed && !dataPackBusy);
         dataPackSwitch.setEnabled(installed);
         dataPackSwitch.setChecked(DataPackInstaller.isEnabled());
@@ -439,16 +379,16 @@ public class GeneralsOnlineActivity extends Activity {
             }
         }
 
-        if (!signedIn) {
+        if (!installed) {
             setChip(dataPackChip, R.drawable.ic_gzh_info,
-                R.string.online_datapacks_chip_sign_in_first, R.color.gzh_status_warn);
-        } else if (!installed) {
-            setChip(dataPackChip, R.drawable.ic_gzh_info,
-                R.string.online_datapacks_chip_required, R.color.gzh_status_warn);
+                R.string.online_datapacks_chip_patch_missing, R.color.gzh_status_warn);
         } else if (!DataPackInstaller.isEnabled()) {
             setChip(dataPackChip, R.drawable.ic_gzh_info,
                 R.string.online_datapacks_chip_off, R.color.gzh_status_warn);
-        } else if (updateWanted) {
+        } else if (patchMismatch) {
+            setChip(dataPackChip, R.drawable.ic_gzh_info,
+                R.string.online_datapacks_chip_patch_other, R.color.gzh_status_warn);
+        } else if (goNewer != null) {
             setChip(dataPackChip, R.drawable.ic_gzh_download,
                 R.string.online_datapacks_chip_update, R.color.gzh_status_warn);
         } else {
@@ -485,53 +425,47 @@ public class GeneralsOnlineActivity extends Activity {
         }
     }
 
-    /**
-     * Asks once per sign-in, and only when there is nothing installed. The
-     * card already states it permanently; this is for the case the card is
-     * below the fold on a phone, which is most of them.
-     */
-    private void maybePromptForDataPacks() {
-        if (dataPackPrompted || dataPackBusy) {
-            return;
-        }
-        if (getSignedInDisplayName(this) == null) {
-            return;
-        }
-        if (DataPackInstaller.installedVersion(this) != null) {
-            return;
-        }
-        dataPackPrompted = true;
-        new android.app.AlertDialog.Builder(this)
-            .setTitle(R.string.online_card_datapacks)
-            .setMessage(R.string.online_datapacks_prompt)
-            .setPositiveButton(R.string.online_button_datapacks_update,
-                (dialog, which) -> onUpdateDataPacks())
-            .setNegativeButton(R.string.online_datapacks_prompt_later, null)
-            .show();
-    }
-
     private void onDeleteDataPacks() {
         new android.app.AlertDialog.Builder(this)
             .setTitle(R.string.online_button_datapacks_delete)
             .setMessage(R.string.online_datapacks_delete_confirm)
             .setPositiveButton(R.string.online_button_datapacks_delete, (dialog, which) -> {
-                int removed = DataPackInstaller.uninstall(this);
-                if (removed < 0) {
-                    Toast.makeText(this, R.string.online_datapacks_delete_no_record,
-                        Toast.LENGTH_LONG).show();
-                } else {
-                    Toast.makeText(this,
-                        getString(R.string.online_datapacks_deleted, removed),
-                        Toast.LENGTH_LONG).show();
+                if (dataPackBusy) {
+                    return;
                 }
-                // Asking again is right after a deliberate delete only if the
-                // player signs in afresh, so leave dataPackPrompted set.
+                dataPackBusy = true;
                 refreshDataPackCard();
+                final android.content.Context app = getApplicationContext();
+                new Thread(() -> {
+                    final int removed = DataPackInstaller.uninstall(app);
+                    handler.post(() -> {
+                        dataPackBusy = false;
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        if (removed < 0) {
+                            Toast.makeText(this, R.string.online_datapacks_delete_no_record,
+                                Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(this,
+                                getString(R.string.online_datapacks_deleted, removed),
+                                Toast.LENGTH_LONG).show();
+                        }
+                        refreshDataPackCard();
+                    });
+                }, "gx-datapack-delete").start();
             })
             .setNegativeButton(R.string.common_cancel, null)
             .show();
     }
 
+    /**
+     * GeneralsX @feature Flux Build 13/12/2026 The smart Update. It asks GO's live channel for the newest pack and
+     * downloads it only when it is newer than the one in use (GoDataUpdater.update verifies size and SHA-256 before it
+     * replaces anything). When nothing is newer it says so. The community patch is never replaced from here: the old
+     * playgenerals.online package is older than 1.0.1, and the address GeneralsOnline publishes patches at for its PC
+     * launcher is not known to this app, so the card says the patch was left as it is.
+     */
     private void onUpdateDataPacks() {
         if (dataPackBusy) {
             return;
@@ -539,22 +473,39 @@ public class GeneralsOnlineActivity extends Activity {
         dataPackBusy = true;
         dataPackButton.setEnabled(false);
         dataPackDeleteButton.setEnabled(false);
+        dataPackStatus.setText(R.string.online_datapacks_checking);
+        final android.content.Context app = getApplicationContext();
 
         new Thread(() -> {
-            DataPackInstaller.Result result = DataPackInstaller.install(this, cardProgress());
-
+            String updated = null;
+            String error = null;
+            try {
+                updated = GoDataUpdater.update(app, goProgress());
+            } catch (Exception e) {
+                error = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                NetworkTrace.write(app, "[go-data] update from the launcher failed: " + e);
+            }
+            GoLauncherState.patchSha256(app);
+            final String goUpdated = updated;
+            final String goError = error;
             handler.post(() -> {
                 dataPackBusy = false;
-                // refreshDataPackCard() re-reads the installed state and fixes
-                // the cross-play chip too; the result line is written after it
-                // so a finished install still says what it did.
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
                 refreshDataPackCard();
-                dataPackStatus.setText(result.ok
-                    ? getString(R.string.online_datapacks_done,
-                        result.version, result.filesWritten)
-                    : getString(R.string.online_datapacks_failed, result.error));
+                final String goLine;
+                if (goError != null) {
+                    goLine = getString(R.string.online_update_go_failed, goError);
+                } else if (goUpdated != null) {
+                    goLine = getString(R.string.online_update_go_done, goUpdated);
+                } else {
+                    goLine = getString(R.string.online_update_go_current, GoDataUpdater.currentRelease(app));
+                }
+                dataPackShowsResult = true;
+                dataPackStatus.setText(goLine + "\n" + getString(R.string.online_update_patch_kept));
             });
-        }).start();
+        }, "gx-online-update").start();
     }
 
     // The engine reads this as a marker file in the game folder (GlobalData::init);
@@ -663,306 +614,45 @@ public class GeneralsOnlineActivity extends Activity {
     }
 
 
-    // If we already have a refresh_token from a previous sign-in, try to
-    // silently re-authenticate instead of making the user go through the
-    // browser again -- mirrors BeginLogin()'s GetCredentials()/LoginWithToken
-    // branch in the reference client.
-    private void maybeSilentReauth() {
-        String refreshToken = GeneralsOnlineSession.currentRefreshToken(this);
-        if (refreshToken == null || refreshToken.isEmpty() || busy) {
-            return;
-        }
-        busy = true;
-        signInButton.setEnabled(false);
-        statusText.setText(R.string.online_status_signing_in);
-        new Thread(() -> {
-            GeneralsOnlineSession.AuthResult result = callLoginWithToken(refreshToken);
-            handler.post(() -> {
-                busy = false;
-                signInButton.setEnabled(true);
-                if (result != null && result.state == 1) {
-                    saveSession(result);
-                    refreshStatus();
-                } else if (result != null && result.state == 2) {
-                    // Server explicitly says the refresh token is dead --
-                    // fall back to a fresh browser sign-in next time the
-                    // user taps Sign In.
-                    clearSession();
-                    refreshStatus();
-                } else {
-                    // GeneralsX @bugfix Android port 08/30/2026 result==null
-                    // (or an unexpected state) means the request never got a
-                    // real answer -- network error or a blocked/rejected
-                    // request (see GeneralsOnlineSession.postJson). That is
-                    // NOT the same as "this refresh token is invalid", so
-                    // don't clearSession() here: a transient connectivity
-                    // problem used to silently wipe a perfectly good cached
-                    // session, forcing the full browser flow again on next
-                    // launch even though nothing was actually wrong with the
-                    // account. Leave the cached session alone; the game (or
-                    // a later launch) will just try refreshing again.
-                    refreshStatus();
-                    if (result == null) {
-                        statusText.setText(withNetworkErrorDetail(getString(R.string.online_status_network_error)));
-                    }
-                }
-            });
-        }).start();
-    }
-
-    // GeneralsX @bugfix Android port 10/07/2026 the sign-in flow backgrounds
-    // this Activity for the whole browser round-trip; without a battery
-    // exemption, some OEM battery managers throttle the poll timer hard
-    // enough that CheckLogin never actually runs, so a login that visibly
-    // succeeded on the website never completes here. First tap requests the
-    // exemption (and stops there -- no browser yet); once granted (or if it
-    // already was), the next tap proceeds with the real sign-in.
-    private boolean ensureNotBatteryOptimized() {
-        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
-        if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
-            return true;
-        }
-        try {
-            Intent intent = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                Uri.parse("package:" + getPackageName()));
-            startActivity(intent);
-        } catch (Exception e) {
-            // Some OEMs don't support this action; fall through and let sign-in
-            // proceed anyway rather than blocking the user entirely.
-            return true;
-        }
-        statusText.setText(R.string.online_status_battery_opt);
-        return false;
-    }
-
-    private void onSignIn() {
-        if (busy) {
-            return;
-        }
-        if (!ensureNotBatteryOptimized()) {
-            return;
-        }
-        busy = true;
-        pollAttempt = 0;
-        final int generation = ++signInGeneration;
-        signInButton.setEnabled(false);
-
-        // GeneralsX @bugfix Android port 13/09/2026 The code now comes from
-        // the server instead of being invented here -- see
-        // GeneralsOnlineSession.fetchLoginCode. That means a network round
-        // trip before the browser can open, so the tap no longer opens it
-        // directly.
-        NetworkTrace.section(this, "sign-in attempt");
-        statusText.setText(R.string.online_status_requesting_code);
-        new Thread(() -> {
-            String code = GeneralsOnlineSession.fetchLoginCode(this);
-            handler.post(() -> onLoginCodeReady(code, generation));
-        }, "GeneralsOnlineLoginCode").start();
-    }
-
-    private void onLoginCodeReady(String code, int generation) {
-        if (generation != signInGeneration) {
-            return;
-        }
-        if (code == null) {
-            busy = false;
-            signInButton.setEnabled(true);
-            statusText.setText(withNetworkErrorDetail(getString(R.string.online_status_no_login_code)));
-            return;
-        }
-
-        String url = String.format(LOGIN_URL_FMT, code);
-        NetworkTrace.write(this, "server issued a login code (" + code.length()
-            + " chars); opening browser");
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (Exception e) {
-            busy = false;
-            signInButton.setEnabled(true);
-            Toast.makeText(this, getString(R.string.online_toast_no_browser, e.getMessage()), Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        statusText.setText(R.string.online_status_continue_browser);
-        handler.postDelayed(() -> pollOnce(code, generation), POLL_INTERVAL_MS);
-    }
-
-    private void pollOnce(String code, int generation) {
-        if (generation != signInGeneration) {
-            return;
-        }
-        new Thread(() -> {
-            GeneralsOnlineSession.AuthResult result = callCheckLogin(code);
-            handler.post(() -> handlePollResult(code, generation, result));
-        }).start();
-    }
-
-    // GeneralsX @bugfix Android port 13/09/2026 Rewritten around one fact:
-    // until the user finishes on the website, the server's answer to every
-    // poll is indistinguishable from a rejection. An unclaimed code comes
-    // back as HTTP 403 with result:2 (FAILED) -- the same pair a genuinely
-    // refused sign-in produces. The old loop treated both as terminal and
-    // gave up on the first tick, one second after opening the browser and
-    // long before anyone could have typed a password.
-    //
-    // So a FAILED is no longer terminal on its own; it is only terminal
-    // once the whole window has elapsed. Nothing is lost by waiting: a real
-    // refusal just means the user sees "timed out" three minutes later
-    // instead of "sign-in failed" immediately, and the log records every
-    // answer in between. What IS terminal: an explicit ban (423), and a
-    // transport failure with no parseable body at all.
-    private void handlePollResult(String code, int generation,
-                                  GeneralsOnlineSession.AuthResult result) {
-        if (generation != signInGeneration) {
-            // A newer attempt has taken over; this answer is about a code
-            // nobody is waiting on any more.
-            return;
-        }
-        if (result == null) {
-            busy = false;
-            signInButton.setEnabled(true);
-            statusText.setText(withNetworkErrorDetail(getString(R.string.online_status_network_error)));
-            NetworkTrace.write(this, "sign-in aborted: no usable response from either endpoint");
-            return;
-        }
-
-        if (result.httpStatus == 423) {
-            busy = false;
-            signInButton.setEnabled(true);
-            String reason = result.banReason == null || result.banReason.isEmpty()
-                ? getString(R.string.online_status_banned)
-                : getString(R.string.online_status_banned_reason, result.banReason);
-            statusText.setText(reason);
-            NetworkTrace.write(this, "sign-in refused: account banned");
-            return;
-        }
-
-        if (result.state == 1) { // SUCCEEDED
-            busy = false;
-            signInButton.setEnabled(true);
-            saveSession(result);
-            refreshStatus();
-            NetworkTrace.write(this, "sign-in complete after " + pollAttempt
-                + " polls, user " + result.userId);
-            Toast.makeText(this, getString(R.string.online_toast_signed_in_as, result.displayName),
-                Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        // Everything else -- WAITING_USER_ACTION, CODE_INVALID, and the
-        // FAILED that an unclaimed code produces -- means "not yet".
-        ++pollAttempt;
-        if (pollAttempt >= POLL_MAX_ATTEMPTS) {
-            busy = false;
-            signInButton.setEnabled(true);
-            // After a full window of nothing but refusals, the likeliest
-            // cause is that the sign-in was never completed in the browser,
-            // so say that rather than blaming the network.
-            statusText.setText(withNetworkErrorDetail(getString(R.string.online_status_timed_out)));
-            NetworkTrace.write(this, "sign-in timed out after " + pollAttempt
-                + " polls; last status HTTP " + result.httpStatus
-                + ", result " + result.state);
-            return;
-        }
-
-        if (pollAttempt == 1 || pollAttempt % 15 == 0) {
-            // One line a poll would be 180 lines of the same thing; this is
-            // enough to see the loop is alive and what it is being told.
-            NetworkTrace.write(this, "poll " + pollAttempt + ": HTTP " + result.httpStatus
-                + ", result " + result.state + " (still waiting)");
-        }
-        handler.postDelayed(() -> pollOnce(code, generation), POLL_INTERVAL_MS);
-    }
-
-    // GeneralsX @bugfix Android port 08/30/2026 A user reported the network-
-    // error screen with no way to see WHY it failed (no adb/logcat access).
-    // GeneralsOnlineSession.lastNetworkErrorDetail now captures the actual
-    // host + HTTP status/body snippet (or exception) from the failed
-    // request -- surface it right on screen instead of just the generic
-    // string. statusText already has setTextIsSelectable(true), so this is
-    // also copyable to paste into a bug report.
-    private String withNetworkErrorDetail(String baseMessage) {
-        String detail = GeneralsOnlineSession.lastNetworkErrorDetail;
-        if (detail == null || detail.isEmpty()) {
-            return baseMessage;
-        }
-        return baseMessage + "\n\n" + detail;
-    }
-
-    // Runs on a background thread.
-    //
-    // GeneralsX @bugfix Android port 13/09/2026 reserved_0/1/2 retired in
-    // favour of machine_guid/mac_addr/vol_serial, matching the current
-    // upstream client (OnlineServices_Auth.cpp). exe_crc/ini_crc are the
-    // engine's own checksums, which the launcher process cannot compute --
-    // it never loads the game -- so they go as 0 and the game sends the
-    // real ones on its own calls.
-    private GeneralsOnlineSession.AuthResult callCheckLogin(String code) {
-        JSONObject body = new JSONObject();
-        try {
-            body.put("code", code);
-            body.put("client_id", GeneralsOnlineSession.clientId(this));
-            body.put("machine_guid", NetworkDiagnostics.installId(this));
-            body.put("mac_addr", NetworkDiagnostics.syntheticMac(this));
-            body.put("vol_serial", NetworkDiagnostics.syntheticVolumeSerial(this));
-            body.put("exe_crc", 0);
-            body.put("ini_crc", 0);
-        } catch (Exception e) {
-            return null;
-        }
-        return GeneralsOnlineSession.postJson(this, "CheckLogin", body, null);
-    }
-
-    // Runs on a background thread.
-    private GeneralsOnlineSession.AuthResult callLoginWithToken(String refreshToken) {
-        return GeneralsOnlineSession.loginWithToken(this, refreshToken);
-    }
-
-    private void saveSession(GeneralsOnlineSession.AuthResult result) {
-        GeneralsOnlineSession.saveSession(this, result);
-    }
-
-    private void clearSession() {
-        GeneralsOnlineSession.clearSession(this);
-    }
-
+    // GeneralsX @feature Flux Build 13/12/2026 Sign-out forgets the game's saved GeneralsOnline session
+    // (GoLauncherState.forgetGameSession), plus anything the retired launcher sign-in left behind, so that the
+    // game asks to sign in again. Local only, like the old button: the account itself is untouched.
     private void onSignOut() {
-        // TODO: also DELETE /User/{user_id} server-side like the reference
-        // client's LogoutOfMyAccount(), once we're sure "sign out" here
-        // should mean "forget this device" rather than just "clear local
-        // session" -- left local-only for now since that's the safer default.
-        clearSession();
-        refreshStatus();
-        Toast.makeText(this, R.string.online_toast_signed_out, Toast.LENGTH_SHORT).show();
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.online_signout_confirm_title)
+            .setMessage(R.string.online_signout_confirm)
+            .setPositiveButton(R.string.online_button_sign_out, (dialog, which) -> {
+                final boolean ok = GoLauncherState.forgetGameSession(this);
+                GeneralsOnlineSession.clearSession(this);
+                refreshStatus();
+                Toast.makeText(this, ok ? R.string.online_toast_signed_out : R.string.online_signout_failed,
+                    Toast.LENGTH_LONG).show();
+            })
+            .setNegativeButton(R.string.common_cancel, null)
+            .show();
     }
 
     private void refreshStatus() {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        String displayName = prefs.getString(PREF_DISPLAY_NAME, null);
-        String sessionToken = prefs.getString(PREF_SESSION_TOKEN, null);
-
-        if (displayName != null && sessionToken != null && !sessionToken.isEmpty()) {
-            statusText.setText(getString(R.string.online_status_signed_in_as, displayName));
-            signOutButton.setEnabled(true);
-        } else {
-            statusText.setText(R.string.online_status_not_signed_in);
-            signOutButton.setEnabled(false);
-        }
-
+        final boolean signedIn = isSignedIn(this);
+        statusText.setText(signedIn
+            ? R.string.online_signin_status_saved
+            : R.string.online_signin_status_none);
+        signOutButton.setEnabled(signedIn);
         refreshDataPackCard();
-        maybePromptForDataPacks();
     }
 
-    // Static helper so other screens (SetupActivity) can show a one-line
-    // status without duplicating the SharedPreferences keys.
-    static String getSignedInDisplayName(android.content.Context ctx) {
-        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        String displayName = prefs.getString(PREF_DISPLAY_NAME, null);
-        String sessionToken = prefs.getString(PREF_SESSION_TOKEN, null);
-        if (displayName != null && sessionToken != null && !sessionToken.isEmpty()) {
-            return displayName;
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // The game may have signed in or out since this screen was built.
+        if (statusText != null) {
+            refreshStatus();
         }
-        return null;
+    }
+
+    // Static helper so other screens (SetupActivity) can show a one-line status.
+    static boolean isSignedIn(android.content.Context ctx) {
+        return GoLauncherState.hasGameSession(ctx);
     }
 
     enum HardwareTier {
