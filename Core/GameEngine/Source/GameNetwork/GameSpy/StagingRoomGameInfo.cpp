@@ -74,7 +74,9 @@ GameSpyGameSlot::GameSpyGameSlot()
 ** Function definitions for the MIB-II entry points.
 */
 
-// GeneralsX @build BenderAI 13/02/2026 SNMP is Windows-only (GameSpy servers dead since 2013)
+// GenOnline @fix bobtista 29/04/2026 SNMP MIB-II is Win-only; the
+// chat-connection address fallback below is wrapped to call into Win SNMP
+// libraries only on Windows.
 #ifdef _WIN32
 BOOL (__stdcall *SnmpExtensionInitPtr)(IN DWORD dwUpTimeReference, OUT HANDLE *phSubagentTrapEvent, OUT AsnObjectIdentifier *pFirstSupportedRegion);
 BOOL (__stdcall *SnmpExtensionQueryPtr)(IN BYTE bPduType, IN OUT RFC1157VarBindList *pVarBindList, OUT AsnInteger32 *pErrorStatus, OUT AsnInteger32 *pErrorIndex);
@@ -106,9 +108,12 @@ typedef struct tConnInfoStruct {
  *=============================================================================================*/
 Bool GetLocalChatConnectionAddress(AsciiString serverName, UnsignedShort serverPort, UnsignedInt& localIP)
 {
-// GeneralsX @build BenderAI 13/02/2026 SNMP network diagnostics not needed on Linux (GameSpy online services dead 2013)
 #ifndef _WIN32
-	return false;  // Linux: Stub - LAN multiplayer doesn't need SNMP TCP connection tracking
+	// GenOnline @fix bobtista 29/04/2026 The Win path probes
+	// SNMP MIB-II to discover which interface is talking to the chat server;
+	// non-Win builds skip this lookup and let networking pick a default.
+	(void)serverName; (void)serverPort; (void)localIP;
+	return false;
 #else
 	/*
 	** Local defines.

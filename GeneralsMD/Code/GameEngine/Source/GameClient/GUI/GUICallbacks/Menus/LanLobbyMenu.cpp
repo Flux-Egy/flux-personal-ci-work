@@ -53,6 +53,9 @@
 #include "GameClient/ShellHooks.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/GameInfoWindow.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineLanLobby.h"
+#endif
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/GadgetTextEntry.h"
@@ -62,6 +65,9 @@
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/LANGameInfo.h"
+#if defined(GENONLINE)
+#include "GameClient/GenOnlineUIKit.h"
+#endif
 
 Bool LANisShuttingDown = false;
 Bool LANbuttonPushed = false;
@@ -347,6 +353,11 @@ static void playerTooltip(GameWindow *window,
 
 	// GeneralsX @bugfix BenderAI 12/02/2026 - Cast via uintptr_t for 64-bit compatibility
 	UnsignedInt playerIP = static_cast<UnsignedInt>(reinterpret_cast<uintptr_t>(GadgetListBoxGetItemData( window, row, col )));
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 14/12/2026 The tooltip of the player list can fire after the LAN lobby shut down.
+	if (TheLAN == nullptr)
+		return;
+#endif
 	LANPlayer *player = TheLAN->LookupPlayer(playerIP);
 	if (!player)
 	{
@@ -416,6 +427,10 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 	buttonJoin = TheWindowManager->winGetWindowFromId( nullptr, buttonJoinID );
 	buttonDirectConnect = TheWindowManager->winGetWindowFromId( nullptr, buttonDirectConnectID );
 	buttonEmote = TheWindowManager->winGetWindowFromId( nullptr,buttonEmoteID  );
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The player name label wrapped in its narrow cell and lost both lines to the title band, the small section label fits on one line.
+	GenOnlineMakeKitSectionLabel( TheWindowManager->winGetWindowFromId( parentLanLobby, TheNameKeyGenerator->nameToKey( "LanLobbyMenu.wnd:StaticTextPlayerName" ) ) );
+#endif
 	staticToolTip = TheWindowManager->winGetWindowFromId( nullptr, staticToolTipID );
 	textEntryPlayerName = TheWindowManager->winGetWindowFromId( nullptr, textEntryPlayerNameID );
 	textEntryChat = TheWindowManager->winGetWindowFromId( nullptr, textEntryChatID );
@@ -515,6 +530,9 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 	//TheWindowManager->winSetFocus( parentLanLobby );
 	TheWindowManager->winSetFocus( textEntryChat );
 	CreateLANGameInfoWindow(staticTextGameInfo);
+#if defined(GENONLINE)
+	GenOnlineLanLobbyInit(textEntryPlayerName, listboxGames, listboxPlayers, listboxChatWindow, textEntryChat, buttonEmote);
+#endif
 
 	//TheShell->showShellMap(FALSE);
 	//shellmapOn = FALSE;
@@ -579,6 +597,9 @@ void LanLobbyMenuShutdown( WindowLayout *layout, void *userData )
 	prefs.write();
 
 	DestroyGameInfoWindow();
+#if defined(GENONLINE)
+	GenOnlineLanLobbyShutdown();
+#endif
 	// hide menu
 	//layout->hide( TRUE );
 
@@ -761,7 +782,11 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 
 					if (rowSelected >= 0)
 					{
+#if defined(GENONLINE)
+						LANGameInfo * theGame = GenOnlineLanGameAtRow(listboxGames, rowSelected);
+#else
 						LANGameInfo * theGame = TheLAN->LookupGameByListOffset(rowSelected);
+#endif
 						if (theGame)
 						{
 							TheLAN->RequestGameJoin(theGame);
@@ -784,7 +809,11 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 						HideGameInfoWindow(TRUE);
 						break;
 					}
+#if defined(GENONLINE)
+					LANGameInfo * theGame = GenOnlineLanGameAtRow(listboxGames, rowSelected);
+#else
 					LANGameInfo * theGame = TheLAN->LookupGameByListOffset(rowSelected);
+#endif
 					if (theGame)
 						RefreshGameInfoWindow(theGame, theGame->getName());
 					else
@@ -835,7 +864,11 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 
 					if (rowSelected >= 0)
 					{
+#if defined(GENONLINE)
+						LANGameInfo * theGame = GenOnlineLanGameAtRow(listboxGames, rowSelected);
+#else
 						LANGameInfo * theGame = TheLAN->LookupGameByListOffset(rowSelected);
+#endif
 						if (theGame)
 						{
 							TheLAN->RequestGameJoin(theGame);

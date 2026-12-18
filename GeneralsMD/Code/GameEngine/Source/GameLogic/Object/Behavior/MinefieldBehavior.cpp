@@ -45,6 +45,8 @@
 #include "GameLogic/Module/AutoHealBehavior.h"
 #include "GameLogic/Weapon.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 // detonation never puts our health below this, since we probably auto-regen
 const Real MIN_HEALTH = 0.1f;
@@ -157,7 +159,7 @@ UpdateSleepTime MinefieldBehavior::calcSleepTime()
 	// about it (that is, when our creator dies)
 	//
 	if (m_regenerates && d->m_stopsRegenAfterCreatorDies)
-		sleepTime = min( sleepTime, m_nextDeathCheckFrame - now );
+		sleepTime = std::min( m_nextDeathCheckFrame - now, sleepTime );
 
 	// if we don't want to sleep forever, prevent 0 frame sleeps
 	if( sleepTime == 0 )
@@ -218,7 +220,12 @@ UpdateSleepTime MinefieldBehavior::update()
 			continue;
 
 		if (TheGameLogic->findObjectByID(m_immunes[i].id) == nullptr ||
+#if defined(GENONLINE)
+				// GenOnline @bugfix arcticdolphin 16/12/2026 The immunity lasts two base frames after the last touch.
+				now > m_immunes[i].collideTime + ConvertBaseFramesToFrames(2))
+#else
 				now > m_immunes[i].collideTime + 2)
+#endif
 		{
 			//DEBUG_LOG(("expiring an immunity %d",m_immunes[i].id));
 			m_immunes[i].id = INVALID_ID;	// he's dead, jim.

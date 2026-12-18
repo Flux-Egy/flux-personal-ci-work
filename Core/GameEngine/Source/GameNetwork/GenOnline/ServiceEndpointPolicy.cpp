@@ -127,16 +127,71 @@ std::vector<std::string> BootstrapRoutes(const std::string& environment, const S
 	return {"https://api.generals.online", "https://api.go.oldanal.com", "https://api.go.killtoll.dad", "https://api.go.youbantoo.club"};
 }
 
+std::vector<std::string> MatchDataProxyHosts()
+{
+	// The mirror domains of the services, as for the API routes above.
+	return {"matchdata.go.oldanal.com", "matchdata.go.killtoll.dad", "matchdata.go.youbantoo.club"};
+}
+
+std::string ThroughMatchDataProxy(const std::string& signedURL, const std::string& proxyHost)
+{
+	static const std::string scheme = "https://";
+	if (proxyHost.empty() || signedURL.compare(0, scheme.size(), scheme) != 0)
+		return {};
+	const size_t pathStart = signedURL.find('/', scheme.size());
+	if (pathStart == std::string::npos)
+		return {};
+	// the proxies forward the match data buckets of live and test, and refuse everything else
+	const std::string path = signedURL.substr(pathStart);
+	static const std::string bucketPrefix = "/genonline-matchdata-";
+	if (path.compare(0, bucketPrefix.size(), bucketPrefix) != 0)
+		return {};
+	return scheme + proxyHost + path;
+}
+
+static const char* const LIVE_SIGN_IN_HOST = "https://login.generals.online";
+
 std::string SignInIssuer(const std::string& origin)
 {
-	// Live issues its tokens from its sign-in host, every other service issues them from its own origin.
+	// Live issues its tokens from its sign-in host, test from its main route, every other service from its own origin.
 	ServiceConnectionSettings automatic;
-	for (const std::string& route : BootstrapRoutes("live", automatic))
+	for (const std::string environment : {"live", "test"})
 	{
-		if (route == origin)
-			return "https://login.generals.online";
+		const std::vector<std::string> routes = BootstrapRoutes(environment, automatic);
+		if (std::find(routes.begin(), routes.end(), origin) != routes.end())
+			return environment == "live" ? LIVE_SIGN_IN_HOST : routes.front();
 	}
 	return origin;
+}
+
+std::vector<std::string> SignInHosts(const std::string& origin)
+{
+	const std::string issuer = SignInIssuer(origin);
+	// A mirror route tries the sign-in through its own host first. A live mirror forwards /login to the live sign-in host.
+	std::string mirror;
+	if (issuer == LIVE_SIGN_IN_HOST)
+	{
+		static const std::string livePrefix = "api.go.";
+		if (RouteHost(origin).compare(0, livePrefix.size(), livePrefix) == 0)
+			mirror = origin + "/login";
+	}
+	else if (issuer != origin)
+		mirror = origin;
+	if (mirror.empty())
+		return {issuer};
+	return {mirror, issuer};
+}
+
+std::string SignInDiscoveryURL(const std::string& signInHost)
+{
+	return signInHost + "/.well-known/openid-configuration";
+}
+
+std::string ThroughSignInHost(const std::string& endpoint, const std::string& issuer, const std::string& signInHost)
+{
+	if (endpoint.compare(0, issuer.size() + 1, issuer + "/") != 0)
+		return endpoint;
+	return signInHost + endpoint.substr(issuer.size());
 }
 
 std::string RouteHost(const std::string& route)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Lib/BaseType.h"
+#include "Common/AsciiString.h"
 #include "Common/UnicodeString.h"
 
 #include <string>
@@ -54,8 +55,16 @@ void GenOnlineShowPlayerCard(const GenOnlinePlayerCardInfo &info, Int left, Int 
 void GenOnlineShowPlayerCardNow(const GenOnlinePlayerCardInfo &info, Int left, Int top, Int right, Int bottom);
 void GenOnlineHidePlayerCard();
 // Shows the hover card of a lobby game in the same place and style as the card of a player: a title, a subtitle and lines.
+// Shows the hover card of a map in the same place and style: its name, its players, its preview with the start positions and
+// the supply and tech icons, and the icon counts. An empty map name lets a shown map card hide.
+void GenOnlineShowMapCard(const AsciiString &mapName, Int left, Int top, Int right, Int bottom);
 void GenOnlineShowGameCard(int64_t gameID, const UnicodeString &title, const UnicodeString &subtitle, const UnicodeString &detail, const Image *map,
 	const std::vector<GenOnlineProfileLine> &lines, Int left, Int top, Int right, Int bottom);
+
+// Draws the card of a player without a frame as the header of a player menu and returns its height, where a paint of FALSE only measures
+// and the width is at least GenOnlinePlayerCardHeaderWidth().
+Int GenOnlineDrawPlayerCardHeader(const GenOnlinePlayerCardInfo &info, Int left, Int top, Int width, Bool paint);
+Int GenOnlinePlayerCardHeaderWidth();
 
 // TRUE while the hover card is drawn, which starts once its show delay passed.
 Bool GenOnlinePlayerCardShown();

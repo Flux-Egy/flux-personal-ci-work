@@ -46,6 +46,9 @@ public:
 
 	// File operations
 	virtual ArchiveFile * openArchiveFile(const Char *filename) override;
+#if defined(GENONLINE)
+	virtual ArchiveFile * newArchiveFile(const AsciiString& name, const AsciiString& path) override;
+#endif
 	virtual void closeArchiveFile(const Char *filename) override;
 	virtual void closeAllFiles() override;															///< Close all files associated with ArchiveFiles
 

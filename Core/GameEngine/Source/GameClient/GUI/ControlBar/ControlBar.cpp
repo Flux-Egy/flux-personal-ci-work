@@ -1126,7 +1126,7 @@ ControlBar::ControlBar()
 	m_animateWindowManager = nullptr;
 	m_generalsScreenAnimate = nullptr;
 	m_animateWindowManagerForGenShortcuts = nullptr;
-	m_flash = FALSE;
+	m_commandFlashTimeAccumulator = 0.0f;
 	m_toggleButtonUpIn = nullptr;
 	m_toggleButtonUpOn = nullptr;
 	m_toggleButtonUpPushed = nullptr;
@@ -1579,6 +1579,14 @@ void ControlBar::reset()
 		m_animateDownWindow = nullptr;
 	}
 
+	for( size_t i = 0; i < ARRAY_SIZE(m_commandWindows); ++i )
+	{
+		if( m_commandWindows[ i ] )
+		{
+			GadgetButtonSetData( m_commandWindows[ i ], nullptr );
+		}
+	}
+
 	// Remove any overridden sets.
 	CommandSet *set, *nextSet;
 	set = m_commandSets;
@@ -1606,6 +1614,8 @@ void ControlBar::reset()
 		if (button == m_commandButtons) {
 			possibleAdjustment = TRUE;
 		}
+
+		button->setFlashCount(0);
 
 		Overridable *stillValid = button->deleteOverrides();
 		if (stillValid == nullptr && possibleAdjustment) {
@@ -1828,11 +1838,19 @@ void ControlBar::update()
 	}
 
 
-	// check flashing
-	if( m_flash )
+	// TheSuperHackers @tweak bobtista 12/11/2026 Flash on a wall-clock cycle so the rate is independent of render frame rate and logic time scale.
+	const Real flashIntervalSeconds = 10.0f / (Real)BaseFps;
+	m_commandFlashTimeAccumulator += TheFramePacer->getUpdateTime();
+	const Bool flashStep = m_commandFlashTimeAccumulator >= flashIntervalSeconds;
+	while( m_commandFlashTimeAccumulator >= flashIntervalSeconds )
+	{
+		m_commandFlashTimeAccumulator -= flashIntervalSeconds;
+	}
+
+	if( flashStep )
 	{
 		// go through all the command buttons to see which one needs to flash
-		for( Int i = 0; i < MAX_COMMANDS_PER_SET; ++i )
+		for( size_t i = 0; i < ARRAY_SIZE(m_commandWindows); ++i )
 		{
 			GameWindow *button = m_commandWindows[ i ];
 			if( button != nullptr)
@@ -1840,7 +1858,7 @@ void ControlBar::update()
 				const CommandButton *commandButton = (const CommandButton *)GadgetButtonGetData(button);
 				if( commandButton != nullptr )
 				{
-					if( commandButton->getFlashCount() > 0 && TheGameClient->getFrame() % 10 == 0 )
+					if( commandButton->getFlashCount() > 0 )
 					{
 						if( commandButton->getFlashCount() % 2 == 0 )
 						{
@@ -1851,10 +1869,6 @@ void ControlBar::update()
 						{
 							commandButton->setFlashCount(commandButton->getFlashCount() - 1);
 							button->winClearStatus( WIN_STATUS_FLASHING );
-							if( commandButton->getFlashCount() == 0 )
-							{
-								setFlash( FALSE );
-							}
 						}
 					}
 				}
@@ -2520,7 +2534,19 @@ void ControlBar::switchToContext( ControlBarContext context, Drawable *draw )
 	// save a pointer for the currently selected drawable
 	m_currentSelectedDrawable = draw;
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 10/12/2026 A selection change leaves the keyboard with a focused text field so typed letters never reach the hotkeys.
+	GameWindow *focus = TheWindowManager->winGetFocus();
+	Bool typing = focus != nullptr && BitIsSet( focus->winGetStyle(), GWS_ENTRY_FIELD );
+	// GenOnline @bugfix arcticdolphin 10/12/2026 A field inside a context parent is hidden by the switch without a focus loss message so it releases focus here.
+	for( GameWindow *owner = focus; typing && owner; owner = owner->winGetParent() )
+		for( Int i = 0; i < NUM_CONTEXT_PARENTS; ++i )
+			if( m_contextParent[ i ] == owner )
+				typing = FALSE;
+	if (!typing && IsInGameChatActive() == FALSE && TheGameLogic && !TheGameLogic->isInShellGame()) {
+#else
 	if (IsInGameChatActive() == FALSE && TheGameLogic && !TheGameLogic->isInShellGame()) {
+#endif
 		TheWindowManager->winSetFocus( nullptr );
 	}
 

@@ -133,8 +133,8 @@ public:
 		MSG_RAW_MOUSE_WHEEL,												///< (Real spin, + is away, - is toward user)
 		MSG_RAW_MOUSE_END,
 
-		MSG_RAW_KEY_DOWN,														///< (KeyDefType) the given key was pressed (uses Microsoft VK_ codes)
-		MSG_RAW_KEY_UP,															///< (KeyDefType) the given key was released
+		MSG_RAW_KEY_DOWN,														///< (KeyDefType, KeyState) the given key was pressed
+		MSG_RAW_KEY_UP,															///< (KeyDefType, KeyState) the given key was released
 
 		// Refined Mouse messages
 		// NOTE: All processing should attempt to use these refined mouse messages, rather than the
@@ -455,6 +455,8 @@ public:
 
 		MSG_META_PLACE_BEACON,
 		MSG_META_REMOVE_BEACON,
+		MSG_META_BEGIN_PING_WHEEL,							///< Open the map ping selector
+		MSG_META_END_PING_WHEEL,								///< Close the map ping selector and send the selected ping
 
 		MSG_END_META_MESSAGES,											///< Marker to delineate "meta" messages
 
@@ -618,9 +620,10 @@ public:
 		MSG_SET_REPLAY_CAMERA,											///< Track camera pos for replays
 		MSG_SELF_DESTRUCT,													///< Destroys a player's units (for copy protection or to quit to observer)
 		MSG_CREATE_FORMATION,												///< Creates a formation.
-		MSG_LOGIC_CRC,															///< CRC from the logic passed around in a network game :)
-		MSG_SET_MINE_CLEARING_DETAIL,								///< CRC from the logic passed around in a network game :)
-		MSG_ENABLE_RETALIATION_MODE,								///< Turn retaliation mode on or off.
+		MSG_LOGIC_CRC,															///< CRC from the logic passed around in a network game
+		MSG_SET_MINE_CLEARING_DETAIL,								///< Order selected unit(s) to clear mines
+		MSG_ENABLE_RETALIATION_MODE,								///< Turn retaliation mode on or off. Added in Zero Hour
+		MSG_PING_LOCATION,													///< (location, UiPingType) place a map ping visible to allies and observers
 
 		MSG_BEGIN_DEBUG_NETWORK_MESSAGES = 1900,		///< network messages that exist only in debug/internal builds. all grouped separately.
 

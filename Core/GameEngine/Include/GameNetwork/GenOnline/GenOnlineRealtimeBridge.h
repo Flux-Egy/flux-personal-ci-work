@@ -56,7 +56,12 @@ bool UtcTextToLocalTime(const std::string& strTime, _SYSTEMTIME& localTime);
 // Sets the time of a chat line to the local minute it was sent, or to now for a live line or a time that does not parse.
 void FillChatTime(GenOnlineChatLineParts& parts, const GenOnlineRealtime::ChannelChatLine& line);
 
+// Signed out, the permissions and client features come from the permission ticket of the last sign-in until it expires.
 bool HasPermission(const char* szPermission);
+// Asks the service for a new permission ticket and saves it with the login.
+void FetchPermissionTicket();
+// Drops the saved permission ticket, called whenever the saved login is forgotten.
+void ForgetPermissionTicket();
 
 // Keeps the name, name tag and badges of every member the service sends, so any view of a user can show its name, role and Name#tag.
 void RememberMember(const GenOnlineRealtime::Member& member);
@@ -103,11 +108,16 @@ typedef std::function<void(const GenOnlineRealtime::RestOutcome&)> RestCallback;
 // Calls a REST endpoint on the service origin with the access token of the session. path starts with /api/v1
 // and body is JSON or empty. Without a session or a service route the callback gets an undelivered outcome.
 // A standby answer sends the call again after STANDBY_RETRY_DELAY_MS for up to STANDBY_RETRY_WINDOW_MS, without counting as a send.
+// A refused access token is renewed once and the call is sent again with the new one.
 void CallRest(RestMethod method, const std::string& path, const std::string& body, RestCallback callback);
 
 // Calls an endpoint that is safe to repeat. A failure that RestRetryDelayMs retries sends the call again
 // after its delay, and the callback gets the last outcome. A retry is dropped when the signed in user changes.
 void CallRestWithRetry(RestMethod method, const std::string& path, const std::string& body, RestCallback callback);
+
+// Calls an endpoint whose loss the player does not notice. The call is not sent while the service refuses the access token,
+// so a match that outlives its sign-in does not repeat refused calls until it ends.
+void CallRestBestEffort(RestMethod method, const std::string& path, const std::string& body, RestCallback callback);
 
 typedef std::function<void(bool bSuccess, int statusCode, std::string strBody, HTTPRequest* pRequest)> HTTPDoneCallback;
 typedef std::function<void(HTTPDoneCallback)> HTTPSendFunction;

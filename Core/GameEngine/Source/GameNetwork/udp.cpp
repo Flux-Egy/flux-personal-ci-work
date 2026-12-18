@@ -39,6 +39,10 @@
 #include <jni.h>
 #endif
 
+#ifdef _WIN32
+typedef int socklen_t;
+#endif
+
 
 //-------------------------------------------------------------------------
 
@@ -48,6 +52,13 @@
 
 AsciiString GetWSAErrorString( Int error )
 {
+#ifndef _WIN32
+	// GenOnline @fix bobtista 09/06/2026 The WSA* error names are Windows-only; on
+	// other platforms socket errors are POSIX errno values, so report those instead.
+	AsciiString ret;
+	ret.format("%s (%d)", strerror(error), error);
+	return ret;
+#else
 	switch (error)
 	{
 		CASE(WSABASEERR)
@@ -110,6 +121,7 @@ AsciiString GetWSAErrorString( Int error )
 		}
 	}
 	return AsciiString::TheEmptyString; // will not be hit, ever.
+#endif
 }
 
 #undef CASE
@@ -188,7 +200,11 @@ Int UDP::Bind(UnsignedInt IP,UnsignedShort Port)
   }
 
 // GeneralsX @bugfix BenderAI 13/02/2026 Use socklen_t for POSIX socket functions (fighter19 pattern)
-socklen_t namelen=sizeof(addr);
+  socklen_t namelen=sizeof(addr);
+  getsockname(fd, (struct sockaddr *)&addr, &namelen);
+
+  myIP=ntohl(addr.sin_addr.s_addr);
+  myPort=ntohs(addr.sin_port);
   retval=SetBlocking(FALSE);
   if (retval==-1)
     fprintf(stderr,"Couldn't set nonblocking mode!\n");
@@ -280,7 +296,7 @@ Int UDP::Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from)
 
   if (from!=nullptr)
   {
-    retval=recvfrom(fd,(char *)msg,len,0,(struct sockaddr *)from,&alen);
+    retval=recvfrom(fd,(char *)msg,len,0,(struct sockaddr *)from,(socklen_t *)&alen);
     #ifdef _WIN32
     if (retval == SOCKET_ERROR)
 		{
@@ -538,7 +554,7 @@ int UDP::GetInputBuffer()
    socklen_t len=sizeof(int);
 
    retval=getsockopt(fd,SOL_SOCKET,SO_RCVBUF,
-     (char *)&arg,&len);
+     (char *)&arg,(socklen_t *)&len);
    return(arg);
 }
 
@@ -550,7 +566,7 @@ int UDP::GetOutputBuffer()
    socklen_t len=sizeof(int);
 
    retval=getsockopt(fd,SOL_SOCKET,SO_SNDBUF,
-     (char *)&arg,&len);
+     (char *)&arg,(socklen_t *)&len);
    return(arg);
 }
 

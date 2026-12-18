@@ -1,7 +1,9 @@
 set(UTILITY_SRC
+    Utility/algorithm_adapter.h
     Utility/compat.h
     Utility/CppMacros.h
     Utility/endian_compat.h
+    Utility/erase_adapter.h
     Utility/fstream_adapter.h
     Utility/hash_map_adapter.h
     Utility/interlocked_adapter.h

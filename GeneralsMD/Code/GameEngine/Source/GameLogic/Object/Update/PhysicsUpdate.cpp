@@ -86,11 +86,14 @@ const Real STUN_RELIEF_EPSILON = 0.5f;
 
 #include "Common/CRCDebug.h"
 
+#include <Utility/algorithm_adapter.h>
+
 #if !(defined(_MSC_VER) && defined(_M_IX86))
 void gxPhysNote(Char kind, UnsignedInt id, const Real *values, Int count);
 #endif
 
-const Int MOTIVE_FRAMES = static_cast<float>(LOGICFRAMES_PER_SECOND) / 3;
+
+const Int MOTIVE_FRAMES = LOGICFRAMES_PER_SECOND / 3;
 
 #define SLEEPY_PHYSICS
 
@@ -416,7 +419,7 @@ void PhysicsBehavior::applyForce( const Coord3D *force )
 void PhysicsBehavior::applyShock( const Coord3D *force )
 {
 	Coord3D resistedForce = *force;
-	resistedForce.scale( 1.0f - min( 1.0f, max( 0.0f, getPhysicsBehaviorModuleData()->m_shockResistance ) ) );
+	resistedForce.scale( 1.0f - std::min( std::max( getPhysicsBehaviorModuleData()->m_shockResistance, 0.0f ), 1.0f ) );
 #if defined(GENONLINE)
     resistedForce.scale(1.0f / (Real)LOGICFRAMES_PER_BASEFRAME);
 #else
@@ -597,8 +600,8 @@ Bool PhysicsBehavior::handleBounce(Real oldZ, Real newZ, Real groundZ, Coord3D* 
 
 		const Real DAMPING = 0.7f;
 #if defined(GENONLINE)
-		// GenOnline @bugfix arcticdolphin 09/12/2026 The ground damping applies once per base frame.
-		applyYPRDamping(ConvertBaseFrameFactorToFrameFactor(DAMPING));
+		// GenOnline @bugfix arcticdolphin 16/12/2026 An impact damps the spin once per bounce at every frame rate, and resting on the ground damps it once per base frame.
+		applyYPRDamping(desiredAccelZ > 0.0f ? DAMPING : ConvertBaseFrameFactorToFrameFactor(DAMPING));
 #else
 		applyYPRDamping(DAMPING);
 #endif

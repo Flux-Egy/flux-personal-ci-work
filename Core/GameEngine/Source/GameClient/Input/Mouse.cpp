@@ -55,6 +55,8 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptEngine.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
 Mouse *TheMouse = nullptr;
@@ -708,6 +710,14 @@ void Mouse::update()
 }
 
 #if defined(GENONLINE)
+const MouseIO *Mouse::processLoadScreenEvent(Int index)
+{
+	if (index < 0 || index >= m_eventsThisFrame)
+		return nullptr;
+	processMouseEvent(index);
+	return &m_currMouse;
+}
+
 //-------------------------------------------------------------------------------------------------
 /** Release all buttons without an event, so no click or drag is created for a release the OS ate */
 //-------------------------------------------------------------------------------------------------
@@ -1246,8 +1256,8 @@ void Mouse::drawTooltip()
 		m_tooltipDisplayString->getSize(&width,&height);
 #if defined(GENONLINE)
 		// GenOnline @tweak arcticdolphin 08/11/2026 Keep the text clear of the box edges, scaled with the display height
-		const Int padX = max(2, (Int)REAL_TO_INT_CEIL(3.0f * TheDisplay->getHeight() / 600.0f));
-		const Int padY = max(1, (Int)REAL_TO_INT_CEIL(2.0f * TheDisplay->getHeight() / 600.0f));
+		const Int padX = std::max(2, (Int)REAL_TO_INT_CEIL(3.0f * TheDisplay->getHeight() / 600.0f));
+		const Int padY = std::max(1, (Int)REAL_TO_INT_CEIL(2.0f * TheDisplay->getHeight() / 600.0f));
 #endif
 		xPos = m_currMouse.pos.x + 20;
 		yPos = m_currMouse.pos.y;// + 20;
@@ -1293,7 +1303,7 @@ void Mouse::drawTooltip()
 		// which does not run for a finger.
 		if (m_hasTouchTooltipAnchor)
 			m_highlightPos = width + 15;
-		Int boxWidth = (m_tooltipAnimateBackground)?(min(width, m_highlightPos)):width;
+		Int boxWidth = (m_tooltipAnimateBackground)?(std::min(m_highlightPos, width)):width;
 
 #define GMC(x) GameMakeColor(x.red, x.green, x.blue, x.alpha)
 #define COLOR(x) GMC(m_tooltipColor##x)
@@ -1463,6 +1473,10 @@ Int Mouse::getCursorIndex(const AsciiString& name)
 		"ParticleUplinkCannon",
 #if defined(GENONLINE)
 		"Hand",
+		"Text",
+		"MoveShell",
+		"ResizeHorizontal",
+		"ResizeVertical",
 #endif
 
 	};

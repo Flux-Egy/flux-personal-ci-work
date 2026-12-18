@@ -193,12 +193,6 @@ public:
 
 	Bool createDirectory(AsciiString directory); ///< create a directory of the given name.
 
-	static AsciiString normalizePath(const AsciiString& path);	///< normalizes a file path. The path can refer to a directory. File path must be absolute, but does not need to exist. Returns an empty string on failure.
-	static Bool isPathInDirectory(const AsciiString& testPath, const AsciiString& basePath);	///< determines if a file path is within a base path. Both paths must be absolute, but do not need to exist.
-
-	static bool removeExtension(AsciiString& path);
-	static bool removeExtension(UnicodeString& path);
-
 #if defined(GENONLINE)
 	/// GeneralsX @feature Flux Build 05/12/2026 GO port: loose files of the game folder that match are treated as if they did not exist:
 	/// not opened, not found, not listed. Files that are written and files outside the game folder are not affected.
@@ -206,7 +200,29 @@ public:
 	const PathExcludeList& getExcludedPaths() const { return m_excludedPaths; }
 	/// TRUE when the file this name opens comes from the GO menu layouts of the genonline_ archives, not from a loose file or another archive
 	Bool isGenOnlineMenuFile(const Char *filename) const;
+	/// Forgets which files exist. Mounting or unmounting an archive after init makes the remembered answers wrong.
+	void clearFileExistCache();
 #endif
+	static AsciiString normalizePath(const AsciiString& path);	///< normalizes a file path. The path can refer to a directory. File path must be absolute, but does not need to exist. Returns an empty string on failure.
+	static Bool isPathInDirectory(const AsciiString& testPath, const AsciiString& basePath);	///< determines if a file path is within a base path. Both paths must be absolute, but do not need to exist.
+
+	static bool removeExtension(AsciiString& path);
+	static bool removeExtension(UnicodeString& path);
+
+	static AsciiString normalizePathSeparators(const AsciiString& path);	///< converts game-data path separators to the native separator.
+
+	/// Appends the native separator to nonempty paths unless either separator is already at the end.
+	/// Existing separators are not converted.
+	static void ensureTrailingPathSeparatorInPath(AsciiString& path);
+
+	/// Writes the key form of a path: lowercase ascii with every run of separators as one backslash,
+	/// except that on Windows the separator pair at the start of a UNC or device path stays a pair.
+	/// Two paths refer to the same game file exactly when their keys are equal.
+	/// Returns FALSE and writes an empty key if the key does not fit.
+	static Bool makePathKey(Char* key, size_t keySize, const Char* path);
+
+	/// Compares the key forms of two paths like strcmp, without building them.
+	static Int comparePath(const Char* a, const Char* b);
 
 protected:
 #if defined(GENONLINE)

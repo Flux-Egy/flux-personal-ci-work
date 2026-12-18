@@ -169,6 +169,12 @@ public:
 	}
 	/// TRUE when the archive providing this file is a GO UI data pack (genonline_*.big)
 	Bool isGenOnlineMenuFile(const AsciiString& filename) const;
+	/// Where an archived file lies on disk: the archive file that holds it, and its place in that file.
+	Bool findFileOnDisk(const AsciiString& filename, AsciiString* diskPath, UnsignedInt* offset, UnsignedInt* size) const;
+	/// Replaces the archive of the loaded map and takes ownership of the new one. nullptr only unmounts.
+	void mountMapArchive(ArchiveFile* archive);
+	/// Creates an empty ArchiveFile backed by the active filesystem implementation.
+	virtual ArchiveFile* newArchiveFile(const AsciiString& name, const AsciiString& path) { (void)name; (void)path; return nullptr; }
 #endif
 
 protected:
@@ -185,6 +191,12 @@ protected:
 
 	virtual void loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool overwrite = FALSE, Bool sortedByName = FALSE);	///< load the archive file's header information and apply it to the global archive directory tree. sortedByName inserts by archive filename order (the addon-number convention), ignoring overwrite.
 
+#if defined(GENONLINE)
+	void removeUnmountedFiles(ArchivedDirectoryInfo& dirInfo, const std::vector<ArchiveFile*>& unmounted);
+	ArchiveFile* m_mapArchive = nullptr;	///< the archive of the loaded map
+	ArchiveFile* m_retiredMapArchive = nullptr;	///< the map archive before it, kept for one more map because a stream may still read it
+	mutable FastCriticalSectionClass m_directoryMutex;	///< the texture load thread looks files up while a map archive is mounted
+#endif
 	ArchiveFileMap m_archiveFileMap;
 	ArchivedDirectoryInfo m_rootDirectory;
 	std::vector<AsciiString> m_managedModArchives; ///< mounted by loadManagedMods, lowest priority first

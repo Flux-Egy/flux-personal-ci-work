@@ -25,6 +25,7 @@
 #pragma once
 
 #include "Lib/BaseType.h"
+#include <limits>
 #include "Common/MessageStream.h"
 
 static const Int WOL_NAME_LEN = 64;
@@ -104,8 +105,11 @@ static constexpr const Int MAX_UDP_PAYLOAD = 1194;
 #else
 
 static constexpr const Int MAX_SLOTS = MAX_PLAYER+1;
+
+static_assert(MAX_SLOTS <= std::numeric_limits<UnsignedByte>::digits, "ALL_SLOTS must fit in an UnsignedByte");
+static constexpr const UnsignedByte ALL_SLOTS = (1 << MAX_SLOTS) - 1;
 typedef UnsignedByte SlotMaskType;
-inline SlotMaskType AllSlotsMask() { return 0xff; }
+inline SlotMaskType AllSlotsMask() { return ALL_SLOTS; }
 
 // GeneralsX @feature Flux Build 28/11/2026 v2-network-overhaul: the sliding window of ConnectionStats (GeneralsOnline).
 static constexpr const Int NETWORK_STATS_WINDOW_MS = 10000;

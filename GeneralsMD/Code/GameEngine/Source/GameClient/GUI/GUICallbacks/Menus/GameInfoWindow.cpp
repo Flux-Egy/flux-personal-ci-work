@@ -108,15 +108,10 @@ void RefreshGameInfoWindow(GameInfo *gameInfo, UnicodeString gameName)
 	GadgetStaticTextSetText(staticTextGameName, ((LANGameInfo *)gameInfo)->getPlayerName(0));
 	// set the map name
 	UnicodeString map;
-	AsciiString asciiMap = gameInfo->getMap();
-	asciiMap.toLower();
-	// GeneralsX @bugfix Flux Build 13/11/2026 A host's map arrives as "Maps/x/x.map" on Android, official maps
-	// are cached as "maps\x\x.map": look the path up with either separator, and cut the fallback name at
-	// either separator too.
-	std::map<AsciiString, MapMetaData>::iterator it = TheMapCache->findMapByPath(asciiMap);
-	if (it != TheMapCache->end())
+	const MapMetaData *mapData = TheMapCache->findMap(gameInfo->getMap());
+	if (mapData != nullptr)
 	{
-		map = it->second.m_displayName;
+		map = mapData->m_displayName;
 	}
 	else
 	{

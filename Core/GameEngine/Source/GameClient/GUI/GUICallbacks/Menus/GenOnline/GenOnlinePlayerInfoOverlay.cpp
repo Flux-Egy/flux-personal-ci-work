@@ -31,6 +31,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/GenOnlineMenus.h"
+#include "GameNetwork/GenOnline/Provider/GenOnlineGameHooks.h"
 #include "GameClient/GenOnlineRankProgress.h"
 
 #include "Common/PlayerTemplate.h"
@@ -50,6 +51,7 @@
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/Display.h"
 #include "GameClient/MessageBox.h"
+#include "GameClient/GenOnlineMiniProfile.h"
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/GameSpy/PeerThread.h"
@@ -384,8 +386,11 @@ void GenOnlineInsertBattleHonor(GameWindow *list, const Image *image, Bool enabl
 	if(++column >= GadgetListBoxGetNumColumns(list))
 	{
 		column = 0;
+		// A spacer row above each honor row holds the extra data of its honors and keeps the rows evenly apart.
 		row = row + 1 + rowsToSkip;
-		rowsToSkip = max(rowsToSkip-1, 0);
+		rowsToSkip = std::max(rowsToSkip-1, 0);
+		GadgetListBoxAddEntryImage(list, NULL, row, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
+		++row;
 	}
 }
 
@@ -436,9 +441,6 @@ static void populateBattleHonors(const PSPlayerStats& stats, Int battleHonors, I
 	GenOnlineInsertBattleHonor(list, TheMappedImageCollection->findImageByName("Apocalypse"), BitIsSet(battleHonors, BATTLE_HONOR_APOCALYPSE),
 		BATTLE_HONOR_APOCALYPSE, row, column);
 
-	// create a spacer for row 2 and start the images on row 3
-	GadgetListBoxAddEntryImage(list, NULL, 2, 0, 10, 10, TRUE, GameMakeColor(255,255,255,255));
-	row = 3;
 
 	if (BitIsSet(battleHonors, BATTLE_HONOR_BLITZ5))
 	{
@@ -610,6 +612,13 @@ void GenOnlineGetPersona( const PSPlayerStats& stats, const Image **rankImage, c
 	*rankName = TheGameText->fetch(rankKey);
 
 	const Int favorite = GenOnlineGetFavoriteSide(stats);
+	// A player who plays Random most has the elite rank images.
+	if (rankPoints > 0 && favorite == 0)
+	{
+		if (const Image *image = lookupRankImage("Random", rank))
+			*rankImage = image;
+		return;
+	}
 	const PlayerTemplate *side = favorite > 0 && ThePlayerTemplateStore ? ThePlayerTemplateStore->getNthPlayerTemplate(favorite) : NULL;
 	if (rankPoints == 0 || side == NULL)
 		return;
@@ -797,7 +806,7 @@ void GenOnlinePopulatePlayerInfoWindows( AsciiString parentWindowName )
 			win = findWindow(parentWindow, parentWindowName, "StaticTextStreakValue");
 			if (win)
 			{
-				Int streak = max(stats.lossesInARow, stats.winsInARow);
+				Int streak = std::max(stats.lossesInARow, stats.winsInARow);
 				uStr.format(L"%d", streak);
 				GadgetStaticTextSetText(win, uStr);
 			}
@@ -894,48 +903,29 @@ void GenOnlinePopulatePlayerInfoWindows( AsciiString parentWindowName )
 				}
 			}
 
-			//calculate favorite side and rank overlay image
-			UnicodeString rankStr; //, sideStr, sideRankStr;
-			const PlayerTemplate* pPlayerTemplate = NULL;  //NULL == newbie
+			// The rank and general images come from the persona, so a player who plays Random most has the elite images here as on the other screens.
+			UnicodeString rankStr;
 			{
-				//search all stats for side favorite side (highest numGames)
-				Int mostGames = 0;
-				Int favorite = 0;
-				for (it = stats.games.begin(); it != stats.games.end(); ++it)
-				{
-					if (it->second >= mostGames)
-					{
-						mostGames = it->second;
-						favorite = it->first;
-					}
-				}
-				if (mostGames > 0)
-					pPlayerTemplate = ThePlayerTemplateStore->getNthPlayerTemplate(favorite);
-
-				//rank (ex: Corporal)
 				AsciiString rank;
 				rank.format("GUI:GSRank%d", currentRank);
 				rankStr = TheGameText->fetch(rank);
-
 			}
+			const Image *personaRankImage = NULL;
+			const Image *personaGeneralImage = NULL;
+			UnicodeString personaRankName;
+			GenOnlineGetPersona(stats, &personaRankImage, &personaGeneralImage, &personaRankName);
 
-			//rank image;  based on rank and primary faction (USA, China, GLA)
 			win = findWindow(parentWindow, parentWindowName, "WinRank");
 			if (win && TheRankPointValues)
-			{
-				if (rankPoints == 0 || pPlayerTemplate == NULL)
-					win->winSetEnabledImage(0, TheMappedImageCollection->findImageByName("NewPlayer"));
-				else
-					win->winSetEnabledImage(0, lookupRankImage(pPlayerTemplate->getBaseSide(), currentRank));
-				//x		win->setTooltipText(rankStr);  //ex: Corporal
-			}
+				win->winSetEnabledImage(0, personaRankImage);
 
-			//sub-faction overlay icon  (ex: Tank General, Toxin General, etc.)
+			// A player without a general image, a Random player among them, shows no general.
 			win = findWindow(parentWindow, parentWindowName, "FactionImage");
-			if (win && pPlayerTemplate && TheRankPointValues && rankPoints)
+			if (win)
 			{
-				win->winSetEnabledImage(0, pPlayerTemplate->getGeneralImage());
-				//x		win->setTooltipText( sideStr );  //ex: Toxin General
+				if (personaGeneralImage != NULL)
+					win->winSetEnabledImage(0, personaGeneralImage);
+				win->winHide(personaGeneralImage == NULL);
 			}
 
 			//favorite side and rank text (Ex: Tank Corporal)
@@ -1031,7 +1021,9 @@ void GenOnlinePlayerInfoOverlayInit( WindowLayout *layout, void *userData )
 	if(lookAtPlayerID == pAuthInterface->GetUserID())
 	{
 		//buttonbuttonOptions->winHide(FALSE);
-		buttonSetLocale->winHide(TRUE);
+		// The locale button of the GameSpy screen has no use online, so it switches the account on the own player info.
+		buttonSetLocale->winHide(FALSE);
+		buttonSetLocale->winSetText(UnicodeString(L"SWITCH ACCOUNT"));
 		buttonDeleteAccount->winHide(FALSE);
 		buttonDeleteAccount->winSetText(UnicodeString(L"LOGOUT"));
 		checkBoxAsianFont->winHide(TRUE);
@@ -1068,7 +1060,9 @@ void GenOnlinePlayerInfoOverlayInit( WindowLayout *layout, void *userData )
 		}
 	}
 
-	//TheWindowManager->winSetModal(parent);
+	// The popup takes the input and the hover of the screen behind it, so only the communicator stays usable over it.
+	GenOnlineHidePlayerCard();
+	TheWindowManager->winSetModal(parent);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1077,6 +1071,7 @@ void GenOnlinePlayerInfoOverlayInit( WindowLayout *layout, void *userData )
 void GenOnlinePlayerInfoOverlayShutdown( WindowLayout *layout, void *userData )
 {
 	// hide menu
+	TheWindowManager->winUnsetModal(parent);
 	layout->hide( TRUE );
 
 	parent = NULL;
@@ -1193,6 +1188,13 @@ WindowMsgHandledType GenOnlinePlayerInfoOverlaySystem( GameWindow *window, Unsig
 					//GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
 					GameSpyOpenOverlay( GSOVERLAY_BUDDY );
 				}
+				else if (controlID == buttonSetLocaleID && GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>() != nullptr
+					&& lookAtPlayerID == GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>()->GetUserID())
+				{
+					RefreshGameListBoxes();
+					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
+					GenOnlineSwitchAccount();
+				}
 				else if (controlID == buttonSetLocaleID)
 				{
 					RefreshGameListBoxes();
@@ -1206,7 +1208,7 @@ WindowMsgHandledType GenOnlinePlayerInfoOverlaySystem( GameWindow *window, Unsig
 					RefreshGameListBoxes();
 					GameSpyCloseOverlay( GSOVERLAY_PLAYERINFO );
 
-					MessageBoxYesNo(UnicodeString(L"Log Out"), UnicodeString(L"Are you sure you want to log out?"), messageBoxYes, NULL);
+					MessageBoxYesNo(UnicodeString(L"Log Out"), UnicodeString(L"Are you sure you want to log out? This PC forgets the account."), messageBoxYes, NULL);
 				}
 				else if (controlID == checkBoxAsianFontID)
 				{
@@ -1260,7 +1262,7 @@ static void messageBoxYes()
 			{
 				if (GenOnlineServicesManager::GetInstance() != nullptr)
 				{
-					GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::USER_LOGOUT);
+					GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::USER_LOGOUT);
 				}
 			});
 	}

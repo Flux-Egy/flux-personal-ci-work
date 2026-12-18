@@ -69,6 +69,8 @@
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/StealthUpdate.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 static Bool cannotPossiblyAttackObject( State *thisState, void* userData );
 
@@ -528,7 +530,7 @@ StateReturnType AIRappelState::onEnter()
 
 	AIUpdateInterface *ai = obj->getAI();
 	Real MAX_RAPPEL_RATE = WWMath::Fabs(TheGlobalData->m_gravity) * LOGICFRAMES_PER_SECOND * 2.5f;
-	m_rappelRate = -min(ai->getDesiredSpeed(), MAX_RAPPEL_RATE);
+	m_rappelRate = -std::min(MAX_RAPPEL_RATE, ai->getDesiredSpeed());
 
 	return STATE_CONTINUE;
 }
@@ -603,8 +605,8 @@ StateReturnType AIRappelState::update()
 					// Garrison doesn't have reserveDoor or exitDelay, so if we do nothing, everyone will appear on top
 					// of each other and get stuck inside each others' extent (except for the first guy).  So we'll
 					// scatter the start point around a little to make it better.
-					Real offset = min(obj->getGeometryInfo().getBoundingCircleRadius(),
-														bldg->getGeometryInfo().getBoundingCircleRadius());
+					Real offset = std::min(bldg->getGeometryInfo().getBoundingCircleRadius(),
+														obj->getGeometryInfo().getBoundingCircleRadius());
 					Real angle = GameLogicRandomValueReal( PI, 2*PI );//Downish.
 					Coord3D startPosition = *bldg->getPosition();
 					startPosition.x += offset * Cos( angle );
@@ -1547,7 +1549,12 @@ StateReturnType AIDeadState::update()
 		{
 			// we want 'em to stop, but looks wonky if they stop dead in their tracks in onEnter.
 			// this slows 'em down quickly
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The slowdown factor applies once per base frame.
+			const Real FACTOR = ConvertBaseFrameFactorToFrameFactor(0.8f);
+#else
 			const Real FACTOR = 0.8f;	// 0.8 ^ 30 == 0.012, so they slow to 4% of speed over 1 sec
+#endif
 			Real vel = phys->getVelocityMagnitude();
 			phys->scrubVelocity2D(vel * FACTOR);
 		}
@@ -2134,7 +2141,12 @@ StateReturnType AIMoveToState::update()
 			delta.z = m_goalPosition.z - ourPos.z;
 			Real mySpeed = obj->getPhysics()->getVelocityMagnitude();
 			Real goalSpeed = goalObj->getPhysics()->getVelocityMagnitude();
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The speed floor of the lead is a speed per base frame.
+			if (mySpeed<5.0f / (Real)LOGICFRAMES_PER_BASEFRAME) mySpeed = 5.0f / (Real)LOGICFRAMES_PER_BASEFRAME; // avoid divide by 0.
+#else
 			if (mySpeed<5.0f) mySpeed = 5.0f; // avoid divide by 0.
+#endif
 			Real leadDistance = (0.5*delta.length()) * goalSpeed / mySpeed;
 			Coord3D dir;
 			goalObj->getUnitDirectionVector3D(dir);
@@ -5257,7 +5269,6 @@ StateReturnType AIAttackFireWeaponState::onEnter()
 	}
 
 	obj->setStatus( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_IS_FIRING_WEAPON ) );
-	obj->preFireCurrentWeapon( getMachineGoalObject() );
 #if defined(GENONLINE)
 
 	// Each step of the aim and fire states takes one base frame, so the weapon is checked every two base frames at every logic frame rate.
@@ -5266,7 +5277,15 @@ StateReturnType AIAttackFireWeaponState::onEnter()
 		m_actFrame = TheGameLogic->getFrame() + LOGICFRAMES_PER_BASEFRAME;
 		if (m_actFrame < m_exitFrame + 2 * LOGICFRAMES_PER_BASEFRAME)
 			m_actFrame = m_exitFrame + 2 * LOGICFRAMES_PER_BASEFRAME;
+		// GenOnline @bugfix arcticdolphin 16/12/2026 The pre-attack delay starts when the weapon is ready on the frame this state acts, not on the next logic frame.
+		obj->preFireCurrentWeaponForFrame( getMachineGoalObject(), m_actFrame );
 	}
+	else
+	{
+		obj->preFireCurrentWeapon( getMachineGoalObject() );
+	}
+#else
+	obj->preFireCurrentWeapon( getMachineGoalObject() );
 #endif
 	return STATE_CONTINUE;
 }

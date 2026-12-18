@@ -23,8 +23,19 @@ bool NormalizeCustomEndpoint(const std::string& typed, std::string& origin, std:
 // The key the login token is stored under: one for every GO route, one per custom origin, empty when a custom server has no valid address
 std::string CredentialServerKey(const ServiceConnectionSettings& settings);
 std::vector<std::string> BootstrapRoutes(const std::string& environment, const ServiceConnectionSettings& settings);
+// The hosts that pass a signed match data upload on to its bucket unchanged, for players whose network cannot reach the bucket
+std::vector<std::string> MatchDataProxyHosts();
+// The signed upload URL with https and the proxy host in place of its scheme and host, the path and query byte for byte, empty
+// for a URL the proxies do not serve
+std::string ThroughMatchDataProxy(const std::string& signedURL, const std::string& proxyHost);
 // The token issuer the service at origin must announce, without a trailing slash
 std::string SignInIssuer(const std::string& origin);
+// The bases the game reaches the sign-in of the service at origin on, in order: the mirror route's own sign-in base, then the issuer
+std::vector<std::string> SignInHosts(const std::string& origin);
+// The discovery document on a base from SignInHosts
+std::string SignInDiscoveryURL(const std::string& signInHost);
+// An endpoint of the discovery document on the issuer moved to signInHost, any other endpoint unchanged
+std::string ThroughSignInHost(const std::string& endpoint, const std::string& issuer, const std::string& signInHost);
 std::string RouteHost(const std::string& route);
 // https and wss on the base host and port, http and ws instead when the base is http on a loopback host
 bool IsTrustedServiceURL(const std::string& url, const std::string& base, bool websocket);

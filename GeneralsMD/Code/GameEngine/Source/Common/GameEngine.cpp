@@ -51,6 +51,9 @@
 #include "Common/GXAdaptiveCap.h" // GeneralsX @performance Flux Build 17/11/2026 v1.4.5 12210
 #include "Common/GameEngine.h"
 #include "Common/GXReplayCheck.h"
+#if defined(GENONLINE)
+#include "Common/ExceptionDetails.h"
+#endif
 #include "Common/INI.h"
 #include "Common/INIException.h"
 #include "Common/MessageStream.h"
@@ -225,7 +228,15 @@ void AbortGeneralsOnlineStart(bool bAuth, const char* szDetail)
 	ClearGSMessageBoxes();
 	GSMessageBoxOk(UnicodeString(L"GeneralsOnline"), body, nullptr);
 }
+#else
+#include "Common/LocalApiReaders.h"
+#include "Common/LocalApiLive.h"
+#include "GameNetwork/GenOnline/GenOnlineMemoryLog.h"
+#include <chrono>
+#include "WW3D2/ww3d.h"
 #endif
+#include <Utility/algorithm_adapter.h>
+
 
 //-------------------------------------------------------------------------------------------------
 
@@ -498,6 +509,10 @@ static void gxBuildStampAnchor() {}
 
 void GameEngine::init()
 {
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The crash of an exception nothing catches says what it was and where it was thrown.
+	InstallExceptionThrowRecorder();
+#endif
 	try {
 		//create an INI object to use for loading stuff
 		INI ini;
@@ -1094,11 +1109,7 @@ void GameEngine::init()
 		//
 		if (TheMapCache && TheGlobalData->m_shellMapOn)
 		{
-			AsciiString lowerName = TheGlobalData->m_shellMapName;
-			lowerName.toLower();
-
-			MapCache::const_iterator it = TheMapCache->find(lowerName);
-			if (it == TheMapCache->end())
+			if (TheMapCache->findMap(TheGlobalData->m_shellMapName) == nullptr)
 			{
 				TheWritableGlobalData->m_shellMapOn = FALSE;
 			}
@@ -1132,7 +1143,12 @@ void GameEngine::init()
 	}
 	catch (...)
 	{
+#if defined(GENONLINE)
+		const std::string reason = "Uncaught Exception during initialization: " + DescribeCurrentException();
+		RELEASE_CRASH((reason.c_str()));
+#else
 		RELEASE_CRASH(("Uncaught Exception during initialization."));
+#endif
 	}
 
 	if(!TheGlobalData->m_playIntro)
@@ -1256,6 +1272,14 @@ Bool GameEngine::canUpdateRegularGameLogic(UnsignedInt logicTimeQueryFlags)
 #endif
 	if (useFastMode || gxUnlimited || logicTimeScaleFps >= maxRenderFps)
 	{
+#if defined(GENONLINE) && !defined(GENONLINE_NO_ADAPTIVE_QUALITY)
+		if (catchUpFrames > 1 && logicTimeScaleFps < (Int)RenderFpsPreset::UncappedFpsValue)
+		{
+			const Real targetFrameTime = 1.0f / logicTimeScaleFps;
+			const Real owed = TheFramePacer->getUpdateTime() - targetFrameTime;
+			m_logicTimeAccumulator = owed >= targetFrameTime ? std::min(owed, targetFrameTime * (catchUpFrames - 1)) : 0.0f;
+		}
+#endif
 		// Logic time scale is uncapped or larger equal Render FPS. Update straight away.
 		return true;
 	}
@@ -1264,7 +1288,14 @@ Bool GameEngine::canUpdateRegularGameLogic(UnsignedInt logicTimeQueryFlags)
 		// TheSuperHackers @tweak xezon 06/08/2025
 		// The logic time step is now decoupled from the render update.
 		const Real targetFrameTime = 1.0f / logicTimeScaleFps;
-		m_logicTimeAccumulator += min(TheFramePacer->getUpdateTime(), targetFrameTime);
+#if defined(GENONLINE) && !defined(GENONLINE_NO_ADAPTIVE_QUALITY)
+		// one drawn frame credits up to the catch-up frames of the quality level and the catch-up loop spends the rest
+		// the bound only holds a backlog the loop could not spend and never applies at 1
+		const Real maxCredit = targetFrameTime * catchUpFrames;
+		m_logicTimeAccumulator = std::min(m_logicTimeAccumulator + std::min(TheFramePacer->getUpdateTime(), maxCredit), maxCredit + targetFrameTime);
+#else
+		m_logicTimeAccumulator += std::min(TheFramePacer->getUpdateTime(), targetFrameTime);
+#endif
 
 		if (m_logicTimeAccumulator >= targetFrameTime)
 		{
@@ -1526,6 +1557,8 @@ void GameEngine::update()
 		// GenOnline: keeps the stats readers feed up so a reader can connect from the shell
 		LocalApiReadersStart();
 		LocalApiLiveTick();
+		// GenOnline @feature arcticdolphin 13/12/2026 The log holds the memory use over time, which a crash from a full address space leaves no other trace of
+		GenOnlineMemoryLogTick();
 #endif
 
 		{
@@ -1732,6 +1765,11 @@ void GameEngine::update()
 				stepUs = std::chrono::duration<double, std::micro>(gxT6 - gxT5).count();
 				s_gxLpClientStepUs += stepUs;
 			}
+#if defined(GENONLINE) && !defined(GENONLINE_NO_ADAPTIVE_QUALITY)
+			AdaptiveQuality::get().addOwn(aqCatchUpStart - aqLogicStart);
+			AdaptiveQuality::get().addCatchUp(AdaptiveQuality::now() - aqCatchUpStart, caughtUp);
+			TheFramePacer->setCaughtUpLogicFrames(caughtUp);
+#endif
 		}
 
 		{
@@ -1864,6 +1902,10 @@ void GameEngine::execute()
 				}
 				catch (...)
 				{
+#if defined(GENONLINE)
+					// the cleanup below can throw and record its own exception, so the details are read first
+					const std::string reason = "Uncaught Exception in GameEngine::update: " + DescribeCurrentException();
+#endif
 					// try to save info off
 					try
 					{
@@ -1972,8 +2014,22 @@ void GameEngine::execute()
 #endif
 						fflush(stderr);
 					}
+#if defined(GENONLINE)
+					{
+						const std::string reason = "Uncaught Exception in GameEngine::update: " + DescribeCurrentException();
+						fprintf(stderr, "[GX-RELEASECRASH] %s\n", reason.c_str());
+						fflush(stderr);
+					}
+#endif
 					if (!recoverFromUpdateException())
+					{
+#if defined(GENONLINE)
+						const std::string reason = "Uncaught Exception in GameEngine::update: " + DescribeCurrentException();
+						RELEASE_CRASH((reason.c_str()));
+#else
 						RELEASE_CRASH(("Uncaught Exception in GameEngine::update"));
+#endif
+					}
 				}
 			}
 

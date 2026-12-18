@@ -22,6 +22,7 @@
 
 #include "GameNetwork/GenOnline/Realtime/RealtimeMessages.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -410,7 +411,13 @@ struct OpenIdConfiguration
 	std::string authorization_endpoint;
 	std::string token_endpoint;
 	std::string revocation_endpoint;
+	// Empty when the server offers no sign-in on another device.
+	std::string device_authorization_endpoint;
+	// The name the environment goes by, shown on the loopback callback page and empty when the server names none.
+	std::string service_name;
 };
+
+constexpr size_t SERVICE_NAME_MAX_BYTES = 64;
 
 // An endpoint must be an https URL without credentials, query or fragment. When origin is a loopback
 // http origin, an http URL on a loopback host is accepted too. An https origin never takes http.
@@ -470,7 +477,62 @@ inline bool ParseOpenIdConfiguration(const std::string& body, const std::string&
 	// Without a revocation endpoint, logout only ends the session.
 	if (text("revocation_endpoint", out.revocation_endpoint) && !IsAcceptableEndpoint(out.revocation_endpoint, origin))
 		out.revocation_endpoint.clear();
+	if (text("device_authorization_endpoint", out.device_authorization_endpoint) && !IsAcceptableEndpoint(out.device_authorization_endpoint, origin))
+		out.device_authorization_endpoint.clear();
+	// Display text only: control characters and an overlong name are refused, the page escapes the rest.
+	if (text("service_name", out.service_name) &&
+		(out.service_name.size() > SERVICE_NAME_MAX_BYTES || std::any_of(out.service_name.begin(), out.service_name.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20 || c == 0x7f; })))
+		out.service_name.clear();
 	return true;
+}
+
+inline std::string EscapeHtml(const std::string& text)
+{
+	std::string out;
+	out.reserve(text.size());
+	for (char c : text)
+	{
+		switch (c)
+		{
+		case '&': out += "&amp;"; break;
+		case '<': out += "&lt;"; break;
+		case '>': out += "&gt;"; break;
+		case '"': out += "&quot;"; break;
+		case '\'': out += "&#39;"; break;
+		default: out += c; break;
+		}
+	}
+	return out;
+}
+
+// The self-contained page the loopback callback answers the browser with, in the colors of the portal,
+// where serviceName comes from the discovery document and may be empty.
+inline std::string CallbackPage(bool success, const std::string& title, const std::string& text, const std::string& serviceName)
+{
+	const std::string name = EscapeHtml(serviceName);
+	const std::string heading = EscapeHtml(title);
+	std::string page = R"(<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>)";
+	page += name.empty() ? heading : heading + " - " + name;
+	page += R"(</title><style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:flex;align-items:center;justify-content:center;padding:24px;background:#0E1416 radial-gradient(ellipse at top,#1A2427 0%,#0E1416 70%);color:#F2EDE0;font:16px/1.5 "IBM Plex Sans","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{width:100%;max-width:420px;padding:40px 32px 32px;background:#141C1F;border:1px solid #2C3B3F;border-top:3px solid #E3BA6C;border-radius:4px;text-align:center;box-shadow:0 24px 48px rgb(0 0 0/.45)}
+.brand{margin:0 0 28px;color:#E3BA6C;font:600 13px/1 Play,"IBM Plex Sans","Segoe UI",system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase}
+.icon{display:flex;align-items:center;justify-content:center;width:64px;height:64px;margin:0 auto 20px;border-radius:50%}
+.ok .icon{background:rgb(124 196 109/.14);color:#7CC46D}
+.fail .icon{background:rgb(201 88 74/.14);color:#F1B2A6}
+h1{margin:0 0 8px;font:600 24px/1.25 Play,"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+p{margin:0;color:#A9A396}
+</style></head><body><main class=")";
+	page += success ? "ok" : "fail";
+	page += "\">";
+	if (!name.empty())
+		page += "<p class=\"brand\">" + name + "</p>";
+	page += R"(<div class="icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">)";
+	page += success ? R"(<path d="M20 6 9 17l-5-5"/>)" : R"(<path d="M18 6 6 18M6 6l12 12"/>)";
+	page += "</svg></div><h1>" + heading + "</h1><p>" + EscapeHtml(text) + "</p></main></body></html>";
+	return page;
 }
 
 
@@ -547,5 +609,200 @@ struct AuthSessionResult : WireObject
 		v("ws_url", ws_url);
 	}
 };
+
+constexpr const char* DEVICE_CODE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
+constexpr int DEVICE_DEFAULT_INTERVAL_SECONDS = 5;
+// RFC 8628 adds five seconds to the interval for every slow_down.
+constexpr int DEVICE_SLOW_DOWN_SECONDS = 5;
+constexpr int DEVICE_MAX_INTERVAL_SECONDS = 60;
+constexpr size_t DEVICE_MAX_USER_CODE_BYTES = 32;
+constexpr size_t DEVICE_MAX_CODE_BYTES = 1024;
+constexpr size_t DEVICE_MAX_URI_BYTES = 512;
+
+inline FormFields DeviceAuthorizationForm(const std::string& clientId)
+{
+	FormFields form;
+	form.push_back(std::make_pair("client_id", clientId));
+	form.push_back(std::make_pair("scope", SIGN_IN_SCOPE));
+	return form;
+}
+
+inline FormFields DeviceCodeTokenForm(const std::string& clientId, const std::string& deviceCode)
+{
+	FormFields form;
+	form.push_back(std::make_pair("grant_type", DEVICE_CODE_GRANT_TYPE));
+	form.push_back(std::make_pair("device_code", deviceCode));
+	form.push_back(std::make_pair("client_id", clientId));
+	return form;
+}
+
+// The answer of the device authorization endpoint, RFC 8628 section 3.2.
+struct DeviceAuthorization
+{
+	std::string device_code;
+	std::string user_code;
+	std::string verification_uri;
+	// Carries the user code, so a phone that opens it needs no typing. Empty when the server sends none or one on another origin.
+	std::string verification_uri_complete;
+	int64_t expires_in = 0;
+	int interval = DEVICE_DEFAULT_INTERVAL_SECONDS;
+};
+
+// The player reads the address off the screen or a phone opens it from the QR code, so it must be a plain https URL of printable
+// characters. An http URL on a loopback host passes for a loopback http origin during local development.
+inline bool IsShowableVerificationUri(const std::string& uri, const std::string& origin)
+{
+	if (uri.size() > DEVICE_MAX_URI_BYTES || std::any_of(uri.begin(), uri.end(), [](char c) { return static_cast<unsigned char>(c) <= 0x20 || static_cast<unsigned char>(c) >= 0x7f; }))
+		return false;
+	const size_t authorityStart = uri.find("://");
+	if (authorityStart == std::string::npos)
+		return false;
+	const size_t authorityEnd = uri.find_first_of("/?#", authorityStart + 3);
+	const std::string authority = uri.substr(authorityStart + 3, authorityEnd == std::string::npos ? std::string::npos : authorityEnd - authorityStart - 3);
+	if (authority.empty() || authority.find_first_of("@\\") != std::string::npos)
+		return false;
+	if (IsLoopbackURL(uri, "http") && IsLoopbackURL(origin, "http"))
+		return true;
+	return uri.compare(0, 8, "https://") == 0;
+}
+
+inline std::string OriginOfUri(const std::string& uri)
+{
+	const size_t authorityStart = uri.find("://");
+	if (authorityStart == std::string::npos)
+		return std::string();
+	const size_t authorityEnd = uri.find_first_of("/?#", authorityStart + 3);
+	return uri.substr(0, authorityEnd);
+}
+
+inline bool ParseDeviceAuthorization(const std::string& body, const std::string& origin, DeviceAuthorization& out, std::string& error)
+{
+	out = DeviceAuthorization();
+	nlohmann::json j = nlohmann::json::parse(body, nullptr, false);
+	if (j.is_discarded() || !j.is_object())
+	{
+		error = "the device authorization is not a JSON object";
+		return false;
+	}
+	auto text = [&](const char* key, std::string& value) -> bool
+	{
+		auto it = j.find(key);
+		if (it == j.end() || !it->is_string())
+			return false;
+		value = it->get<std::string>();
+		return !value.empty();
+	};
+	if (!text("device_code", out.device_code) || out.device_code.size() > DEVICE_MAX_CODE_BYTES)
+	{
+		error = "the device authorization has no usable device code";
+		return false;
+	}
+	if (!text("user_code", out.user_code) || out.user_code.size() > DEVICE_MAX_USER_CODE_BYTES ||
+		std::any_of(out.user_code.begin(), out.user_code.end(), [](char c) { return static_cast<unsigned char>(c) <= 0x20 || static_cast<unsigned char>(c) >= 0x7f; }))
+	{
+		error = "the device authorization has no usable user code";
+		return false;
+	}
+	if (!text("verification_uri", out.verification_uri) || !IsShowableVerificationUri(out.verification_uri, origin))
+	{
+		error = "the device authorization has no usable verification address";
+		return false;
+	}
+	auto expires = j.find("expires_in");
+	if (expires == j.end() || !expires->is_number() || expires->get<double>() < 1)
+	{
+		error = "the device authorization has no lifetime";
+		return false;
+	}
+	out.expires_in = static_cast<int64_t>(expires->get<double>());
+	auto interval = j.find("interval");
+	if (interval != j.end() && interval->is_number())
+		out.interval = static_cast<int>(std::min<double>(std::max<double>(interval->get<double>(), 1), DEVICE_MAX_INTERVAL_SECONDS));
+	// A complete address on another origin than the plain one could send the phone elsewhere, so the QR code then shows the plain one.
+	if (text("verification_uri_complete", out.verification_uri_complete) &&
+		(!IsShowableVerificationUri(out.verification_uri_complete, origin) || OriginOfUri(out.verification_uri_complete) != OriginOfUri(out.verification_uri)))
+		out.verification_uri_complete.clear();
+	return true;
+}
+
+enum class DevicePollAction
+{
+	Succeeded,
+	// authorization_pending, or an answer that did not arrive. The game asks again after the interval.
+	Wait,
+	SlowDown,
+	// The player declined the sign-in on the other device.
+	Denied,
+	Expired,
+	Failed,
+};
+
+struct DevicePollResult
+{
+	DevicePollAction action = DevicePollAction::Failed;
+	TokenResponse tokens;
+	std::string error;
+};
+
+// What one answer of the token endpoint to a device code poll means, RFC 8628 section 3.5.
+inline DevicePollResult DecideDevicePoll(bool transportOk, int statusCode, const std::string& body)
+{
+	DevicePollResult result;
+	if (!transportOk || statusCode == 0 || statusCode >= 500)
+	{
+		result.action = DevicePollAction::Wait;
+		result.error = "the token endpoint did not answer";
+		return result;
+	}
+	if (statusCode == 429)
+	{
+		result.action = DevicePollAction::SlowDown;
+		return result;
+	}
+	if (statusCode == 200)
+	{
+		try
+		{
+			result.tokens = nlohmann::json::parse(body).get<TokenResponse>();
+		}
+		catch (const std::exception&)
+		{
+			result.error = "malformed token response";
+			return result;
+		}
+		if (result.tokens.access_token.empty() || result.tokens.refresh_token.empty())
+		{
+			result.error = "the token response has no tokens";
+			return result;
+		}
+		result.action = DevicePollAction::Succeeded;
+		return result;
+	}
+	OAuthError error;
+	try
+	{
+		error = nlohmann::json::parse(body).get<OAuthError>();
+	}
+	catch (const std::exception&)
+	{
+	}
+	if (error.error == "authorization_pending")
+		result.action = DevicePollAction::Wait;
+	else if (error.error == "slow_down")
+		result.action = DevicePollAction::SlowDown;
+	else if (error.error == "access_denied")
+		result.action = DevicePollAction::Denied;
+	else if (error.error == "expired_token")
+		result.action = DevicePollAction::Expired;
+	result.error = "the token endpoint answered " + std::to_string(statusCode) + (error.error.empty() ? std::string() : " " + error.error);
+	return result;
+}
+
+inline int NextDeviceInterval(int intervalSeconds, DevicePollAction action)
+{
+	if (action != DevicePollAction::SlowDown)
+		return intervalSeconds;
+	return std::min(intervalSeconds + DEVICE_SLOW_DOWN_SECONDS, DEVICE_MAX_INTERVAL_SECONDS);
+}
 
 } // namespace GenOnlineRealtime

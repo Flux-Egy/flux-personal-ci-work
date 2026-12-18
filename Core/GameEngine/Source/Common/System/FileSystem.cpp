@@ -55,6 +55,7 @@
 #include "Common/PerfTimer.h"
 
 #include "Lib/PathUtil.h"
+#include <Utility/algorithm_adapter.h>
 
 #if defined(GENONLINE)
 #include <cctype>
@@ -115,6 +116,30 @@ FileSystem	*TheFileSystem = nullptr;
 //----------------------------------------------------------------------------
 //         Private Functions
 //----------------------------------------------------------------------------
+
+// The character as it is written in a path key.
+static UnsignedByte toPathKeyChar(Char ch)
+{
+	if (isPathSeparator(ch))
+		return '\\';
+
+	if (ch >= 'A' && ch <= 'Z')
+		return (UnsignedByte)(ch + ('a' - 'A'));
+
+	return (UnsignedByte)ch;
+}
+
+// Returns the end of the separator pair that starts a UNC or device path, such as \\server\share.
+// Windows keeps this pair apart from the single separator of a rooted path. Other platforms read
+// two leading separators as one.
+static const Char* getPathKeyPairEnd(const Char* path)
+{
+#ifdef _WIN32
+	if (isPathSeparator(path[0]) && isPathSeparator(path[1]))
+		return path + 2;
+#endif
+	return path;
+}
 
 
 //----------------------------------------------------------------------------
@@ -305,6 +330,13 @@ Bool FileSystem::isLooseFileExcluded(const Char *filename) const
 	return m_excludedPaths.matchesPath(filename);
 }
 
+void FileSystem::clearFileExistCache()
+{
+#if ENABLE_FILESYSTEM_EXISTENCE_CACHE
+	FastCriticalSectionClass::LockClass lock(m_fileExistMutex);
+	m_fileExist.clear();
+#endif
+}
 Bool FileSystem::isGenOnlineMenuFile(const Char *filename) const
 {
 	// A loose file wins over every archive in openFile, so it is never a GO menu file.
@@ -489,7 +521,7 @@ Bool FileSystem::doesFileExist(const Char *filename, FileInstance instance) cons
 		{
 			FastCriticalSectionClass::LockClass lock(m_fileExistMutex);
 			FileExistMap::mapped_type& value = m_fileExist[filename];
-			value.instanceExists = max(value.instanceExists, instance);
+			value.instanceExists = std::max(instance, value.instanceExists);
 		}
 #endif
 		return TRUE;
@@ -499,7 +531,7 @@ Bool FileSystem::doesFileExist(const Char *filename, FileInstance instance) cons
 	{
 		FastCriticalSectionClass::LockClass lock(m_fileExistMutex);
 		FileExistMap::mapped_type& value = m_fileExist[filename];
-		value.instanceDoesNotExist = min(value.instanceDoesNotExist, instance);
+		value.instanceDoesNotExist = std::min(instance, value.instanceDoesNotExist);
 	}
 #endif
 	return FALSE;
@@ -604,13 +636,9 @@ Bool FileSystem::isPathInDirectory(const AsciiString& testPath, const AsciiStrin
 		return false;
 	}
 
-#ifdef _WIN32
-	const char* pathSep = "\\";
-#else
-	const char* pathSep = "/";
-#endif
+	const char pathSep = getNativePathSeparator();
 
-	if (!basePathNormalized.endsWith(pathSep))
+	if (basePathNormalized.getCharAt(basePathNormalized.getLength() - 1) != pathSep)
 	{
 		basePathNormalized.concat(pathSep);
 	}
@@ -651,4 +679,97 @@ bool FileSystem::removeExtension(UnicodeString& path)
 	}
 
 	return false;
+}
+//============================================================================
+// FileSystem::normalizePathSeparators
+//============================================================================
+AsciiString FileSystem::normalizePathSeparators(const AsciiString& path)
+{
+	const char otherSeparator = getNativePathSeparator() == '/' ? '\\' : '/';
+	if (path.find(otherSeparator) == nullptr)
+	{
+		return path;
+	}
+
+	AsciiString normalized;
+	::normalizePathSeparators(normalized.getBufferForRead(path.getLength()), path.str());
+	return normalized;
+}
+
+//============================================================================
+// FileSystem::ensureTrailingPathSeparatorInPath
+//============================================================================
+void FileSystem::ensureTrailingPathSeparatorInPath(AsciiString& path)
+{
+	if (path.isNotEmpty() && !isPathSeparator(path.back()))
+	{
+		path.concat(getNativePathSeparator());
+	}
+}
+
+//============================================================================
+// FileSystem::makePathKey
+//============================================================================
+Bool FileSystem::makePathKey(Char* key, size_t keySize, const Char* path)
+{
+	DEBUG_ASSERTCRASH(keySize > 0, ("FileSystem::makePathKey - key buffer is empty"));
+
+	Char* const keyBegin = key;
+	const Char* const keyEnd = key + keySize - 1;
+	const Char* const pairEnd = getPathKeyPairEnd(path);
+
+	for (;;)
+	{
+		const UnsignedByte ch = toPathKeyChar(*path);
+
+		if (ch == '\0')
+			break;
+
+		if (key == keyEnd)
+		{
+			*keyBegin = '\0';
+			return FALSE;
+		}
+
+		*key++ = ch;
+		++path;
+
+		if (ch == '\\')
+		{
+			while (path > pairEnd && isPathSeparator(*path))
+				++path;
+		}
+	}
+
+	*key = '\0';
+	return TRUE;
+}
+
+//============================================================================
+// FileSystem::comparePath
+//============================================================================
+Int FileSystem::comparePath(const Char* a, const Char* b)
+{
+	const Char* const pairEndA = getPathKeyPairEnd(a);
+	const Char* const pairEndB = getPathKeyPairEnd(b);
+
+	for (;;)
+	{
+		const UnsignedByte ca = toPathKeyChar(*a);
+		const UnsignedByte cb = toPathKeyChar(*b);
+
+		if (ca != cb || ca == '\0')
+			return (Int)ca - (Int)cb;
+
+		++a;
+		++b;
+
+		if (ca == '\\')
+		{
+			while (a > pairEndA && isPathSeparator(*a))
+				++a;
+			while (b > pairEndB && isPathSeparator(*b))
+				++b;
+		}
+	}
 }

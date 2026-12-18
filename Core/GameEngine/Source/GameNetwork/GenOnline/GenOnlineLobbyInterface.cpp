@@ -13,6 +13,8 @@
 #include "GameNetwork/GenOnline/Realtime/RealtimeMatchmaking.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeBadges.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeLobbyMember.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeChatTranslations.h"
 #include "Common/LocalApiLive.h"
 #include "GameClient/GenOnlineChatWrap.h"
 
@@ -160,10 +162,10 @@ static std::string CreateResponseFromOutcome(const GenOnlineRealtime::InvokeOutc
 	return j.dump();
 }
 
-// Sends a lobby change to the hub. A refusal shows in the lobby chat.
-// With bRestoreOnFailure a refusal of the service also puts the lobby it last sent back on screen. A transport failure keeps the local change.
+// Sends a lobby change to the hub. A refusal shows in the lobby chat and puts the lobby the service last sent back on screen,
+// so a refused change does not stay shown. A transport failure keeps the local change.
 template <class R>
-static void InvokeLobbyUpdate(const R& request, bool bRestoreOnFailure = false)
+static void InvokeLobbyUpdate(const R& request, bool bRestoreOnFailure = true)
 {
 	InvokeLobbyHub(request, [bRestoreOnFailure](const GenOnlineRealtime::InvokeOutcome& outcome)
 		{
@@ -326,6 +328,8 @@ static LobbyEntry LobbyEntryFromSummary(const GenOnlineRealtime::LobbySummary& s
 	lobbyEntry.members.push_back(host);
 	if (summary.slots.has_value())
 	{
+		// A join starts from this entry, so its members past slot 8 need the 12 slot game before the lobby state arrives.
+		lobbyEntry.slot_count = GenOnlineSlotCountForListedSlots(summary.slots->size());
 		for (const GenOnlineRealtime::LobbySummarySlot& slot : *summary.slots)
 		{
 			LobbyMemberEntry member;
@@ -376,7 +380,8 @@ static void LobbyEntryFromState(const GenOnlineRealtime::LobbyState& lobby, Lobb
 	lobbyEntry.friends_only = lobby.visibility == "friends";
 	lobbyEntry.region = lobby.region;
 
-	lobbyEntry.slot_count = lobby.slots.size() > GENONLINE_RETAIL_SLOTS ? GENONLINE_MAX_SLOTS : GENONLINE_RETAIL_SLOTS;
+	lobbyEntry.slot_count = GenOnlineSlotCountForListedSlots(lobby.slots.size());
+	lobbyEntry.twelve_slots = lobby.twelve_slots;
 	members.clear();
 	for (const GenOnlineRealtime::LobbySlot& slot : lobby.slots)
 	{
@@ -687,13 +692,11 @@ GenOnlineLobbyInterface::GenOnlineLobbyInterface()
 
 void GenOnlineLobbyInterface::SearchForLobbies(std::function<void()> onStartCallback, std::function<void(std::vector<LobbyEntry>)> onCompleteCallback)
 {
-	const bool lobbyListWasDirty = m_bLobbyListDirty.exchange(false);
+	m_bLobbyListDirty.store(false);
 	if (m_bSearchInProgress.exchange(true))
 	{
-		if (lobbyListWasDirty)
-		{
-			m_bLobbyListDirty.store(true);
-		}
+		// A search asked for during another one runs after it, so a new search text is never lost.
+		m_bLobbyListDirty.store(true);
 		return;
 	}
 
@@ -2052,6 +2055,19 @@ void GenOnlineLobbyInterface::OnRealtimeLobbyState(const GenOnlineRealtime::Lobb
 	}
 }
 
+// A rename sends no new LobbyState, so the kept state takes the new name and shows again.
+void GenOnlineLobbyInterface::OnRealtimeMemberUpdate(const GenOnlineRealtime::Member& member)
+{
+	if (!m_hubLobbyState.has_value() || m_hubLobbyState->id != m_CurrentLobby.lobbyID || TheGenOnlineGame == nullptr)
+	{
+		return;
+	}
+	if (GenOnlineRealtime::UpdateLobbySlotMember(*m_hubLobbyState, member))
+	{
+		ApplyRealtimeLobbyState(*m_hubLobbyState);
+	}
+}
+
 void GenOnlineLobbyInterface::OnRealtimeLobbyLeft(const GenOnlineRealtime::LobbyLeftEvent& event)
 {
 	if (event.lobby_id != m_CurrentLobby.lobbyID)
@@ -2194,6 +2210,31 @@ void GenOnlineLobbyInterface::StartMatchFromService(const GenOnlineRealtime::Gam
 	}
 }
 
+// The matchmaking callback carries UTF-8, so the translated line goes back to UTF-8 once its arguments are in.
+static std::string MatchmakingLine(const GenOnlineRealtime::MatchmakingText& text)
+{
+	const UnicodeString format = TheGameText != nullptr ? TheGameText->FETCH_OR_SUBSTITUTE(text.key, text.fallback) : UnicodeString(text.fallback);
+	std::vector<std::wstring> args;
+	for (const std::string& arg : text.args)
+	{
+		args.push_back(from_utf8(arg));
+	}
+	UnicodeString line;
+	switch (args.size())
+	{
+	case 0:
+		line = format;
+		break;
+	case 1:
+		line.format(format.str(), args[0].c_str());
+		break;
+	default:
+		line.format(format.str(), args[0].c_str(), args[1].c_str());
+		break;
+	}
+	return to_utf8(line.str());
+}
+
 void GenOnlineLobbyInterface::HandleMatchFound(int64_t lobbyID, const std::string& mapPath, bool bMapOfficial)
 {
 	InvokeMatchmakingMatchFoundCallback();
@@ -2211,11 +2252,11 @@ void GenOnlineLobbyInterface::HandleMatchFound(int64_t lobbyID, const std::strin
 
 	if (JoinLobby(lobbyEntry, std::string()))
 	{
-		InvokeMatchmakingMessageCallback("Joining QuickMatch Lobby");
+		InvokeMatchmakingMessageCallback(MatchmakingLine(GenOnlineRealtime::MakeMatchmakingText("GO:QMJoining", L"Joining the match.")));
 	}
 	else
 	{
-		InvokeMatchmakingMessageCallback("Could not join the QuickMatch lobby, another join is still in progress");
+		InvokeMatchmakingMessageCallback(MatchmakingLine(GenOnlineRealtime::MakeMatchmakingText("GO:QMJoinBusy", L"Could not join the match while another join is still going on.")));
 	}
 }
 
@@ -2241,7 +2282,7 @@ void GenOnlineLobbyInterface::HandleMatchSetupProgress(int64_t timeoutMs, int64_
 
 void GenOnlineLobbyInterface::OnRealtimeMatchmakingStatus(const GenOnlineRealtime::MatchmakingStatusEvent& event)
 {
-	InvokeMatchmakingMessageCallback(GenOnlineRealtime::MatchmakingStatusText(event.code, event.params));
+	InvokeMatchmakingMessageCallback(MatchmakingLine(GenOnlineRealtime::MatchmakingStatusText(event.code, event.params)));
 	if (event.code != "matchmaking.left")
 	{
 		return;
@@ -2279,7 +2320,7 @@ void GenOnlineLobbyInterface::StartQuickMatchWhenReady()
 
 void GenOnlineLobbyInterface::OnRealtimeMatchRequeue(const GenOnlineRealtime::MatchRequeueEvent& event)
 {
-	InvokeMatchmakingMessageCallback(GenOnlineRealtime::MatchRequeueText(event.reason));
+	InvokeMatchmakingMessageCallback(MatchmakingLine(GenOnlineRealtime::MatchRequeueText(event.reason)));
 	ResetForMatchmakingRequeue();
 	InvokeMatchmakingRequeueCallback();
 }
@@ -2393,6 +2434,18 @@ void GenOnlineLobbyInterface::OnRealtimeLobbyMessageDelete(const GenOnlineRealti
 	}
 }
 
+void GenOnlineLobbyInterface::OnRealtimeLobbyMessageTranslation(const GenOnlineRealtime::MessageTranslationEvent& event)
+{
+	if (!GenOnlineServicesManager::Settings.Chat_ReplaceWithTranslation())
+	{
+		return;
+	}
+	if (std::optional<GenOnlineRealtime::ChannelChatLine> line = m_LobbyChat.Translated(event.channel_id, event.message_id, GenOnlineRealtime::ChatTranslationStore::Plain(event.translation)))
+	{
+		ShowLobbyChatLine(*line);
+	}
+}
+
 void GenOnlineLobbyInterface::ShowLobbyChatLine(const GenOnlineRealtime::ChannelChatLine& line)
 {
 	if (m_OnChatCallback == nullptr && m_OnChatMessageCallback == nullptr)
@@ -2447,12 +2500,15 @@ void GenOnlineLobbyInterface::ShowLobbyChatLine(const GenOnlineRealtime::Channel
 		}
 		unicodeStr = GenOnlineChatLine(parts);
 	}
-	// A deleted message keeps its line and shows a placeholder instead of the content.
-	if (message.IsDeleted())
+	// A deleted message keeps its line and shows a placeholder instead of the content, and a translated one its English text.
+	if (message.IsDeleted() || line.translated)
 	{
+		// The translated icon draws in the indent at the start of the line.
+		UnicodeString shownStr = line.translated ? GenOnlineTranslatedLineIndent() : UnicodeString::TheEmptyString;
+		shownStr.concat(unicodeStr);
 		if (m_OnChatMessageReplacedCallback != nullptr)
 		{
-			m_OnChatMessageReplacedCallback(unicodeStr, color, line.key);
+			m_OnChatMessageReplacedCallback(shownStr, color, line.key);
 		}
 		return;
 	}

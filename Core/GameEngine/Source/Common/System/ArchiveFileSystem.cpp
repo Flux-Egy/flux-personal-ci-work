@@ -653,6 +653,10 @@ ArchiveFileSystem::~ArchiveFileSystem()
 		delete file;
 		iter++;
 	}
+#if defined(GENONLINE)
+	delete m_mapArchive;
+	delete m_retiredMapArchive;
+#endif
 }
 
 void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool overwrite, Bool sortedByName)
@@ -1139,6 +1143,9 @@ void ArchiveFileSystem::loadMods()
 
 Bool ArchiveFileSystem::doesFileExist(const Char *filename, FileInstance instance) const
 {
+#if defined(GENONLINE)
+	FastCriticalSectionClass::LockClass lock(m_directoryMutex);
+#endif
 	ArchivedDirectoryInfoResult result = const_cast<ArchiveFileSystem*>(this)->getArchivedDirectoryInfo(filename);
 
 	if (!result.valid())
@@ -1218,6 +1225,9 @@ Bool ArchiveFileSystem::getFileInfo(const AsciiString& filename, FileInfo *fileI
 
 ArchiveFile* ArchiveFileSystem::getArchiveFile(const AsciiString& filename, FileInstance instance) const
 {
+#if defined(GENONLINE)
+	FastCriticalSectionClass::LockClass lock(m_directoryMutex);
+#endif
 	ArchivedDirectoryInfoResult result = const_cast<ArchiveFileSystem*>(this)->getArchivedDirectoryInfo(filename.str());
 
 	if (!result.valid())
@@ -1240,6 +1250,61 @@ Bool ArchiveFileSystem::isGenOnlineMenuFile(const AsciiString& filename) const
 	AsciiString name = archive->getName();
 	name.toLower();
 	return strstr(name.str(), "genonline_") != nullptr;
+}
+
+void ArchiveFileSystem::removeUnmountedFiles(ArchivedDirectoryInfo& dirInfo, const std::vector<ArchiveFile*>& unmounted)
+{
+	ArchivedFileLocationMap::iterator file = dirInfo.m_files.begin();
+	while (file != dirInfo.m_files.end())
+	{
+		if (std::find(unmounted.begin(), unmounted.end(), file->second) != unmounted.end())
+		{
+			dirInfo.m_files.erase(file++);
+		}
+		else
+		{
+			++file;
+		}
+	}
+
+	for (ArchivedDirectoryInfoMap::iterator directory = dirInfo.m_directories.begin(); directory != dirInfo.m_directories.end(); ++directory)
+	{
+		removeUnmountedFiles(directory->second, unmounted);
+	}
+}
+
+Bool ArchiveFileSystem::findFileOnDisk(const AsciiString& filename, AsciiString* diskPath, UnsignedInt* offset, UnsignedInt* size) const
+{
+	ArchiveFile* archive = getArchiveFile(filename);
+	if (archive == nullptr)
+	{
+		return FALSE;
+	}
+	if (!archive->getFileLocation(filename, offset, size))
+	{
+		return FALSE;
+	}
+	*diskPath = archive->getName();
+	return TRUE;
+}
+
+void ArchiveFileSystem::mountMapArchive(ArchiveFile* archive)
+{
+	FastCriticalSectionClass::LockClass lock(m_directoryMutex);
+
+	delete m_retiredMapArchive;
+	m_retiredMapArchive = m_mapArchive;
+	m_mapArchive = nullptr;
+	if (m_retiredMapArchive != nullptr)
+	{
+		removeUnmountedFiles(m_rootDirectory, std::vector<ArchiveFile*>(1, m_retiredMapArchive));
+	}
+
+	if (archive != nullptr)
+	{
+		loadIntoDirectoryTree(archive, FALSE);
+		m_mapArchive = archive;
+	}
 }
 #endif
 
@@ -1270,4 +1335,11 @@ void ArchiveFileSystem::getFileListInDirectory(const AsciiString& currentDirecto
 		it->second->getFileListInDirectory(currentDirectory, originalDirectory, searchName, filenameList, searchSubdirectories);
 		it++;
 	}
+#if defined(GENONLINE)
+	FastCriticalSectionClass::LockClass lock(m_directoryMutex);
+	if (m_mapArchive != nullptr)
+	{
+		m_mapArchive->getFileListInDirectory(currentDirectory, originalDirectory, searchName, filenameList, searchSubdirectories);
+	}
+#endif
 }

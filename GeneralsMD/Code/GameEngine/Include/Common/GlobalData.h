@@ -40,6 +40,9 @@
 
 // FORWARD DECLARATIONS ///////////////////////////////////////////////////////////////////////////
 struct FieldParse;
+#if defined(GENONLINE)
+extern "C" int GGC_GetBgfxShadowMapEnabled();
+#endif
 enum _TerrainLOD CPP_11(: Int);
 class CommandLine;
 class GlobalData;
@@ -609,6 +612,7 @@ public:
 	Bool				m_breakTheMovie;								///< The user has hit escape!
 	AsciiString m_modDir;
 	AsciiString m_modBIG;
+	std::vector<AsciiString> m_dataDirs;	///< Folders with lower priority .big files, one per -dataDir.
 
 	//-allAdvice feature
 	//Bool m_allAdvice;

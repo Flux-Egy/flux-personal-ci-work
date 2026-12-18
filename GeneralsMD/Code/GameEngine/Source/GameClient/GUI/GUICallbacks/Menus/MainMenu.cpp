@@ -113,7 +113,7 @@ enum
 
 static Bool raiseMessageBoxes = TRUE;
 static Bool campaignSelected = FALSE;
-#if defined(RTS_DEBUG) || defined RTS_PROFILE_LEGACY
+#if defined(RTS_DEBUG)
 static NameKeyType campaignID = NAMEKEY_INVALID;
 static GameWindow *buttonCampaign = nullptr;
 #ifdef TEST_COMPRESSION
@@ -738,7 +738,7 @@ void MainMenuInit( WindowLayout *layout, void *userData )
 
 	showSelectiveButtons(SHOW_NONE);
 	// Set up the version number
-#if defined(RTS_DEBUG) || defined RTS_PROFILE_LEGACY
+#if defined(RTS_DEBUG)
 	WinInstanceData instData;
 #ifdef TEST_COMPRESSION
 	instData.init();
@@ -978,7 +978,9 @@ void DeclineResolution()
 
 		TheInGameUI->recreateControlBar();
 		TheInGameUI->refreshCustomUiResources();
+#if defined(GENONLINE)
 		TheInGameUI->calcUnitInfoScaleFactor();
+#endif
 	}
 }
 
@@ -1604,7 +1606,7 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 
 			if(buttonPushed)
 				break;
-#if defined(RTS_DEBUG) || defined RTS_PROFILE_LEGACY
+#if defined(RTS_DEBUG)
 			if( control == buttonCampaign )
 			{
 				buttonPushed = TRUE;
@@ -1758,7 +1760,12 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				prepareCampaignGame(DIFFICULTY_NORMAL);
 				break;
 #endif
+#if defined(GENONLINE)
+				// GenOnline @feature arcticdolphin 11/12/2026 A host with the 12 slot permission plays a 12 slot skirmish.
+				TheShell->push( GenOnlineLayoutForSlots("Menus/SkirmishGameOptionsMenu.wnd", GenOnlineHostSlotCount()) );
+#else
 				TheShell->push( "Menus/SkirmishGameOptionsMenu.wnd" );
+#endif
 				TheScriptEngine->signalUIInteract(TheShellHookNames[SHELL_SCRIPT_HOOK_MAIN_MENU_SKIRMISH_SELECTED]);
 			}
 			else if( controlID == customMissionID )
