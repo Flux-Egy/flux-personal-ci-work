@@ -1582,11 +1582,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 		else
 		{
 			fprintf(stderr, "[GX-MAP] Map is completely missing or corrupted! Graceful abort.\n");
-			FILE *f = fopen("gx_replay_check_result.txt", "w");
-			if (f != nullptr) {
-				fprintf(f, "%s: Failed to load replay. Map might be missing or corrupted.\n", TheGlobalData->m_mapName.str());
-				fclose(f);
-			}
+			GXReplayCheck::abortWithError("missing_map");
 			if (TheInGameUI) {
 				TheInGameUI->messageNoFormat(L"Failed to load replay. Map might be missing or corrupted.");
 			}
