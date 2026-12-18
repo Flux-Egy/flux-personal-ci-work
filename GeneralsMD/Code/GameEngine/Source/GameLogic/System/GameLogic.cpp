@@ -2400,7 +2400,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 
 #if defined(GENONLINE)
 	// GenOnline @bugfix arcticdolphin 15/12/2026 A skirmish or LAN match takes the camera height its setup chose, as an online match takes the height of its lobby.
-	if (m_gameMode == GAME_SKIRMISH || m_gameMode == GAME_LAN)
+	// Keep the INI / Options.ini limits when the setup left MaxCameraHeight unset (0) so Android does not clamp zoom-out down to 310.
+	if ((m_gameMode == GAME_SKIRMISH || m_gameMode == GAME_LAN) && TheGameInfo != nullptr && TheGameInfo->getMaxCameraHeight() > 0)
 	{
 		TheTacticalView->setDefaultView(DEG_TO_RADF(TheGlobalData->m_cameraPitch), DEG_TO_RADF(TheGlobalData->m_cameraYaw), 1.0f, false);
 	}
