@@ -29,6 +29,13 @@
 #pragma once
 
 #include "gamespy/gp/gp.h"
+// GeneralsX @bugfix Android port 18/12/2026 gamespy/gsplatformutil.h defines min/max macros.
+#ifdef max
+#undef max
+#endif
+#ifdef min
+#undef min
+#endif
 
 void GPRecvBuddyRequestCallback(GPConnection * connection, GPRecvBuddyRequestArg * arg, void * param);
 void GPRecvBuddyMessageCallback(GPConnection * pconnection, GPRecvBuddyMessageArg * arg, void * param);

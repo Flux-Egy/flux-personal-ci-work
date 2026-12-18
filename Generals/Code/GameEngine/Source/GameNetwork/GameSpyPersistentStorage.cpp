@@ -29,6 +29,13 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "gamespy/gstats/gpersist.h"
+// GeneralsX @bugfix Android port 18/12/2026 gamespy/gsplatformutil.h defines min/max macros.
+#ifdef max
+#undef max
+#endif
+#ifdef min
+#undef min
+#endif
 
 #include "GameClient/Shell.h"
 #include "GameClient/MessageBox.h"
