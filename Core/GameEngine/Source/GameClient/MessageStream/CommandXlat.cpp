@@ -2793,8 +2793,6 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		noteCapsLock();
 #endif
 
-	switch (t)
-
 #if defined(RTS_DEBUG)
 	ExtentModType extentModType = EXTENTMOD_INVALID;
 	Real extentModAmount = 0.0f;

@@ -2396,10 +2396,13 @@ void InGameUI::update()
 	// keep the release from the game and leave the mode on, so a click attacked or set a waypoint instead of selecting.
 	if (TheKeyboard != nullptr)
 	{
+#if !defined(__ANDROID__)
+		// Android touch Force Attack and Waypoint buttons toggle these modes without Ctrl/Alt held.
 		if (m_forceAttackMode && !TheKeyboard->isCtrl())
 			setForceAttackMode(false);
 		if (m_waypointMode && !TheKeyboard->isAlt())
 			setWaypointMode(false);
+#endif
 		if (m_preferSelection && !TheKeyboard->isShift())
 			setPreferSelectionMode(false);
 	}
