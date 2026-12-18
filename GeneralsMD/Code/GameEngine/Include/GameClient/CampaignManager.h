@@ -128,6 +128,7 @@ public:
 	Mission *gotoNextMission();				///< Set the next mission as the current Mission, and returns a point to it
 	void setCampaignAndMission( AsciiString campaign, AsciiString mission );		///< Sets the campaign and Mission we're on
 	void setCampaign( AsciiString campaign );																		///< sets the campaign and set's it's first mission
+	Bool hasPlayableCampaign( const AsciiString& campaign ) const;	///< TRUE when campaign exists and its first mission resolves to a map
 	AsciiString getCurrentMap();			///< Get the map located in m_currentMission;
 	enum { INVALID_MISSION_NUMBER = -1 };
 	Int getCurrentMissionNumber();		///< get mission number for the currently loaded level if we are in a campaign

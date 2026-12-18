@@ -318,6 +318,33 @@ void CampaignManager::setCampaign( AsciiString campaign )
 }
 
 //-----------------------------------------------------------------------------
+Bool CampaignManager::hasPlayableCampaign( const AsciiString& campaign ) const
+{
+	if (campaign.isEmpty())
+		return FALSE;
+	AsciiString lower = campaign;
+	lower.toLower();
+	for (CampaignList::const_iterator it = m_campaignList.begin(); it != m_campaignList.end(); ++it)
+	{
+		const Campaign *camp = *it;
+		if (!camp || camp->m_name.compare(lower) != 0)
+			continue;
+		AsciiString targetMission = camp->m_firstMission;
+		if (targetMission.isEmpty())
+			return FALSE;
+		targetMission.toLower();
+		for (Campaign::MissionList::const_iterator mit = camp->m_missions.begin(); mit != camp->m_missions.end(); ++mit)
+		{
+			const Mission *m = *mit;
+			if (m && m->m_name.compare(targetMission) == 0)
+				return m->m_mapName.isNotEmpty();
+		}
+		return FALSE;
+	}
+	return FALSE;
+}
+
+//-----------------------------------------------------------------------------
 AsciiString CampaignManager::getCurrentMap()
 {
 	if(!m_currentMission)

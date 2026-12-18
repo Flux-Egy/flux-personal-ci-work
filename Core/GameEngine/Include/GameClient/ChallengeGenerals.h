@@ -77,6 +77,7 @@ private:
 
 public:
 	GeneralPersona() :
+		m_bStartsEnabled(FALSE),
 		m_imageBioPortraitSmall(nullptr),
 		m_imageBioPortraitLarge(nullptr)
 	{
