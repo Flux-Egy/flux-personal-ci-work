@@ -5511,22 +5511,60 @@ public class SetupActivity extends Activity {
                 throw new java.io.IOException(getString(R.string.setup_toast_maps_dir_failed));
             }
             cleanStaleImportFiles(mapsDir);
+            java.util.List<String> names = new java.util.ArrayList<>(uris.size());
+            java.util.Map<String, String> pickedMapFolders = new java.util.HashMap<>();
+            String singleMapFolder = null;
+            int mapCount = 0;
+            for (int i = 0; i < uris.size(); i++) {
+                String n = safeLeafName(queryMapDisplayName(uris.get(i)));
+                if (n.isEmpty()) n = "custom_map.map";
+                names.add(n);
+                String lower = n.toLowerCase(java.util.Locale.US);
+                if (lower.endsWith(".map")) {
+                    String stem = n.substring(0, n.length() - 4);
+                    String folder = safeMapFolderName(stem);
+                    pickedMapFolders.put(stem.toLowerCase(java.util.Locale.US), folder);
+                    singleMapFolder = folder;
+                    mapCount++;
+                }
+            }
+            java.util.List<Integer> companionIndices = new java.util.ArrayList<>();
             for (int i = 0; i < uris.size(); i++) {
                 job.check();
                 if (job.newMaps + job.replacedMaps + job.unchangedMaps >= MAX_MAP_IMPORT_MAPS) {
                     throw new MapImportLimitException(R.string.setup_toast_map_import_too_many_maps, MAX_MAP_IMPORT_MAPS);
                 }
                 Uri uri = uris.get(i);
-                String name = safeLeafName(queryMapDisplayName(uri));
-                if (name.isEmpty()) {
-                    name = "custom_map.map";
-                }
+                String name = names.get(i);
                 String lower = name.toLowerCase(java.util.Locale.US);
                 if (lower.endsWith(".map")) {
                     job.status(getString(R.string.setup_import_progress_map, i + 1, uris.size(), name), i, uris.size());
                     importSingleMap(uri, name, mapsDir, job);
                 } else if (lower.endsWith(".zip")) {
                     extractMapsFromZip(uri, mapsDir, job);
+                } else if (isMapCompanion(lower)) {
+                    companionIndices.add(i);
+                } else if (uris.size() == 1) {
+                    throw new MapImportLimitException(R.string.setup_toast_pick_archive);
+                } else {
+                    job.skippedFiles++;
+                }
+            }
+            for (int idx : companionIndices) {
+                job.check();
+                String name = names.get(idx);
+                int dot = name.lastIndexOf('.');
+                String stem = dot > 0 ? name.substring(0, dot).toLowerCase(java.util.Locale.US) : name.toLowerCase(java.util.Locale.US);
+                String targetFolder = pickedMapFolders.get(stem);
+                if (targetFolder == null && mapCount == 1) {
+                    targetFolder = singleMapFolder;
+                }
+                if (targetFolder != null) {
+                    File leafDir = new File(mapsDir, targetFolder);
+                    if (!leafDir.isDirectory() && !leafDir.mkdirs()) {
+                        throw new java.io.IOException("cannot create " + leafDir.getAbsolutePath());
+                    }
+                    importCompanionDocument(uris.get(idx), name, leafDir, job);
                 } else if (uris.size() == 1) {
                     throw new MapImportLimitException(R.string.setup_toast_pick_archive);
                 } else {
@@ -5584,7 +5622,8 @@ public class SetupActivity extends Activity {
 
     private static boolean isMapCompanion(String lowerName) {
         return lowerName.endsWith(".tga") || lowerName.endsWith(".str")
-            || lowerName.endsWith(".ini") || lowerName.endsWith(".dds");
+            || lowerName.endsWith(".ini") || lowerName.endsWith(".dds")
+            || lowerName.endsWith(".scb") || lowerName.endsWith(".wak");
     }
 
     private void importMapFolder(final Uri tree) {
@@ -5618,12 +5657,13 @@ public class SetupActivity extends Activity {
         final String rootId = android.provider.DocumentsContract.getTreeDocumentId(tree);
         java.util.List<MapPlan> plans = new java.util.ArrayList<>();
         int entries = 0;
-        java.util.ArrayDeque<String[]> pending = new java.util.ArrayDeque<>(); // { document id, depth }
-        pending.add(new String[] { rootId, "0" });
+        java.util.ArrayDeque<String[]> pending = new java.util.ArrayDeque<>(); // { document id, depth, folderName }
+        pending.add(new String[] { rootId, "0", "" });
         while (!pending.isEmpty()) {
             job.check();
             String[] next = pending.poll();
             int depth = Integer.parseInt(next[1]);
+            String dirName = next[2];
             java.util.List<TreeDoc> children = listTreeChildren(tree, next[0]);
             java.util.List<TreeDoc> mapFiles = new java.util.ArrayList<>();
             java.util.List<TreeDoc> companions = new java.util.ArrayList<>();
@@ -5635,7 +5675,7 @@ public class SetupActivity extends Activity {
                 String lower = d.name.toLowerCase(java.util.Locale.US);
                 if (d.dir) {
                     if (depth < 12 && !d.name.startsWith(".")) {
-                        pending.add(new String[] { d.id, String.valueOf(depth + 1) });
+                        pending.add(new String[] { d.id, String.valueOf(depth + 1), d.name });
                     }
                 } else if (lower.endsWith(".map")) {
                     mapFiles.add(d);
@@ -5653,13 +5693,19 @@ public class SetupActivity extends Activity {
                 }
                 MapPlan plan = new MapPlan(map);
                 String mapBase = map.name.substring(0, map.name.length() - 4);
+                boolean dedicatedFolder = mapFiles.size() == 1 && dirName.equalsIgnoreCase(mapBase);
                 for (TreeDoc c : companions) {
                     int dot = c.name.lastIndexOf('.');
                     String base = dot > 0 ? c.name.substring(0, dot) : c.name;
-                    // The map's own files: named like the map, or map.ini / map.str when it is the only map
-                    // in the folder (review 12192: not every texture of a messy folder).
+                    String clower = c.name.toLowerCase(java.util.Locale.US);
+                    // The map's own files: named like the map, or map.ini / map.str / scripts (.scb/.wak) when it is
+                    // the only map in the folder (or all companions when inside a dedicated <mapBase>/ folder).
                     boolean mapShared = mapFiles.size() == 1
-                        && (c.name.equalsIgnoreCase("map.ini") || c.name.equalsIgnoreCase("map.str"));
+                        && (dedicatedFolder
+                            || c.name.equalsIgnoreCase("map.ini")
+                            || c.name.equalsIgnoreCase("map.str")
+                            || clower.endsWith(".scb")
+                            || clower.endsWith(".wak"));
                     if (mapShared || base.equalsIgnoreCase(mapBase)) {
                         plan.companions.add(c);
                         used.add(c);
@@ -5779,10 +5825,91 @@ public class SetupActivity extends Activity {
             long[] total = { 0 };
             copyLimited(uri, part, total, job);
             result = finishPart(part, targetFile, existed);
+            copyLocalMapCompanionsIfAccessible(uri, displayName, targetDir, total, job);
         } finally {
             part.delete();
         }
         job.countMap(result);
+    }
+
+    private void importCompanionDocument(Uri uri, String fileName, File leafDir, MapImportJob job) throws java.io.IOException {
+        File dest = new File(leafDir, fileName);
+        boolean existed = dest.exists();
+        File part = new File(leafDir, fileName + ".part");
+        try {
+            long[] total = { 0 };
+            copyLimited(uri, part, total, job);
+            finishPart(part, dest, existed);
+        } finally {
+            part.delete();
+        }
+    }
+
+    /**
+     * When the player picks a single .map from local shared storage and all-files access is active,
+     * also copy sibling map.ini / map.str / .scb / .wak / <mapBase>.* from the same folder so
+     * mission/scripted maps keep working without requiring manual multi-select or folder import.
+     */
+    private void copyLocalMapCompanionsIfAccessible(Uri uri, String displayName, File targetDir,
+                                                    long[] total, MapImportJob job) {
+        try {
+            if (!android.provider.DocumentsContract.isDocumentUri(this, uri)
+                    || !"com.android.externalstorage.documents".equals(uri.getAuthority())) {
+                return;
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+                    && !android.os.Environment.isExternalStorageManager()) {
+                return;
+            }
+            String docId = android.provider.DocumentsContract.getDocumentId(uri);
+            if (docId == null || !docId.startsWith("primary:")) return;
+            File localMap = new File(android.os.Environment.getExternalStorageDirectory(),
+                docId.substring("primary:".length()));
+            File srcDir = localMap.getParentFile();
+            if (srcDir == null || !srcDir.isDirectory() || !srcDir.canRead()) return;
+            File[] siblings = srcDir.listFiles();
+            if (siblings == null) return;
+            int mapCount = 0;
+            for (File s : siblings) {
+                if (s.isFile() && s.getName().toLowerCase(java.util.Locale.US).endsWith(".map")) {
+                    mapCount++;
+                }
+            }
+            String mapBase = displayName.substring(0, displayName.length() - 4);
+            boolean dedicatedFolder = mapCount == 1 && srcDir.getName().equalsIgnoreCase(mapBase);
+            for (File s : siblings) {
+                job.check();
+                if (!s.isFile()) continue;
+                String sName = s.getName();
+                String lower = sName.toLowerCase(java.util.Locale.US);
+                if (!isMapCompanion(lower)) continue;
+                int dot = sName.lastIndexOf('.');
+                String sStem = dot > 0 ? sName.substring(0, dot) : sName;
+                boolean shared = mapCount == 1 && (dedicatedFolder
+                    || lower.equals("map.ini") || lower.equals("map.str")
+                    || lower.endsWith(".scb") || lower.endsWith(".wak"));
+                if (!shared && !sStem.equalsIgnoreCase(mapBase)) continue;
+                File dest = new File(targetDir, safeLeafName(sName));
+                boolean existed = dest.exists();
+                File part = new File(targetDir, dest.getName() + ".part");
+                try (java.io.InputStream in = new java.io.FileInputStream(s);
+                     java.io.OutputStream out = new java.io.FileOutputStream(part)) {
+                    byte[] buf = new byte[IMPORT_BUFFER];
+                    int len;
+                    while ((len = in.read(buf)) > 0) {
+                        job.check();
+                        total[0] += len;
+                        if (total[0] > MAX_MAP_IMPORT_BYTES) return;
+                        out.write(buf, 0, len);
+                    }
+                } catch (Exception e) {
+                    part.delete();
+                    continue;
+                }
+                finishPart(part, dest, existed);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     /**
@@ -5791,6 +5918,8 @@ public class SetupActivity extends Activity {
      * while writing, so a small zip that expands past 1.5 GB is stopped just like a large one.
      * Each entry goes to "<name>.part" and is renamed when complete; a failed import leaves no
      * half-written file behind. (v1.4.5 12194: runs in the map-import job, with progress and Cancel.)
+     * (18/12/2026: two-pass directory-aware routing so map.ini / map.str / .scb / .wak stay in
+     * their map's leaf folder instead of falling into Maps/map/.)
      */
     private void extractMapsFromZip(Uri uri, File mapsDir, MapImportJob job) throws java.io.IOException {
         long reported = queryDocumentSize(uri);
@@ -5801,17 +5930,18 @@ public class SetupActivity extends Activity {
             throw new MapImportLimitException(R.string.setup_toast_map_import_no_space);
         }
 
-        int maps = 0;
+        // Pass 1: inspect ZIP entry paths to group companions (map.ini, map.str, .scb, etc.) by directory.
+        java.util.Map<String, java.util.List<String>> dirMaps = new java.util.HashMap<>();
+        java.util.Map<String, java.util.List<String>> dirCompanions = new java.util.HashMap<>();
+        java.util.Map<String, String> allMapStems = new java.util.HashMap<>();
+        java.util.Map<String, String> targetByEntry = new java.util.HashMap<>();
+        int totalMaps = 0;
         int entries = 0;
-        long[] total = { 0 };
-        java.util.List<File> parts = new java.util.ArrayList<>();
-        java.util.List<File> newFiles = new java.util.ArrayList<>();
-        java.util.List<File> createdDirs = new java.util.ArrayList<>();
-        java.io.InputStream raw = getContentResolver().openInputStream(uri);
-        if (raw == null) {
+        java.io.InputStream scanRaw = getContentResolver().openInputStream(uri);
+        if (scanRaw == null) {
             throw new java.io.IOException("Cannot open input stream");
         }
-        try (java.io.InputStream in = raw;
+        try (java.io.InputStream in = scanRaw;
              java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(
                  new java.io.BufferedInputStream(in, 65536))) {
             java.util.zip.ZipEntry entry;
@@ -5826,22 +5956,89 @@ public class SetupActivity extends Activity {
                     zip.closeEntry();
                     continue;
                 }
-                String fileName = safeLeafName(entry.getName());
+                String norm = entry.getName().replace('\\', '/');
+                while (norm.startsWith("/")) norm = norm.substring(1);
+                int slash = norm.lastIndexOf('/');
+                String dirKey = slash > 0 ? norm.substring(0, slash).toLowerCase(java.util.Locale.US) : "";
+                String fileName = safeLeafName(norm);
                 String lower = fileName.toLowerCase(java.util.Locale.US);
                 if (lower.endsWith(".map")) {
-                    maps++;
-                    if (maps > MAX_MAP_IMPORT_MAPS) {
+                    totalMaps++;
+                    if (totalMaps > MAX_MAP_IMPORT_MAPS) {
                         throw new MapImportLimitException(R.string.setup_toast_map_import_too_many_maps,
                             MAX_MAP_IMPORT_MAPS);
                     }
-                    String base = safeMapFolderName(fileName.substring(0, fileName.length() - 4));
-                    job.status(getString(R.string.setup_import_progress_zip, maps, base), 0, 0);
-                    job.countMap(writeZipEntry(zip, mapsDir, base, fileName, total, parts, newFiles, createdDirs, job));
-                } else if (lower.endsWith(".tga") || lower.endsWith(".str")
-                        || lower.endsWith(".ini") || lower.endsWith(".dds")) {
-                    int dot = fileName.lastIndexOf('.');
-                    String base = safeMapFolderName(dot > 0 ? fileName.substring(0, dot) : fileName);
-                    writeZipEntry(zip, mapsDir, base, fileName, total, parts, newFiles, createdDirs, job);
+                    String stem = fileName.substring(0, fileName.length() - 4);
+                    String base = safeMapFolderName(stem);
+                    targetByEntry.put(norm, base);
+                    dirMaps.computeIfAbsent(dirKey, k -> new java.util.ArrayList<>()).add(base);
+                    allMapStems.put(stem.toLowerCase(java.util.Locale.US), base);
+                } else if (isMapCompanion(lower)) {
+                    dirCompanions.computeIfAbsent(dirKey, k -> new java.util.ArrayList<>()).add(norm);
+                }
+                zip.closeEntry();
+            }
+        }
+
+        for (java.util.Map.Entry<String, java.util.List<String>> e : dirCompanions.entrySet()) {
+            String dirKey = e.getKey();
+            java.util.List<String> mapsInDir = dirMaps.get(dirKey);
+            java.util.Set<String> localMapFolders = mapsInDir == null
+                ? java.util.Collections.emptySet()
+                : new java.util.HashSet<>(mapsInDir);
+            for (String norm : e.getValue()) {
+                String fileName = safeLeafName(norm);
+                int dot = fileName.lastIndexOf('.');
+                String stemLower = (dot > 0 ? fileName.substring(0, dot) : fileName).toLowerCase(java.util.Locale.US);
+                String resolved = null;
+                if (mapsInDir != null && mapsInDir.size() == 1) {
+                    // Single map in this ZIP directory -> map.ini, map.str, scripts (.scb), textures all belong to it.
+                    resolved = mapsInDir.get(0);
+                } else {
+                    String candidate = allMapStems.get(stemLower);
+                    if (candidate != null && (localMapFolders.isEmpty() || localMapFolders.contains(candidate))) {
+                        resolved = candidate;
+                    }
+                }
+                if (resolved != null) {
+                    targetByEntry.put(norm, resolved);
+                }
+            }
+        }
+
+        // Pass 2: stream matched entries into Maps/<targetFolder>/.
+        int maps = 0;
+        long[] total = { 0 };
+        java.util.List<File> parts = new java.util.ArrayList<>();
+        java.util.List<File> newFiles = new java.util.ArrayList<>();
+        java.util.List<File> createdDirs = new java.util.ArrayList<>();
+        java.io.InputStream raw = getContentResolver().openInputStream(uri);
+        if (raw == null) {
+            throw new java.io.IOException("Cannot open input stream");
+        }
+        try (java.io.InputStream in = raw;
+             java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(
+                 new java.io.BufferedInputStream(in, 65536))) {
+            java.util.zip.ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                job.check();
+                if (entry.isDirectory()) {
+                    zip.closeEntry();
+                    continue;
+                }
+                String norm = entry.getName().replace('\\', '/');
+                while (norm.startsWith("/")) norm = norm.substring(1);
+                String fileName = safeLeafName(norm);
+                String lower = fileName.toLowerCase(java.util.Locale.US);
+                String targetBase = targetByEntry.get(norm);
+                if (targetBase != null) {
+                    if (lower.endsWith(".map")) {
+                        maps++;
+                        job.status(getString(R.string.setup_import_progress_zip, maps, targetBase), maps, totalMaps);
+                        job.countMap(writeZipEntry(zip, mapsDir, targetBase, fileName, total, parts, newFiles, createdDirs, job));
+                    } else {
+                        writeZipEntry(zip, mapsDir, targetBase, fileName, total, parts, newFiles, createdDirs, job);
+                    }
                 } else {
                     job.skippedFiles++;
                 }

@@ -399,6 +399,12 @@ final class ModImportService {
     private static void fixMapLeafStructureRecursive(File root, File dir) {
         File[] children = dir.listFiles();
         if (children == null) return;
+        int mapsInDir = 0;
+        for (File f : children) {
+            if (f.isFile() && f.getName().toLowerCase(Locale.US).endsWith(".map")) {
+                mapsInDir++;
+            }
+        }
         for (File f : children) {
             if (f.isDirectory()) {
                 fixMapLeafStructureRecursive(root, f);
@@ -414,6 +420,22 @@ final class ModImportService {
                             moveCompanionIfExists(parent, leafDir, baseName, ".tga");
                             moveCompanionIfExists(parent, leafDir, baseName, ".str");
                             moveCompanionIfExists(parent, leafDir, baseName, ".ini");
+                            moveCompanionIfExists(parent, leafDir, baseName, ".dds");
+                            moveCompanionIfExists(parent, leafDir, baseName, ".scb");
+                            moveCompanionIfExists(parent, leafDir, baseName, ".wak");
+                            if (mapsInDir == 1) {
+                                File[] rest = parent.listFiles();
+                                if (rest != null) {
+                                    for (File sib : rest) {
+                                        if (!sib.isFile()) continue;
+                                        String sl = sib.getName().toLowerCase(Locale.US);
+                                        if (sl.equals("map.ini") || sl.equals("map.str")
+                                                || sl.endsWith(".scb") || sl.endsWith(".wak")) {
+                                            sib.renameTo(new File(leafDir, sib.getName()));
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

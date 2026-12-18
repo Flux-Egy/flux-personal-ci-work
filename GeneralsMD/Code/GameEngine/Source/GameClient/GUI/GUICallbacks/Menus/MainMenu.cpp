@@ -719,6 +719,37 @@ void MainMenuInit( WindowLayout *layout, void *userData )
 	buttonUSA = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonUSAID );
 	buttonGLA = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonGLAID );
 	buttonChina = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonChinaID );
+
+	// GeneralsX @bugfix Flux Build 18/12/2026 Disable Campaign / Challenge buttons when the
+	// loaded data (e.g. mods without campaigns/challenges) defines no playable missions/generals.
+	if (TheCampaignManager)
+	{
+		if (buttonUSA && !TheCampaignManager->hasPlayableCampaign("USA"))
+			buttonUSA->winEnable(FALSE);
+		if (buttonGLA && !TheCampaignManager->hasPlayableCampaign("GLA"))
+			buttonGLA->winEnable(FALSE);
+		if (buttonChina && !TheCampaignManager->hasPlayableCampaign("China"))
+			buttonChina->winEnable(FALSE);
+		if (buttonChallenge)
+		{
+			Bool hasChallenge = FALSE;
+			if (TheChallengeGenerals)
+			{
+				const GeneralPersona *generals = TheChallengeGenerals->getChallengeGenerals();
+				for (Int g = 0; g < NUM_GENERALS; ++g)
+				{
+					if (generals[g].isStartingEnabled()
+						&& TheCampaignManager->hasPlayableCampaign(generals[g].getCampaign()))
+					{
+						hasChallenge = TRUE;
+						break;
+					}
+				}
+			}
+			if (!hasChallenge)
+				buttonChallenge->winEnable(FALSE);
+		}
+	}
 	buttonUSARecentSave = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonUSARecentSaveID );
 	buttonUSALoadGame = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonUSALoadGameID );
 	buttonGLARecentSave = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonGLARecentSaveID );

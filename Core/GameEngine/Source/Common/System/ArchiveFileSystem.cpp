@@ -748,7 +748,30 @@ void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool ove
 		else if (overwrite)
 		{
 			// When overwriting, place the new value at the very beginning of the key range.
+#if defined(GENONLINE)
+			// GeneralsX @bugfix Flux Build 18/12/2026 Never let GO's pack overwrite a '!' or
+			// managed mod's offline screens/data (e.g. ROTR MainMenu.wnd disabling Campaign/Challenge,
+			// or VCR re-enabling Challenge); GO online screens (gxIsOnlineScreen) still stay with GO.
+			if (isGoPack && !gxIsOnlineScreen(*it))
+			{
+				std::pair<ArchivedFileLocationMap::iterator, ArchivedFileLocationMap::iterator> range = dirInfo->m_files.equal_range(token);
+				fileIt = range.first;
+				while (fileIt != range.second)
+				{
+					const AsciiString existingBase = getBaseFilename(fileIt->second->getName());
+					if (!isManagedModArchive(fileIt->second)
+						&& (existingBase.isEmpty() || existingBase.getCharAt(0) != '!'))
+						break;
+					++fileIt;
+				}
+			}
+			else
+			{
+				fileIt = dirInfo->m_files.equal_range(token).first;
+			}
+#else
 			fileIt = dirInfo->m_files.equal_range(token).first;
+#endif
 		}
 		else
 		{

@@ -155,7 +155,7 @@ jobs:
           if grep -qi '\[full build\]' <<< "${MSG}"; then
             echo "Full build asked for in the commit message"
           else
-            PREV_TAG="$(gh release list -L 50 --json tagName,createdAt -q '[.[] | select(.tagName | startswith("ci-'"${GITHUB_REF_NAME}"'-"))] | sort_by(.createdAt) | last | .tagName // empty' 2>/dev/null || true)"
+            PREV_TAG="$(gh release list -L 50 --json tagName,createdAt -q '[.[] | select(.tagName | startswith("ci-'"${GITHUB_REF_NAME//\//-}"'-"))] | sort_by(.createdAt) | last | .tagName // empty' 2>/dev/null || true)"
             PREV_SHA=""
             [ -n "${PREV_TAG}" ] && PREV_SHA="$(gh release view "${PREV_TAG}" --json targetCommitish -q .targetCommitish 2>/dev/null || true)"
             if [ -z "${PREV_SHA}" ]; then
@@ -240,7 +240,7 @@ jobs:
           APK_NAME: ${{ steps.apk.outputs.name }}
         run: |
           set -euo pipefail
-          TAG="ci-${GITHUB_REF_NAME}-$(sed -E 's/.*-([0-9]+)-[A-Za-z0-9]+\.apk$/\1/' <<< "${APK_NAME}")"
+          TAG="ci-${GITHUB_REF_NAME//\//-}-$(sed -E 's/.*-([0-9]+)-[A-Za-z0-9]+\.apk$/\1/' <<< "${APK_NAME}")"
           if ! gh release view "${TAG}" >/dev/null 2>&1; then
             gh release create "${TAG}" --target "${GITHUB_SHA}" --prerelease \
               --title "${APK_NAME%.apk}" --notes "CI build of ${GITHUB_REF_NAME} at ${GITHUB_SHA} (run ${GITHUB_RUN_ID})."
