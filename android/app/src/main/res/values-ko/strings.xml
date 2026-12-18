@@ -1364,4 +1364,28 @@
     <string name="go_update_progress">Generals Online 데이터 업데이트 중… %1$d%%</string>
     <string name="go_update_done">Generals Online 데이터를 %1$s(으)로 업데이트했습니다</string>
     <string name="go_update_failed">데이터를 업데이트하지 못했습니다 (%1$s). 현재 데이터로 시작합니다.</string>
+    <!-- GeneralsX @feature Flux Build 18/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
+    <string name="online_signin_in_game">로그인은 게임 안에서 진행합니다: 게임 메뉴에서 Online을 누르고 브라우저의 GeneralsOnline 페이지에서 로그인한 뒤 게임으로 돌아오세요. 이후에는 게임이 기억합니다.</string>
+    <string name="online_signin_status_saved">이 기기에서 GeneralsOnline에 로그인되어 있습니다. 세션이 유지됩니다.</string>
+    <string name="online_signin_status_none">이 기기에 로그인되어 있지 않습니다.</string>
+    <string name="online_signout_confirm_title">GeneralsOnline에서 로그아웃할까요?</string>
+    <string name="online_signout_confirm">다음에 온라인에 접속할 때 다시 로그인을 요청합니다.</string>
+    <string name="online_signout_failed">저장된 세션을 제거하지 못했습니다. 게임을 종료한 뒤 다시 시도하세요.</string>
+    <string name="setup_online_session_saved">GeneralsOnline에 로그인되어 있습니다. 세션이 유지됩니다.</string>
+    <string name="setup_online_session_none">로그인되지 않았습니다. 게임 안의 Online에서 로그인하세요.</string>
+    <string name="online_datapacks_help_go">온라인 게임에는 다른 플레이어와 같은 게임 데이터가 필요합니다: 업데이트로 최신 상태를 유지하는 GeneralsOnline 팩과 PC 방에서 쓰는 커뮤니티 패치 1.0.1입니다.</string>
+    <string name="online_pack_go">GeneralsOnline 팩: %1$s</string>
+    <string name="online_pack_go_newer">GeneralsOnline 팩: %1$s (새 버전 %2$s 출시)</string>
+    <string name="online_pack_patch_missing">커뮤니티 패치: 기기에 없습니다. 1.0.1 패치가 없으면 PC 방에서 거부됩니다.</string>
+    <string name="online_pack_patch_reading">커뮤니티 패치: 파일 읽는 중…</string>
+    <string name="online_pack_patch_known">커뮤니티 패치: %1$s, PC 방에서 사용하는 버전입니다.</string>
+    <string name="online_pack_patch_other">커뮤니티 패치: 1.0.1과 다른 파일이라 PC 방에서 게임 데이터가 거부됩니다.</string>
+    <string name="online_update_go_available">새 GeneralsOnline 팩 %1$s이(가) 나왔습니다. 업데이트를 눌러 받으세요.</string>
+    <string name="online_update_press_to_check">GeneralsOnline 서버에서 새 팩을 확인하려면 업데이트를 누르세요.</string>
+    <string name="online_update_go_failed">GeneralsOnline 서버에 연결하지 못했습니다(%1$s). 변경된 내용이 없습니다.</string>
+    <string name="online_update_go_done">GeneralsOnline 팩을 %1$s(으)로 업데이트했습니다.</string>
+    <string name="online_update_go_current">최신 상태입니다. GeneralsOnline 팩 %1$s이(가) 서버의 최신 버전입니다.</string>
+    <string name="online_update_patch_kept">커뮤니티 패치는 그대로 유지되었습니다. 아직 기기에서 새 패치를 확인할 수 없습니다.</string>
+    <string name="online_datapacks_chip_patch_missing">커뮤니티 패치 1.0.1 없음</string>
+    <string name="online_datapacks_chip_patch_other">패치가 PC 방과 일치하지 않음</string>
 </resources>

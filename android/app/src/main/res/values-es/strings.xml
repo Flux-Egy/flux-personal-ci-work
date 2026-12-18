@@ -1364,4 +1364,28 @@
     <string name="go_update_progress">Actualizando los datos de Generals Online… %1$d%%</string>
     <string name="go_update_done">Datos de Generals Online actualizados a %1$s</string>
     <string name="go_update_failed">No se pudieron actualizar los datos de Generals Online (%1$s). Se inicia con los datos actuales.</string>
+    <!-- GeneralsX @feature Flux Build 18/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
+    <string name="online_signin_in_game">Inicias sesión dentro del juego: toca Online en el menú del juego, inicia sesión en la página de GeneralsOnline en el navegador y vuelve al juego. Después el juego te recordará.</string>
+    <string name="online_signin_status_saved">Sesión iniciada en GeneralsOnline en este dispositivo. El juego guarda la sesión.</string>
+    <string name="online_signin_status_none">No has iniciado sesión en este dispositivo.</string>
+    <string name="online_signout_confirm_title">¿Cerrar sesión de GeneralsOnline?</string>
+    <string name="online_signout_confirm">El juego volverá a pedirte iniciar sesión la próxima vez que entres en línea.</string>
+    <string name="online_signout_failed">No se pudo eliminar la sesión guardada. Cierra el juego e inténtalo de nuevo.</string>
+    <string name="setup_online_session_saved">Sesión iniciada en GeneralsOnline. El juego guarda la sesión.</string>
+    <string name="setup_online_session_none">Sin sesión iniciada. Inicia sesión desde Online dentro del juego.</string>
+    <string name="online_datapacks_help_go">Las partidas en línea requieren los mismos datos del juego que los demás jugadores: el paquete de GeneralsOnline (que Actualizar mantiene al día) y el parche comunitario 1.0.1 usado en salas de PC.</string>
+    <string name="online_pack_go">Paquete GeneralsOnline: %1$s</string>
+    <string name="online_pack_go_newer">Paquete GeneralsOnline: %1$s. Hay uno más nuevo: %2$s.</string>
+    <string name="online_pack_patch_missing">Parche comunitario: no está en este teléfono. Las salas de PC rechazan los datos sin el parche 1.0.1.</string>
+    <string name="online_pack_patch_reading">Parche comunitario: leyendo archivo…</string>
+    <string name="online_pack_patch_known">Parche comunitario: %1$s, la versión que usan las salas de PC.</string>
+    <string name="online_pack_patch_other">Parche comunitario: es un archivo distinto de 1.0.1, así que las salas de PC rechazarán los datos.</string>
+    <string name="online_update_go_available">Hay un paquete GeneralsOnline más nuevo: %1$s. Toca Actualizar para obtenerlo.</string>
+    <string name="online_update_press_to_check">Toca Actualizar para buscar un paquete más nuevo en el servidor de GeneralsOnline.</string>
+    <string name="online_update_go_failed">No se pudo conectar con el servidor de GeneralsOnline (%1$s). No se cambió nada.</string>
+    <string name="online_update_go_done">Paquete de GeneralsOnline actualizado a %1$s.</string>
+    <string name="online_update_go_current">Al día. El paquete GeneralsOnline %1$s es el más reciente del servidor.</string>
+    <string name="online_update_patch_kept">El parche comunitario se mantuvo sin cambios: el teléfono aún no puede comprobar parches nuevos.</string>
+    <string name="online_datapacks_chip_patch_missing">Falta el parche comunitario 1.0.1</string>
+    <string name="online_datapacks_chip_patch_other">El parche no coincide con salas de PC</string>
 </resources>

@@ -1364,4 +1364,28 @@
     <string name="go_update_progress">Оновлення даних Generals Online… %1$d%%</string>
     <string name="go_update_done">Дані Generals Online оновлено до %1$s</string>
     <string name="go_update_failed">Не вдалося оновити дані (%1$s). Запуск із поточними даними.</string>
+    <!-- GeneralsX @feature Flux Build 18/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
+    <string name="online_signin_in_game">Вхід виконується всередині гри: натисніть «Онлайн» у меню гри, увійдіть на сторінці GeneralsOnline у браузері й поверніться в гру. Після цього гра запам\'ятає вас.</string>
+    <string name="online_signin_status_saved">Виконано вхід у GeneralsOnline на цьому пристрої. Гра зберігає сесію.</string>
+    <string name="online_signin_status_none">Вхід на цьому пристрої не виконано.</string>
+    <string name="online_signout_confirm_title">Вийти з GeneralsOnline?</string>
+    <string name="online_signout_confirm">Наступного разу при вході в онлайн гра знову попросить авторизуватися.</string>
+    <string name="online_signout_failed">Не вдалося видалити збережену сесію. Закрийте гру й спробуйте знову.</string>
+    <string name="setup_online_session_saved">Виконано вхід у GeneralsOnline. Гра зберігає сесію.</string>
+    <string name="setup_online_session_none">Вхід не виконано. Увійдіть через «Онлайн» усередині гри.</string>
+    <string name="online_datapacks_help_go">Для мережевої гри потрібні ті самі дані, що й в інших гравців: пакет GeneralsOnline (оновлюється кнопкою «Оновити») та патч спільноти 1.0.1 для ПК-кімнат.</string>
+    <string name="online_pack_go">Пакет GeneralsOnline: %1$s</string>
+    <string name="online_pack_go_newer">Пакет GeneralsOnline: %1$s. Доступна новіша версія: %2$s.</string>
+    <string name="online_pack_patch_missing">Патч спільноти: відсутній на телефоні. ПК-кімнати відхилять дані без патча 1.0.1.</string>
+    <string name="online_pack_patch_reading">Патч спільноти: читання файлу…</string>
+    <string name="online_pack_patch_known">Патч спільноти: %1$s — версія для ПК-кімнат.</string>
+    <string name="online_pack_patch_other">Патч спільноти: файл відрізняється від 1.0.1, тому ПК-кімнати відхилять дані.</string>
+    <string name="online_update_go_available">Доступний новіший пакет GeneralsOnline: %1$s. Натисніть «Оновити», щоб завантажити.</string>
+    <string name="online_update_press_to_check">Натисніть «Оновити», щоб перевірити сервер GeneralsOnline на наявність новішого пакета.</string>
+    <string name="online_update_go_failed">Не вдалося з\'єднатися із сервером GeneralsOnline (%1$s). Нічого не змінено.</string>
+    <string name="online_update_go_done">Пакет GeneralsOnline оновлено до %1$s.</string>
+    <string name="online_update_go_current">Актуально. Пакет GeneralsOnline %1$s — найновіший на сервері.</string>
+    <string name="online_update_patch_kept">Патч спільноти залишено без змін: телефон поки не може перевіряти оновлення патча.</string>
+    <string name="online_datapacks_chip_patch_missing">Патч спільноти 1.0.1 відсутній</string>
+    <string name="online_datapacks_chip_patch_other">Патч не збігається з ПК-кімнатами</string>
 </resources>

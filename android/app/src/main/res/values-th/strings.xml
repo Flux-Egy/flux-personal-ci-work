@@ -1354,4 +1354,28 @@
     <string name="go_update_progress">กำลังอัปเดตข้อมูล Generals Online… %1$d%%</string>
     <string name="go_update_done">อัปเดตข้อมูล Generals Online เป็น %1$s แล้ว</string>
     <string name="go_update_failed">อัปเดตข้อมูลไม่ได้ (%1$s) จะเริ่มด้วยข้อมูลปัจจุบัน</string>
+    <!-- GeneralsX @feature Flux Build 18/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
+    <string name="online_signin_in_game">ลงชื่อเข้าใช้ภายในเกม: แตะ Online ในเมนูเกม ลงชื่อเข้าใช้บนหน้า GeneralsOnline ในเบราว์เซอร์ แล้วกลับมาที่เกม หลังจากนั้นเกมจะจำคุณไว้</string>
+    <string name="online_signin_status_saved">ลงชื่อเข้าใช้ GeneralsOnline บนอุปกรณ์นี้แล้ว เกมกำลังเก็บเซสชันไว้</string>
+    <string name="online_signin_status_none">ยังไม่ได้ลงชื่อเข้าใช้บนอุปกรณ์นี้</string>
+    <string name="online_signout_confirm_title">ออกจากระบบ GeneralsOnline หรือไม่?</string>
+    <string name="online_signout_confirm">เกมจะขอให้คุณลงชื่อเข้าใช้อีกครั้งในครั้งถัดไปที่เข้าเล่นออนไลน์</string>
+    <string name="online_signout_failed">ไม่สามารถลบเซสชันที่บันทึกไว้ได้ ปิดเกมแล้วลองใหม่อีกครั้ง</string>
+    <string name="setup_online_session_saved">ลงชื่อเข้าใช้ GeneralsOnline แล้ว เกมกำลังเก็บเซสชันไว้</string>
+    <string name="setup_online_session_none">ยังไม่ได้ลงชื่อเข้าใช้ ลงชื่อเข้าใช้จากเมนู Online ภายในเกม</string>
+    <string name="online_datapacks_help_go">การเล่นออนไลน์ต้องใช้ข้อมูลเกมเดียวกับผู้เล่นอื่น: แพ็ก GeneralsOnline ซึ่งปุ่มอัปเดตจะอัปเดตให้ล่าสุด และแพตช์ชุมชน 1.0.1 ที่ใช้ในห้อง PC</string>
+    <string name="online_pack_go">แพ็ก GeneralsOnline: %1$s</string>
+    <string name="online_pack_go_newer">แพ็ก GeneralsOnline: %1$s มีเวอร์ชันใหม่กว่า: %2$s</string>
+    <string name="online_pack_patch_missing">แพตช์ชุมชน: ไม่มีในเครื่องนี้ ห้อง PC จะปฏิเสธข้อมูลเกมหากไม่มีแพตช์ 1.0.1</string>
+    <string name="online_pack_patch_reading">แพตช์ชุมชน: กำลังอ่านไฟล์…</string>
+    <string name="online_pack_patch_known">แพตช์ชุมชน: %1$s เวอร์ชันที่ห้อง PC ใช้</string>
+    <string name="online_pack_patch_other">แพตช์ชุมชน: เป็นไฟล์ที่ต่างจาก 1.0.1 ห้อง PC จะปฏิเสธข้อมูลเกม</string>
+    <string name="online_update_go_available">มีแพ็ก GeneralsOnline ใหม่กว่า: %1$s แตะอัปเดตเพื่อดาวน์โหลด</string>
+    <string name="online_update_press_to_check">แตะอัปเดตเพื่อตรวจสอบแพ็กใหม่บนเซิร์ฟเวอร์ GeneralsOnline</string>
+    <string name="online_update_go_failed">ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ GeneralsOnline ได้ (%1$s) ไม่มีการเปลี่ยนแปลง</string>
+    <string name="online_update_go_done">อัปเดตแพ็ก GeneralsOnline เป็น %1$s แล้ว</string>
+    <string name="online_update_go_current">เป็นเวอร์ชันล่าสุดแล้ว แพ็ก GeneralsOnline %1$s เป็นเวอร์ชันใหม่สุดบนเซิร์ฟเวอร์</string>
+    <string name="online_update_patch_kept">คงแพตช์ชุมชนไว้ตามเดิม: โทรศัพท์ยังไม่สามารถตรวจสอบแพตช์ใหม่ได้</string>
+    <string name="online_datapacks_chip_patch_missing">ไม่มีแพตช์ชุมชน 1.0.1</string>
+    <string name="online_datapacks_chip_patch_other">แพตช์ไม่ตรงกับห้อง PC</string>
 </resources>

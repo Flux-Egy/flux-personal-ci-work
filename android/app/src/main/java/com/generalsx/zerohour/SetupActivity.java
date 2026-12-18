@@ -1422,10 +1422,12 @@ public class SetupActivity extends Activity {
               + android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(last))
             : getString(R.string.setup_updates_never);
         String status = getString(R.string.setup_updates_status, engine, when);
-        final boolean newerData = UpdateManager.datapackNewerAvailable(this);
+        // GeneralsX @feature Flux Build 13/12/2026 The online data is GO's pack now (GoDataUpdater); the old
+        // playgenerals.online package is no longer offered, so its stale "latest seen" no longer counts.
+        final String newerGo = GoDataUpdater.newerLiveSeen(this);
+        final boolean newerData = newerGo != null;
         if (newerData) {
-            status += "\n" + getString(R.string.setup_updates_datapack_line_new,
-                UpdateManager.datapackLatestSeen(this));
+            status += "\n" + getString(R.string.setup_updates_datapack_line_new, newerGo);
         }
         updatesStatusView.setText(status);
         if (updatesOpenOnlineButton != null) {
@@ -6975,10 +6977,10 @@ public class SetupActivity extends Activity {
         if (onlineStatusView == null) {
             return;
         }
-        String displayName = GeneralsOnlineActivity.getSignedInDisplayName(this);
-        onlineStatusView.setText(displayName != null
-            ? getString(R.string.setup_online_signed_in, displayName)
-            : getString(R.string.setup_online_signed_out));
+        // GeneralsX @feature Flux Build 13/12/2026 The game signs in itself now (GoLauncherState).
+        onlineStatusView.setText(GeneralsOnlineActivity.isSignedIn(this)
+            ? getString(R.string.setup_online_session_saved)
+            : getString(R.string.setup_online_session_none));
     }
 
     // GeneralsX @bugfix Android port 27/09/2026 The Options.ini the game reads lives in the shared

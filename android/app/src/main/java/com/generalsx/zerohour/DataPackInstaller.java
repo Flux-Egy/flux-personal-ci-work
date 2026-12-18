@@ -338,8 +338,17 @@ final class DataPackInstaller {
 
         File root = userDataDir();
         int removed = 0;
+        // GeneralsX @bugfix Flux Build 13/12/2026 The list names the patch this installer wrote, but the file there may
+        // since have been replaced by community patch 1.0.1, which this download did not install: that one stays.
+        // Blocking (hashes the patch once); onDeleteDataPacks calls this off the UI thread.
+        final boolean keepPatch = GoLauncherState.hasPcRoomPatch(ctx);
+        final File patch = communityPatchFile();
         for (String relative : installed) {
             File victim = new File(root, relative);
+            if (keepPatch && victim.getAbsolutePath().equals(patch.getAbsolutePath())) {
+                NetworkTrace.write(ctx, "[datapack] kept community patch 1.0.1");
+                continue;
+            }
             if (victim.isFile() && victim.delete()) {
                 removed++;
             }
@@ -446,6 +455,12 @@ final class DataPackInstaller {
     static final Object INSTALL_LOCK = new Object();
 
     static Result install(Context ctx, Progress progress) {
+        // GeneralsX @bugfix Flux Build 13/12/2026 This package is older than GeneralsOnline Community Patch 1.0.1, the
+        // file PC rooms are hashed with, and installing it replaced that file. Never over 1.0.1 (GoLauncherState).
+        if (GoLauncherState.hasPcRoomPatch(ctx)) {
+            NetworkTrace.write(ctx, "[datapack] old package not installed: community patch 1.0.1 is in place");
+            return Result.failure("community patch 1.0.1 is installed and is kept");
+        }
         synchronized (INSTALL_LOCK) {
             return installLocked(ctx, progress);
         }

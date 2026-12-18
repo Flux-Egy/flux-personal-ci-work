@@ -1364,4 +1364,28 @@
     <string name="go_update_progress">Generals-Online-Daten werden aktualisiert… %1$d%%</string>
     <string name="go_update_done">Generals-Online-Daten auf %1$s aktualisiert</string>
     <string name="go_update_failed">Generals-Online-Daten konnten nicht aktualisiert werden (%1$s). Start mit den aktuellen Daten.</string>
+    <!-- GeneralsX @feature Flux Build 18/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
+    <string name="online_signin_in_game">Die Anmeldung erfolgt im Spiel: Tippe im Spielmenü auf Online, melde dich auf der GeneralsOnline-Seite im Browser an und kehre ins Spiel zurück. Danach bleibt deine Sitzung gespeichert.</string>
+    <string name="online_signin_status_saved">Auf diesem Gerät bei GeneralsOnline angemeldet. Das Spiel behält die Sitzung.</string>
+    <string name="online_signin_status_none">Auf diesem Gerät nicht angemeldet.</string>
+    <string name="online_signout_confirm_title">Von GeneralsOnline abmelden?</string>
+    <string name="online_signout_confirm">Das Spiel fragt beim nächsten Online-Start erneut nach der Anmeldung.</string>
+    <string name="online_signout_failed">Gespeicherte Sitzung konnte nicht entfernt werden. Schließe das Spiel und versuche es erneut.</string>
+    <string name="setup_online_session_saved">Bei GeneralsOnline angemeldet. Das Spiel behält die Sitzung.</string>
+    <string name="setup_online_session_none">Nicht angemeldet. Anmeldung erfolgt über Online im Spiel.</string>
+    <string name="online_datapacks_help_go">Online-Spiele brauchen dieselben Spieldaten wie die anderen Spieler: das GeneralsOnline-Paket (über Aktualisieren) und Community-Patch 1.0.1 für PC-Räume.</string>
+    <string name="online_pack_go">GeneralsOnline-Paket: %1$s</string>
+    <string name="online_pack_go_newer">GeneralsOnline-Paket: %1$s. Neuere Version verfügbar: %2$s.</string>
+    <string name="online_pack_patch_missing">Community-Patch: nicht auf diesem Gerät. PC-Räume lehnen Spieldaten ohne Patch 1.0.1 ab.</string>
+    <string name="online_pack_patch_reading">Community-Patch: Datei wird gelesen…</string>
+    <string name="online_pack_patch_known">Community-Patch: %1$s, die Version für PC-Räume.</string>
+    <string name="online_pack_patch_other">Community-Patch: weicht von 1.0.1 ab; PC-Räume lehnen die Spieldaten ab.</string>
+    <string name="online_update_go_available">Neueres GeneralsOnline-Paket verfügbar: %1$s. Tippe auf Aktualisieren zum Herunterladen.</string>
+    <string name="online_update_press_to_check">Tippe auf Aktualisieren, um den GeneralsOnline-Server auf ein neueres Paket zu prüfen.</string>
+    <string name="online_update_go_failed">GeneralsOnline-Server nicht erreichbar (%1$s). Nichts wurde geändert.</string>
+    <string name="online_update_go_done">GeneralsOnline-Paket auf %1$s aktualisiert.</string>
+    <string name="online_update_go_current">Aktuell. GeneralsOnline-Paket %1$s ist das neueste auf dem Server.</string>
+    <string name="online_update_patch_kept">Der Community-Patch blieb unverändert: Das Gerät kann noch nicht nach neueren Patches suchen.</string>
+    <string name="online_datapacks_chip_patch_missing">Community-Patch 1.0.1 fehlt</string>
+    <string name="online_datapacks_chip_patch_other">Patch passt nicht zu PC-Räumen</string>
 </resources>

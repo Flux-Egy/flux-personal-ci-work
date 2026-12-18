@@ -1364,4 +1364,28 @@
     <string name="go_update_progress">Obnovjenje danyh Generals Online… %1$d%%</string>
     <string name="go_update_done">Dane Generals Online obnovjene do %1$s</string>
     <string name="go_update_failed">Ne bylo možno obnoviti dane (%1$s). Start s tekučimi danymi.</string>
+    <!-- GeneralsX @feature Flux Build 18/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
+    <string name="online_signin_in_game">Vhodi se v igri: kliknite Online v meniju igry, prihlasite se na stranici GeneralsOnline v pregledniku i vrnite se v igru. Potom igra zapameti vas.</string>
+    <string name="online_signin_status_saved">Prihlaseny do GeneralsOnline na tutom ustrojstvu. Igra hrani sesiju.</string>
+    <string name="online_signin_status_none">Ne prihlaseny na tutom ustrojstvu.</string>
+    <string name="online_signout_confirm_title">Vyjti iz GeneralsOnline?</string>
+    <string name="online_signout_confirm">Pri slědujučem vhode v onlajn igra poprosi vas prihlasiti se snova.</string>
+    <string name="online_signout_failed">Ne udalo se izbrisati shranjenu sesiju. Zakrojte igru i probujte snova.</string>
+    <string name="setup_online_session_saved">Prihlaseny do GeneralsOnline. Igra hrani sesiju.</string>
+    <string name="setup_online_session_none">Ne prihlaseny. Prihlasite se črez Online v igri.</string>
+    <string name="online_datapacks_help_go">Onlajn igry potrěbujut tyže danny igry kako i drugy igroki: paket GeneralsOnline (obnovljajemy knopkoju Obnoviti) i obščinny pač 1.0.1 dlja PK-komnat.</string>
+    <string name="online_pack_go">Paket GeneralsOnline: %1$s</string>
+    <string name="online_pack_go_newer">Paket GeneralsOnline: %1$s. Jest novějsi: %2$s.</string>
+    <string name="online_pack_patch_missing">Obščinny pač: ne jest na tutom telefonu. PK-komnaty otklonjajut danny bez pača 1.0.1.</string>
+    <string name="online_pack_patch_reading">Obščinny pač: čitanije fajla…</string>
+    <string name="online_pack_patch_known">Obščinny pač: %1$s, versija dlja PK-komnat.</string>
+    <string name="online_pack_patch_other">Obščinny pač: iny fajl než 1.0.1, tomu PK-komnaty otklonjajut danny igry.</string>
+    <string name="online_update_go_available">Jest novějsi paket GeneralsOnline: %1$s. Kliknite Obnoviti, da by vzeti jego.</string>
+    <string name="online_update_press_to_check">Kliknite Obnoviti, da by prověriti server GeneralsOnline na novějsi paket.</string>
+    <string name="online_update_go_failed">Ne udalo se dostignuti server GeneralsOnline (%1$s). Ničto ne izměnjeno.</string>
+    <string name="online_update_go_done">Paket GeneralsOnline obnovjen do %1$s.</string>
+    <string name="online_update_go_current">Aktualno. Paket GeneralsOnline %1$s jest najnovějsi na serveru.</string>
+    <string name="online_update_patch_kept">Obščinny pač ostavjen bez izměn: telefon ješče ne može prověrjati novějših pačev.</string>
+    <string name="online_datapacks_chip_patch_missing">Obščinny pač 1.0.1 otsutstvuje</string>
+    <string name="online_datapacks_chip_patch_other">Pač ne sovpadaje s PK-komnatami</string>
 </resources>
