@@ -24,7 +24,9 @@
 #include "GameClient/Display.h"
 #include "WW3D2/surfaceclass.h"
 #include "WW3D2/dx8wrapper.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
 #include "WW3D2/Renderer.h"
+#endif
 #include <algorithm>
 #include <climits>
 #include <filesystem>
