@@ -366,9 +366,11 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 {
 	GameMessageDisposition disp = KEEP_MESSAGE;
 
-#if defined(GENONLINE)
+#if defined(GENONLINE) && !defined(__ANDROID__)
 	// GenOnline @bugfix arcticdolphin 15/12/2026 A window that takes the release of the left button leaves the area selection running with
 	// its box on screen, so the selection ends here once the mouse has the button up for a second frame.
+	// Android touch pushes MSG_RAW_MOUSE_* directly without updating TheMouse->getMouseStatus()->leftState,
+	// so this would cancel the visible drag-selection box after two frames.
 	if( msg->getType() == GameMessage::MSG_FRAME_TICK )
 	{
 		static Int staleFrames = 0;

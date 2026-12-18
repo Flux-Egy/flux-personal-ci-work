@@ -2375,10 +2375,24 @@ void W3DView::setDefaultView(Real pitch, Real angle, Real maxHeight)
 	// MDC - we no longer want to rotate maps (design made all of them right to begin with)
 	//	m_defaultAngle = angle * M_PI/180.0f;
 	setDefaultPitch(pitch);
+#if defined(__ANDROID__)
+	// Keep widescreen aspect scaling consistent with setZoomToMax() / setCameraHeightAboveGroundLimitsToDefault()
+	// so zooming in never clamps the user below the starting zoom-out ceiling.
+	if (TheTacticalView != nullptr && TheTacticalView->getHeight() > 0)
+		setCameraHeightAboveGroundLimitsToDefault(maxHeight);
+	else
+	{
+		m_maxHeightAboveGround = TheGlobalData->m_maxCameraHeight * maxHeight;
+		m_maxHeightAboveGround = gxCapZoomOut(m_maxHeightAboveGround, 100.0f, maxHeight);
+		if (m_minHeightAboveGround > m_maxHeightAboveGround)
+			m_maxHeightAboveGround = m_minHeightAboveGround;
+	}
+#else
 	m_maxHeightAboveGround = TheGlobalData->m_maxCameraHeight*maxHeight;
 	m_maxHeightAboveGround = gxCapZoomOut(m_maxHeightAboveGround, 100.0f, maxHeight); // Flux: the 16:9 cap, see gxCapZoomOut
 	if (m_minHeightAboveGround > m_maxHeightAboveGround)
 		m_maxHeightAboveGround = m_minHeightAboveGround;
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
