@@ -35,6 +35,13 @@ typedef IOnlineStats GameSpyPSMessageQueueInterface;
 #else
 
 #include "gamespy/gstats/gpersist.h"
+// GeneralsX @bugfix Android port 18/12/2026 gamespy/gsplatformutil.h defines min/max macros.
+#ifdef max
+#undef max
+#endif
+#ifdef min
+#undef min
+#endif
 // GeneralsX @feature Android port 10/07/2026 ported from SuperHackers_GO's
 // GeneralsOnline integration (upstream added this include + the elo_* fields
 // below to this same shared Core file).

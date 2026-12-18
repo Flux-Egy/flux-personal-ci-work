@@ -266,7 +266,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: symbols-${{ github.ref_name }}-${{ github.run_number }}
+          name: symbols-${{ github.run_id }}-${{ github.run_number }}
           path: build/symbols/
           retention-days: 3
           if-no-files-found: ignore
@@ -287,7 +287,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: build-logs-${{ github.ref_name }}-${{ github.run_number }}
+          name: build-logs-${{ github.run_id }}-${{ github.run_number }}
           path: logs/
           retention-days: 3
           if-no-files-found: ignore

@@ -32,6 +32,13 @@
 #include "GXTrace.h"
 
 #include "gamespy/ghttp/ghttp.h"
+// GeneralsX @bugfix Android port 18/12/2026 gamespy/gsplatformutil.h defines min/max macros.
+#ifdef max
+#undef max
+#endif
+#ifdef min
+#undef min
+#endif
 
 #include "Lib/BaseType.h"
 #include "Common/GameEngine.h"

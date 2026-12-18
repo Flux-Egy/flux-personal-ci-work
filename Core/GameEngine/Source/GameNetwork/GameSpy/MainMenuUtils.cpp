@@ -45,6 +45,13 @@
 #include "GameClient/ShellHooks.h"
 
 #include "gamespy/ghttp/ghttp.h"
+// GeneralsX @bugfix Android port 18/12/2026 gamespy/gsplatformutil.h defines min/max macros.
+#ifdef max
+#undef max
+#endif
+#ifdef min
+#undef min
+#endif
 
 #include "GameNetwork/DownloadManager.h"
 #include "GameNetwork/GameSpy/BuddyThread.h"
@@ -744,7 +751,11 @@ DWORD WINAPI asyncGethostbynameThreadFunc( void * szName )
 int asyncGethostbyname(char * szName)
 {
 	static int            stat = 0;
+#ifdef _WIN32
 	static DWORD          threadid;
+#else
+	static unsigned long  threadid;
+#endif
 
 	if( stat == 0 )
 	{
