@@ -337,4 +337,13 @@ void update()
 	}
 }
 
+void abortWithError( const char *status )
+{
+	if (!isActive() || s_done)
+		return;
+	if (s_start.time_since_epoch().count() == 0)
+		s_start = std::chrono::steady_clock::now();
+	finish(status != nullptr ? status : "error");
+}
+
 } // namespace GXReplayCheck

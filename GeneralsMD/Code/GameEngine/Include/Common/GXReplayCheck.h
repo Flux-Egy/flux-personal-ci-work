@@ -79,4 +79,8 @@ namespace GXReplayCheck
 
 	// RecorderClass, at every compared checkpoint.
 	void noteCheckpoint( UnsignedInt frame, Bool matched, UnsignedInt ours, UnsignedInt recorded );
+
+	// Abort replay check before simulation starts (e.g. missing/corrupted map), writing
+	// gx_replay_check_result.txt in the user-data directory and quitting cleanly when active.
+	void abortWithError( const char *status );
 }

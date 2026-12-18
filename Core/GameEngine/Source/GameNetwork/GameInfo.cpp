@@ -47,6 +47,7 @@
 #include "ICU/utf8.h"
 #if defined(GENONLINE)
 #include "GameNetwork/GenOnline/GenOnlineSlotValidation.h"
+#include "GameNetwork/GenOnline/GenOnlineGameplayFixes.h"
 #endif
 
 
@@ -321,6 +322,7 @@ void GameInfo::reset()
 	m_maxCameraHeight = 0;
 	m_allowObservers = TRUE;
 	m_twelveSlotLobby = 1;
+	m_gameplayFixes = GenOnlineGameplayFixesForHost();
 #endif
 //	m_localIP = 0; // BGC - actually we don't want this to be reset since the m_localIP is
 										// set properly in the constructor of LANGameInfo which uses this as a base class.
@@ -1138,7 +1140,7 @@ static AsciiString buildGameInfoAsciiString(const GameInfo& game, const AsciiStr
 #if defined(GENONLINE)
 	// older parsers skip keys they do not know
 	AsciiString genOnlineOptions;
-	genOnlineOptions.format("CH=%d;AO=%c;", game.getMaxCameraHeight(), game.getAllowObservers() ? 'Y' : 'N');
+	genOnlineOptions.format("CH=%d;AO=%c;GF=%X;", game.getMaxCameraHeight(), game.getAllowObservers() ? 'Y' : 'N', game.getGameplayFixes());
 	optionsString.concat(genOnlineOptions);
 #endif
 
@@ -1348,6 +1350,8 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 #if defined(GENONLINE)
 	Int maxCameraHeight = 0;
 	Bool allowObservers = TRUE;
+	// a game of an older host keeps the built in fixes
+	UnsignedInt gameplayFixes = GenOnlineGameplayFixesDefault();
 #endif
 	Int useStats = TRUE;
   Money startingCash = TheGlobalData->m_defaultStartingCash;
@@ -1505,8 +1509,12 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 		{
 			allowObservers = (val.compareNoCase("Y") == 0);
 		}
+		else if (key.compare("GF") == 0)
+		{
+			gameplayFixes = static_cast<UnsignedInt>(strtoul(val.str(), nullptr, 16)) & GenOnlineGameplayFixesMask();
+		}
 #else
-		else if (key.compare("CH") == 0 || key.compare("AO") == 0)
+		else if (key.compare("CH") == 0 || key.compare("AO") == 0 || key.compare("GF") == 0)
 		{
 		}
 #endif
@@ -1946,6 +1954,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 #if defined(GENONLINE)
 		game->setMaxCameraHeight(maxCameraHeight);
 		game->setAllowObservers(allowObservers);
+		game->setGameplayFixes(gameplayFixes);
 #endif
 
 		return true;
