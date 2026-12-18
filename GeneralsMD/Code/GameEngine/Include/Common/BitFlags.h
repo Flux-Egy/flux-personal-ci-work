@@ -32,6 +32,8 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "Common/STLTypedefs.h"
 
+#include <Utility/algorithm_adapter.h>
+
 class INI;
 class Xfer;
 class AsciiString;
@@ -45,7 +47,7 @@ class AsciiString;
 	So we wrap to correct this, but leave the bitset "exposed" so that we can use all the non-ctor
 	functions on it directly (since it doesn't overload operator= to do the "wrong" thing, strangely enough)
 */
-template <size_t NUMBITS>
+template <size_t NUMBITS, typename TAG>
 class BitFlags
 {
 private:
@@ -228,7 +230,7 @@ public:
 	UnsignedInt toUnsignedInt() const noexcept
 	{
 		UnsignedInt val = 0;
-		const UnsignedInt count = min(m_bits.size(), sizeof(val) * 8);
+		const UnsignedInt count = std::min(sizeof(val) * 8, m_bits.size());
 		for (UnsignedInt i = 0; i < count; ++i)
 			val |= m_bits.test(i) * (1u << i);
 		return val;

@@ -1354,4 +1354,28 @@
     <string name="go_update_progress">Generals Online ဒေတာ အပ်ဒိတ်လုပ်နေသည်… %1$d%%</string>
     <string name="go_update_done">Generals Online ဒေတာကို %1$s သို့ အပ်ဒိတ်လုပ်ပြီး</string>
     <string name="go_update_failed">ဒေတာ အပ်ဒိတ် မလုပ်နိုင်ပါ (%1$s)။ လက်ရှိဒေတာဖြင့် စတင်မည်။</string>
+    <!-- GeneralsX @feature Flux Build 18/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
+    <string name="online_signin_in_game">ဂိမ်းအတွင်း၌ အကောင့်ဝင်ပါ- ဂိမ်းမီနူးရှိ Online ကိုနှိပ်၍ ဘရောက်ဇာရှိ GeneralsOnline စာမျက်နှာတွင် ဝင်ရောက်ပြီး ဂိမ်းသို့ပြန်လာပါ။ ထို့နောက် ဂိမ်းက သင့်ကို မှတ်ထားပါမည်။</string>
+    <string name="online_signin_status_saved">ဤစက်တွင် GeneralsOnline သို့ ဝင်ရောက်ပြီးဖြစ်သည်။ ဂိမ်းက session ကို သိမ်းထားသည်။</string>
+    <string name="online_signin_status_none">ဤစက်တွင် အကောင့်မဝင်ရသေးပါ။</string>
+    <string name="online_signout_confirm_title">GeneralsOnline မှ ထွက်မလား?</string>
+    <string name="online_signout_confirm">နောက်တစ်ကြိမ် အွန်လိုင်းဝင်သည့်အခါ ဂိမ်းက ထပ်မံဝင်ရောက်ရန် တောင်းဆိုပါမည်။</string>
+    <string name="online_signout_failed">သိမ်းထားသော session ကို ဖျက်၍မရပါ။ ဂိမ်းကိုပိတ်ပြီး ထပ်ကြိုးစားပါ။</string>
+    <string name="setup_online_session_saved">GeneralsOnline သို့ ဝင်ရောက်ပြီးဖြစ်သည်။ ဂိမ်းက session ကို သိမ်းထားသည်။</string>
+    <string name="setup_online_session_none">အကောင့်မဝင်ရသေးပါ။ ဂိမ်းအတွင်းရှိ Online မှ ဝင်ရောက်ပါ။</string>
+    <string name="online_datapacks_help_go">အွန်လိုင်းကစားပွဲများသည် အခြားကစားသမားများနှင့် တူညီသော ဂိမ်းဒေတာ လိုအပ်သည်- Update ဖြင့် နောက်ဆုံးရထားသော GeneralsOnline pack နှင့် PC အခန်းများသုံးသော community patch 1.0.1 ဖြစ်သည်။</string>
+    <string name="online_pack_go">GeneralsOnline pack: %1$s</string>
+    <string name="online_pack_go_newer">GeneralsOnline pack: %1$s။ ဗားရှင်းအသစ် ထွက်ရှိနေသည်- %2$s။</string>
+    <string name="online_pack_patch_missing">Community patch: ဤဖုန်းတွင် မရှိပါ။ Patch 1.0.1 မပါလျှင် PC အခန်းများက ဂိမ်းဒေတာကို ငြင်းပယ်ပါမည်။</string>
+    <string name="online_pack_patch_reading">Community patch: ဖိုင်ကို ဖတ်နေသည်…</string>
+    <string name="online_pack_patch_known">Community patch: %1$s (PC အခန်းများ အသုံးပြုသော ဗားရှင်း)။</string>
+    <string name="online_pack_patch_other">Community patch: 1.0.1 နှင့် မတူသော ဖိုင်ဖြစ်သောကြောင့် PC အခန်းများက ငြင်းပယ်ပါမည်။</string>
+    <string name="online_update_go_available">GeneralsOnline pack အသစ် ထွက်ရှိနေသည်- %1$s။ ရယူရန် Update ကို နှိပ်ပါ။</string>
+    <string name="online_update_press_to_check">Pack အသစ်ရှိမရှိ GeneralsOnline ဆာဗာတွင် စစ်ဆေးရန် Update ကို နှိပ်ပါ။</string>
+    <string name="online_update_go_failed">GeneralsOnline ဆာဗာသို့ ဆက်သွယ်၍မရပါ (%1$s)။ မည်သည့်အရာမှ မပြောင်းလဲပါ။</string>
+    <string name="online_update_go_done">GeneralsOnline pack ကို %1$s သို့ အပ်ဒိတ်လုပ်ပြီးပါပြီ။</string>
+    <string name="online_update_go_current">နောက်ဆုံးရ ဖြစ်နေပါပြီ။ GeneralsOnline pack %1$s သည် ဆာဗာပေါ်တွင် အသစ်ဆုံး ဖြစ်သည်။</string>
+    <string name="online_update_patch_kept">Community patch ကို မူလအတိုင်း ထားရှိထားသည်- ဖုန်းမှ patch အသစ်ကို စစ်ဆေး၍ မရသေးပါ။</string>
+    <string name="online_datapacks_chip_patch_missing">Community patch 1.0.1 မရှိပါ</string>
+    <string name="online_datapacks_chip_patch_other">Patch သည် PC အခန်းများနှင့် မကိုက်ညီပါ</string>
 </resources>

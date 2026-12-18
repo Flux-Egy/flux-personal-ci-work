@@ -53,6 +53,8 @@
 #include "GameLogic/ObjectCreationList.h"
 #include "GameLogic/Weapon.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 const Real BEGIN_MIDPOINT_RATIO = 0.35f;
 const Real END_MIDPOINT_RATIO = 0.65f;
@@ -181,23 +183,13 @@ Int SlowDeathBehavior::getProbabilityModifier( const DamageInfo *damageInfo ) co
 	// Calculating how far past dead we were allows us to pick more spectacular deaths when
 	// severely killed, and more sedate ones when only slightly killed.
 	// eg ( 200 hp max, had 10 left, took 50 damage, 40 overkill, (40/200) * 100 = 20 overkill %)
-	//
-	// GeneralsX @bugfix Android port 23/09/2026 An object with 0 max health -- the GenericDebris
-	// a destroyed or cancelled building throws out, killed by KillWhenRestingOnGround -- makes
-	// overkillPercent 0/0 = NaN, and NaN is then converted to an Int. On the reference PC
-	// client (32-bit MSVC, SSE2) that gives 0x80000000, the sum below goes negative and is
-	// clamped to 1, so the caller's GameLogicRandomValue(1, total) returns without drawing.
-	// On ARM64 it gave 0, the sum stayed at m_probabilityModifier, and every piece of debris
-	// that came to rest drew one extra logic random value -- desynchronising a cross-play
-	// game from the first one that landed. realToIntTruncRef() converts as the PC does.
-	Int overkillDamage = realToIntTruncRef(damageInfo->out.m_actualDamageDealt - damageInfo->out.m_actualDamageClipped);
-	// GeneralsX @feature fbraz 03/05/2026 Guard the ratio: a 0-MaxHealth object would produce
-	// NaN/INF here, and overkillPercent flows through realToIntTruncRef() into the checksum.
-	// (float)NaN to Int is 0 on ARM64 and INT_MIN on x86 -- an instant desync.
-	Real overkillPercent = WWMath::Div_FixNaN((float)overkillDamage, (float)getObject()->getBodyModule()->getMaxHealth(), 0.0f);
-	Int overkillModifier = realToIntTruncRef(overkillPercent * getSlowDeathBehaviorModuleData()->m_modifierBonusPerOverkillPercent);
+	Int overkillDamage = damageInfo->out.m_actualDamageDealt - damageInfo->out.m_actualDamageClipped;
+	Real overkillPercent = WWMath::Div_Safe((float)overkillDamage, (float)getObject()->getBodyModule()->getMaxHealth());
+	Real overkillScaled = overkillPercent * getSlowDeathBehaviorModuleData()->m_modifierBonusPerOverkillPercent;
+	// GenOnline @bugfix bobtista 03/12/2026 An out of range value converts to the x86 result so arm64 builds compute the same modifier.
+	Int overkillModifier = (overkillScaled >= -2147483648.0f && overkillScaled < 2147483648.0f) ? (Int)overkillScaled : (Int)0x80000000;
 
-	return max( getSlowDeathBehaviorModuleData()->m_probabilityModifier + overkillModifier, 1 );
+	return std::max( 1, getSlowDeathBehaviorModuleData()->m_probabilityModifier + overkillModifier );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -268,9 +260,15 @@ void SlowDeathBehavior::beginSlowDeath(const DamageInfo *damageInfo)
 			}
 			else
 			{
+#if defined(GENONLINE)
+				m_sinkFrame = timeScale * (d->m_sinkDelay + GameLogicRandomFramesInBaseFrames(0, d->m_sinkDelayVariance));
+				m_destructionFrame = timeScale * (d->m_destructionDelay + GameLogicRandomFramesInBaseFrames(0, d->m_destructionDelayVariance));
+				m_midpointFrame = ConvertBaseFramesToFrames(GameLogicRandomValue( BEGIN_MIDPOINT_RATIO * ConvertFramesToBaseFramesReal(m_destructionFrame), END_MIDPOINT_RATIO * ConvertFramesToBaseFramesReal(m_destructionFrame) ));
+#else
 				m_sinkFrame = timeScale * (d->m_sinkDelay + GameLogicRandomValue(0, d->m_sinkDelayVariance));
 				m_destructionFrame = timeScale * (d->m_destructionDelay + GameLogicRandomValue(0, d->m_destructionDelayVariance));
 				m_midpointFrame = GameLogicRandomValue( BEGIN_MIDPOINT_RATIO * m_destructionFrame, END_MIDPOINT_RATIO * m_destructionFrame );
+#endif
 				m_acceleratedTimeScale = timeScale;
 			}
 		}
@@ -309,17 +307,19 @@ void SlowDeathBehavior::beginSlowDeath(const DamageInfo *damageInfo)
 				Coord3D force;
 				calcRandomForce(d->m_flingForce, d->m_flingForce + d->m_flingForceVariance,
 												d->m_flingPitch, d->m_flingPitch + d->m_flingPitchVariance, force);
-#if defined(GENERALS_ONLINE) && defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-				force.x /= 2.f;
-				force.y /= 2.f;
-				force.z /= 2.f;
+#if defined(GENONLINE)
+
+				force.x /= (Real)LOGICFRAMES_PER_BASEFRAME;
+				force.y /= (Real)LOGICFRAMES_PER_BASEFRAME;
+				force.z /= (Real)LOGICFRAMES_PER_BASEFRAME;
+
 #endif
 				physics->setAllowToFall(true);
 				physics->applyForce(&force);
 				physics->setExtraBounciness(-1.0);					// we don't want this guy to bounce at all
 				physics->setExtraFriction(-3 * SECONDS_PER_LOGICFRAME_REAL);							// reduce his ground friction a bit
 				physics->setAllowBouncing(true);
-				Real orientation = WWMath::Atan2Origin(force.y, force.x);
+				Real orientation = WWMath::Atan2(force.y, force.x);
 				physics->setAngles(orientation, 0, 0);
 				obj->getDrawable()->setModelConditionState(MODELCONDITION_EXPLODED_FLAILING);
 				m_flags |= (1<<FLUNG_INTO_AIR);

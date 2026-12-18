@@ -79,6 +79,7 @@ public:
 	virtual UnsignedShort sendFileAnnounce(AsciiString path, SlotMaskType playerMask) = 0;
 	virtual Int getFileTransferProgress(Int playerID, AsciiString path) = 0;
 	virtual Bool areAllQueuesEmpty() = 0;
+	virtual Int getPendingFileData(Int playerID) = 0;	///< Pieces of a file still on their way to this player, 0 when the send finished.
 
 	virtual void quitGame() = 0;																			///< Quit the game right now.
 

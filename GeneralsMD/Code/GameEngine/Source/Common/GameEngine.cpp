@@ -28,6 +28,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 #include "Common/GXRemoteConfig.h"
+#include "Common/GXCommunityIni.h"
 #if defined(__ANDROID__) || defined(__linux__) || defined(__APPLE__)
 #include <dlfcn.h>
 #include <sys/stat.h>
@@ -50,6 +51,9 @@
 #include "Common/GXAdaptiveCap.h" // GeneralsX @performance Flux Build 17/11/2026 v1.4.5 12210
 #include "Common/GameEngine.h"
 #include "Common/GXReplayCheck.h"
+#if defined(GENONLINE)
+#include "Common/ExceptionDetails.h"
+#endif
 #include "Common/INI.h"
 #include "Common/INIException.h"
 #include "Common/MessageStream.h"
@@ -224,7 +228,15 @@ void AbortGeneralsOnlineStart(bool bAuth, const char* szDetail)
 	ClearGSMessageBoxes();
 	GSMessageBoxOk(UnicodeString(L"GeneralsOnline"), body, nullptr);
 }
+#else
+#include "Common/LocalApiReaders.h"
+#include "Common/LocalApiLive.h"
+#include "GameNetwork/GenOnline/GenOnlineMemoryLog.h"
+#include <chrono>
+#include "WW3D2/ww3d.h"
 #endif
+#include <Utility/algorithm_adapter.h>
+
 
 //-------------------------------------------------------------------------------------------------
 
@@ -497,6 +509,10 @@ static void gxBuildStampAnchor() {}
 
 void GameEngine::init()
 {
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The crash of an exception nothing catches says what it was and where it was thrown.
+	InstallExceptionThrowRecorder();
+#endif
 	try {
 		//create an INI object to use for loading stuff
 		INI ini;
@@ -922,6 +938,16 @@ void GameEngine::init()
 
 		xferCRC.close();
 		TheWritableGlobalData->m_iniCRC = xferCRC.getCRC();
+		// GeneralsX @feature Flux Build 12/12/2026 2.0 community: the Community build mixes its own constant in (see
+		// GXCommunityIni.h) so it meets Community players only; zero for every other package, so nothing changes there.
+		const UnsignedInt gxRawIniCrc = TheWritableGlobalData->m_iniCRC;
+		TheWritableGlobalData->m_iniCRC ^= gxIniCrcSalt();
+		if (gxIniCrcSalt() != 0)
+		{
+			fprintf(stderr, "[GX-CRC] Community build: ini_crc=0x%08X is the raw 0x%08X with the Flux constant mixed in\n",
+				(unsigned)TheGlobalData->m_iniCRC, (unsigned)gxRawIniCrc);
+			fflush(stderr);
+		}
 		DEBUG_LOG(("INI CRC is 0x%8.8X", TheGlobalData->m_iniCRC));
 
 		// GeneralsX @feature Android port 13/09/2026 Report both checksums once, in
@@ -940,9 +966,21 @@ void GameEngine::init()
 		// carries it: the PC client hashes its own Windows binary, this port hashes
 		// a version number and the .scb scripts, and no arrangement of game files
 		// will ever make those agree.
+#if defined(GENONLINE_STANDARD_INI_CRC) && defined(GENONLINE_RETAIL_INI_CRC) && defined(GENONLINE_VANILLA_RAW_INI_CRC)
+		// GeneralsX @bugfix Flux Build 12/12/2026 2.0 personal: 2180732466 / 4272612339 are byte-swapped, retail-compatible
+		// era numbers. XferCRC now hashes raw, as GeneralsOnline's client does, so the numbers to compare with are the raw
+		// ones: GENONLINE_STANDARD_INI_CRC (0x37971BE8, PC Standard with Community Patch 1.0.1, GO 2026.12.3), GENONLINE_RETAIL_INI_CRC
+		// (0x71528542, retail + GO pack 2026.12.3, no patch) and GENONLINE_VANILLA_RAW_INI_CRC (0xDDF31B10, retail data alone).
+		fprintf(stderr, "[GX-CRC] ini_crc=%u (0x%08X) exe_crc=%u  (raw hashing; retail alone=%u 0x%08X; retail+GO pack, no patch=%u 0x%08X; PC Standard with community patch 1.0.1=%u 0x%08X)\n",
+			(unsigned)TheGlobalData->m_iniCRC, (unsigned)TheGlobalData->m_iniCRC, (unsigned)TheGlobalData->m_exeCRC,
+			(unsigned)GENONLINE_VANILLA_RAW_INI_CRC, (unsigned)GENONLINE_VANILLA_RAW_INI_CRC,
+			(unsigned)GENONLINE_RETAIL_INI_CRC, (unsigned)GENONLINE_RETAIL_INI_CRC,
+			(unsigned)GENONLINE_STANDARD_INI_CRC, (unsigned)GENONLINE_STANDARD_INI_CRC);
+#else
 		fprintf(stderr, "[GX-CRC] ini_crc=%u exe_crc=%u  (vanilla ini=%u, PC GeneralsOnline ini=2180732466, PC exe=%s from update settings)\n",
 			(unsigned)TheGlobalData->m_iniCRC, (unsigned)TheGlobalData->m_exeCRC,
 			(unsigned)VANILLA_INI_CRC, GXRemoteConfig::get("pc_exe_crc", "560676586").c_str());
+#endif
 		fflush(stderr);
 
 		// GeneralsX @feature Android port 13/09/2026 State which simulation
@@ -1071,11 +1109,7 @@ void GameEngine::init()
 		//
 		if (TheMapCache && TheGlobalData->m_shellMapOn)
 		{
-			AsciiString lowerName = TheGlobalData->m_shellMapName;
-			lowerName.toLower();
-
-			MapCache::const_iterator it = TheMapCache->find(lowerName);
-			if (it == TheMapCache->end())
+			if (TheMapCache->findMap(TheGlobalData->m_shellMapName) == nullptr)
 			{
 				TheWritableGlobalData->m_shellMapOn = FALSE;
 			}
@@ -1109,7 +1143,12 @@ void GameEngine::init()
 	}
 	catch (...)
 	{
+#if defined(GENONLINE)
+		const std::string reason = "Uncaught Exception during initialization: " + DescribeCurrentException();
+		RELEASE_CRASH((reason.c_str()));
+#else
 		RELEASE_CRASH(("Uncaught Exception during initialization."));
+#endif
 	}
 
 	if(!TheGlobalData->m_playIntro)
@@ -1233,6 +1272,14 @@ Bool GameEngine::canUpdateRegularGameLogic(UnsignedInt logicTimeQueryFlags)
 #endif
 	if (useFastMode || gxUnlimited || logicTimeScaleFps >= maxRenderFps)
 	{
+#if defined(GENONLINE) && !defined(GENONLINE_NO_ADAPTIVE_QUALITY)
+		if (catchUpFrames > 1 && logicTimeScaleFps < (Int)RenderFpsPreset::UncappedFpsValue)
+		{
+			const Real targetFrameTime = 1.0f / logicTimeScaleFps;
+			const Real owed = TheFramePacer->getUpdateTime() - targetFrameTime;
+			m_logicTimeAccumulator = owed >= targetFrameTime ? std::min(owed, targetFrameTime * (catchUpFrames - 1)) : 0.0f;
+		}
+#endif
 		// Logic time scale is uncapped or larger equal Render FPS. Update straight away.
 		return true;
 	}
@@ -1241,7 +1288,14 @@ Bool GameEngine::canUpdateRegularGameLogic(UnsignedInt logicTimeQueryFlags)
 		// TheSuperHackers @tweak xezon 06/08/2025
 		// The logic time step is now decoupled from the render update.
 		const Real targetFrameTime = 1.0f / logicTimeScaleFps;
-		m_logicTimeAccumulator += min(TheFramePacer->getUpdateTime(), targetFrameTime);
+#if defined(GENONLINE) && !defined(GENONLINE_NO_ADAPTIVE_QUALITY)
+		// one drawn frame credits up to the catch-up frames of the quality level and the catch-up loop spends the rest
+		// the bound only holds a backlog the loop could not spend and never applies at 1
+		const Real maxCredit = targetFrameTime * catchUpFrames;
+		m_logicTimeAccumulator = std::min(m_logicTimeAccumulator + std::min(TheFramePacer->getUpdateTime(), maxCredit), maxCredit + targetFrameTime);
+#else
+		m_logicTimeAccumulator += std::min(TheFramePacer->getUpdateTime(), targetFrameTime);
+#endif
 
 		if (m_logicTimeAccumulator >= targetFrameTime)
 		{
@@ -1503,6 +1557,8 @@ void GameEngine::update()
 		// GenOnline: keeps the stats readers feed up so a reader can connect from the shell
 		LocalApiReadersStart();
 		LocalApiLiveTick();
+		// GenOnline @feature arcticdolphin 13/12/2026 The log holds the memory use over time, which a crash from a full address space leaves no other trace of
+		GenOnlineMemoryLogTick();
 #endif
 
 		{
@@ -1709,6 +1765,11 @@ void GameEngine::update()
 				stepUs = std::chrono::duration<double, std::micro>(gxT6 - gxT5).count();
 				s_gxLpClientStepUs += stepUs;
 			}
+#if defined(GENONLINE) && !defined(GENONLINE_NO_ADAPTIVE_QUALITY)
+			AdaptiveQuality::get().addOwn(aqCatchUpStart - aqLogicStart);
+			AdaptiveQuality::get().addCatchUp(AdaptiveQuality::now() - aqCatchUpStart, caughtUp);
+			TheFramePacer->setCaughtUpLogicFrames(caughtUp);
+#endif
 		}
 
 		{
@@ -1841,6 +1902,10 @@ void GameEngine::execute()
 				}
 				catch (...)
 				{
+#if defined(GENONLINE)
+					// the cleanup below can throw and record its own exception, so the details are read first
+					const std::string reason = "Uncaught Exception in GameEngine::update: " + DescribeCurrentException();
+#endif
 					// try to save info off
 					try
 					{
@@ -1949,8 +2014,22 @@ void GameEngine::execute()
 #endif
 						fflush(stderr);
 					}
+#if defined(GENONLINE)
+					{
+						const std::string reason = "Uncaught Exception in GameEngine::update: " + DescribeCurrentException();
+						fprintf(stderr, "[GX-RELEASECRASH] %s\n", reason.c_str());
+						fflush(stderr);
+					}
+#endif
 					if (!recoverFromUpdateException())
+					{
+#if defined(GENONLINE)
+						const std::string reason = "Uncaught Exception in GameEngine::update: " + DescribeCurrentException();
+						RELEASE_CRASH((reason.c_str()));
+#else
 						RELEASE_CRASH(("Uncaught Exception in GameEngine::update"));
+#endif
+					}
 				}
 			}
 

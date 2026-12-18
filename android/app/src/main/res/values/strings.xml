@@ -258,7 +258,7 @@
     <string name="online_datapacks_not_installed">Not installed yet.</string>
     <string name="online_button_datapacks_delete">Delete</string>
     <string name="online_switch_datapacks">Use the community data patch</string>
-    <string name="online_switch_datapacks_desc">Off leaves the download in place but makes the game read retail data again, so online games played with the patch will refuse this device. Takes effect the next time the game starts.</string>
+    <string name="online_switch_datapacks_desc">On by default. Off leaves the download in place and makes the game read retail data, for example to play a mod offline; online rooms that use the patch will then refuse this device. Takes effect the next time the game starts.</string>
     <string name="online_switch_datapacks_mods">Use the patch with mods too</string>
     <string name="online_switch_datapacks_mods_desc">By default the patch is left out when the game folder has a mod that changes game data (Contra and the like): their files would mix. Turn this on only for a mod made for the GeneralsOnline patch.</string>
     <string name="online_datapacks_mod_found_skipped">Mod found: %1$s. The community patch is not used with it.</string>
@@ -1376,4 +1376,28 @@
     <string name="go_update_progress">Updating the Generals Online data… %1$d%%</string>
     <string name="go_update_done">Generals Online data updated to %1$s</string>
     <string name="go_update_failed">Could not update the Generals Online data (%1$s). Starting with the current data.</string>
+    <!-- GeneralsX @feature Flux Build 13/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
+    <string name="online_signin_in_game">You sign in inside the game: tap Online in the game\'s menu, sign in on GeneralsOnline\'s page in the browser, then go back to the game. The game remembers you after that.</string>
+    <string name="online_signin_status_saved">Signed in to GeneralsOnline on this device. The game keeps the session.</string>
+    <string name="online_signin_status_none">Not signed in on this device.</string>
+    <string name="online_signout_confirm_title">Sign out of GeneralsOnline?</string>
+    <string name="online_signout_confirm">The game will ask you to sign in again the next time you go online.</string>
+    <string name="online_signout_failed">Couldn\'t remove the saved session. Close the game and try again.</string>
+    <string name="setup_online_session_saved">Signed in to GeneralsOnline. The game keeps the session.</string>
+    <string name="setup_online_session_none">Not signed in. You sign in from Online inside the game.</string>
+    <string name="online_datapacks_help_go">Online games need the same game data as the other players: the GeneralsOnline pack, which Update keeps current, and community patch 1.0.1, which PC rooms are played with.</string>
+    <string name="online_pack_go">GeneralsOnline pack: %1$s</string>
+    <string name="online_pack_go_newer">GeneralsOnline pack: %1$s. A newer one is out: %2$s.</string>
+    <string name="online_pack_patch_missing">Community patch: not on this phone. PC rooms refuse the game data without patch 1.0.1.</string>
+    <string name="online_pack_patch_reading">Community patch: reading the file…</string>
+    <string name="online_pack_patch_known">Community patch: %1$s, the version PC rooms use.</string>
+    <string name="online_pack_patch_other">Community patch: a different file from 1.0.1, so PC rooms will refuse the game data.</string>
+    <string name="online_update_go_available">A newer GeneralsOnline pack is out: %1$s. Tap Update to get it.</string>
+    <string name="online_update_press_to_check">Tap Update to check GeneralsOnline\'s server for a newer pack.</string>
+    <string name="online_update_go_failed">Couldn\'t reach GeneralsOnline\'s server (%1$s). Nothing was changed.</string>
+    <string name="online_update_go_done">Updated the GeneralsOnline pack to %1$s.</string>
+    <string name="online_update_go_current">Up to date. GeneralsOnline pack %1$s is the newest on the server.</string>
+    <string name="online_update_patch_kept">The community patch was left as it is: the phone can\'t check for a newer patch yet.</string>
+    <string name="online_datapacks_chip_patch_missing">Community patch 1.0.1 missing</string>
+    <string name="online_datapacks_chip_patch_other">Patch won\'t match PC rooms</string>
 </resources>

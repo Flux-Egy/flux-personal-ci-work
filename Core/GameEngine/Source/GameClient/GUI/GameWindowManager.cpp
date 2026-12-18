@@ -63,6 +63,8 @@
 #include "Common/NameKeyGenerator.h"
 #if defined(GENONLINE)
 #include "GameLogic/GameLogic.h"
+
+extern Bool GenOnlineCommunicatorOwnsWindow( GameWindow *window );
 #endif
 #include "GXTrace.h"
 
@@ -756,8 +758,14 @@ void GameWindowManager::windowHiding( GameWindow *window )
 		winUnsetModal( window );
 
 	// if this is the captor, it shall no longer be
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 winCapture refuses any window while a captor is set, so a hidden captor is released instead and no longer takes the mouse.
+	if( m_mouseCaptor == window )
+		winRelease( window );
+#else
 	if( m_mouseCaptor == window )
 		winCapture( nullptr );
+#endif
 
 	//
 	// since hiding a parent will also hide the children, when a parent
@@ -1321,7 +1329,43 @@ WinInputReturnCode GameWindowManager::winProcessMouseEvent( GameWindowMessage ms
 		else
 		{
 
-			window = findInputTargetWindow( mousePos, toolTipWindow );
+			if( m_modalHead && m_modalHead->window )
+			{
+				window = m_modalHead->window->winPointInChild( mousePos->x, mousePos->y );
+#if defined(GENONLINE)
+				// GenOnline @tweak arcticdolphin 10/12/2026 The communicator stays usable over a modal dialog, the rest of the screen behind it does not.
+				if( !m_modalHead->window->winPointInWindow( mousePos->x, mousePos->y ) )
+				{
+					GameWindow *under = findWindowUnderMouse(toolTipWindow, mousePos, WIN_STATUS_ABOVE, WIN_STATUS_HIDDEN);
+					if( under == nullptr )
+						under = findWindowUnderMouse(toolTipWindow, mousePos, WIN_STATUS_NONE, WIN_STATUS_ABOVE | WIN_STATUS_BELOW | WIN_STATUS_HIDDEN);
+					if( under != nullptr && GenOnlineCommunicatorOwnsWindow( under ) )
+						window = under;
+				}
+#endif
+			}
+			else
+			{
+				// search for top-level window which contains pointer
+				window = findWindowUnderMouse(toolTipWindow, mousePos, WIN_STATUS_ABOVE, WIN_STATUS_HIDDEN);
+
+				// check !above, below and hidden
+				if( window == nullptr )
+					window = findWindowUnderMouse(toolTipWindow, mousePos, WIN_STATUS_NONE, WIN_STATUS_ABOVE | WIN_STATUS_BELOW | WIN_STATUS_HIDDEN);
+
+				// check below and !hidden
+				if( window == nullptr )
+					window = findWindowUnderMouse(toolTipWindow, mousePos, WIN_STATUS_BELOW, WIN_STATUS_HIDDEN);
+			}
+
+			if( window )
+				if( BitIsSet( window->m_status, WIN_STATUS_NO_INPUT ) )
+				{
+					if(window->winGetParent() && BitIsSet( window->winGetParent()->winGetInstanceData()->getStyle(), GWS_COMBO_BOX ))
+						window = window->winGetParent();
+					else
+						window = nullptr;
+				}
 
 			if( window )
 			{
@@ -2168,6 +2212,33 @@ GameWindow *GameWindowManager::gogoMessageBox(Int x, Int y, Int width, Int heigh
 	NameKeyType staticTextMessageID = TheNameKeyGenerator->nameToKey( tempName );
 	GameWindow *staticTextMessage = winGetWindowFromId(parent, staticTextMessageID);
 	GadgetStaticTextSetText(staticTextMessage,bodyString);
+
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 10/12/2026 The message lines up left under the title and the shown buttons sit together at the right edge.
+	if( !useLogo )
+	{
+		TextData *messageData = staticTextMessage != nullptr ? (TextData *)staticTextMessage->winGetUserData() : nullptr;
+		if( messageData != nullptr )
+			messageData->centered = FALSE;
+
+		Int noWidth, cancelWidth, buttonHeight;
+		buttonNo->winGetSize( &noWidth, &buttonHeight );
+		buttonCancel->winGetSize( &cancelWidth, &buttonHeight );
+		const Int gap = buttonX[2] - ( buttonX[1] + noWidth );
+		Int right = buttonX[2] + cancelWidth;
+		GameWindow *buttons[] = { buttonCancel, buttonNo, buttonYes, buttonOk };
+		for( GameWindow *button : buttons )
+		{
+			if( button->winIsHidden() )
+				continue;
+			Int buttonWidth;
+			button->winGetSize( &buttonWidth, &buttonHeight );
+			right -= buttonWidth;
+			button->winSetPosition( right, buttonY[2] );
+			right -= gap;
+		}
+	}
+#endif
 
 	// create a structure that will pass the functions to
 	WindowMessageBoxData *MsgBoxCallbacks = NEW WindowMessageBoxData;
@@ -3195,6 +3266,7 @@ GameWindow *GameWindowManager::gogoGadgetTextEntry( GameWindow *parent,
 #if defined(GENONLINE)
 	data->completionHint = TheDisplayStringManager->newDisplayString();
 	data->prefixImage = nullptr;
+	data->prefixText = nullptr;
 	data->completionEnabled = FALSE;
 	// The caller supplies the EntryData, so the fields it does not know about are set here after the copy.
 	data->scrollOffset = 0;

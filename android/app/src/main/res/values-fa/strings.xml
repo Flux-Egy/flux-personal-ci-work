@@ -1364,4 +1364,28 @@
     <string name="go_update_progress">به‌روزرسانی داده‌های جنرالز آنلاین… %1$d%%</string>
     <string name="go_update_done">داده‌های جنرالز آنلاین به %1$s به‌روز شد</string>
     <string name="go_update_failed">به‌روزرسانی داده‌ها ممکن نشد (%1$s). بازی با داده‌های فعلی شروع می‌شود.</string>
+    <!-- GeneralsX @feature Flux Build 18/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
+    <string name="online_signin_in_game">ورود داخل بازی انجام می‌شود: در منوی بازی روی آنلاین بزنید، در صفحه GeneralsOnline در مرورگر وارد شوید و به بازی برگردید. پس از آن بازی شما را به خاطر می‌سپارد.</string>
+    <string name="online_signin_status_saved">در این دستگاه وارد GeneralsOnline شده‌اید. بازی نشست را نگه می‌دارد.</string>
+    <string name="online_signin_status_none">در این دستگاه وارد نشده‌اید.</string>
+    <string name="online_signout_confirm_title">خروج از GeneralsOnline؟</string>
+    <string name="online_signout_confirm">دفعه بعد که آنلاین شوید، بازی دوباره از شما می‌خواهد وارد شوید.</string>
+    <string name="online_signout_failed">حذف نشست ذخیره‌شده انجام نشد. بازی را ببندید و دوباره تلاش کنید.</string>
+    <string name="setup_online_session_saved">وارد GeneralsOnline شده‌اید. بازی نشست را نگه می‌دارد.</string>
+    <string name="setup_online_session_none">وارد نشده‌اید. از طریق آنلاین داخل بازی وارد شوید.</string>
+    <string name="online_datapacks_help_go">بازی‌های آنلاین به داده‌های یکسان با سایر بازیکنان نیاز دارند: بسته GeneralsOnline (که با به‌روزرسانی تازه می‌ماند) و وصله جامعه 1.0.1 که اتاق‌های PC با آن بازی می‌شوند.</string>
+    <string name="online_pack_go">بسته GeneralsOnline: %1$s</string>
+    <string name="online_pack_go_newer">بسته GeneralsOnline: %1$s. نسخه جدیدتر موجود است: %2$s.</string>
+    <string name="online_pack_patch_missing">وصله جامعه: روی این گوشی نیست. اتاق‌های PC داده‌های بازی را بدون وصله 1.0.1 رد می‌کنند.</string>
+    <string name="online_pack_patch_reading">وصله جامعه: در حال خواندن فایل…</string>
+    <string name="online_pack_patch_known">وصله جامعه: %1$s، نسخه‌ای که اتاق‌های PC استفاده می‌کنند.</string>
+    <string name="online_pack_patch_other">وصله جامعه: با فایل 1.0.1 فرق دارد، بنابراین اتاق‌های PC داده بازی را رد می‌کنند.</string>
+    <string name="online_update_go_available">بسته جدیدتر GeneralsOnline آماده است: %1$s. برای دریافت، به‌روزرسانی را بزنید.</string>
+    <string name="online_update_press_to_check">برای بررسی بسته جدیدتر در سرور GeneralsOnline روی به‌روزرسانی بزنید.</string>
+    <string name="online_update_go_failed">اتصال به سرور GeneralsOnline ممکن نشد (%1$s). چیزی تغییر نکرد.</string>
+    <string name="online_update_go_done">بسته GeneralsOnline به %1$s به‌روزرسانی شد.</string>
+    <string name="online_update_go_current">به‌روز است. بسته GeneralsOnline %1$s جدیدترین نسخه روی سرور است.</string>
+    <string name="online_update_patch_kept">وصله جامعه دست‌نخورده ماند: گوشی هنوز نمی‌تواند وصله جدیدتر را بررسی کند.</string>
+    <string name="online_datapacks_chip_patch_missing">وصله جامعه 1.0.1 موجود نیست</string>
+    <string name="online_datapacks_chip_patch_other">وصله با اتاق‌های PC هم‌خوان نیست</string>
 </resources>

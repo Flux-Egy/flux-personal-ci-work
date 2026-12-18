@@ -35,5 +35,6 @@ PlayerIndex getObservedOrLocalPlayerIndex_Safe(); ///< Get the current observed 
 
 void changeLocalPlayer(Player* player); //< Change local player during game. Must not pass null.
 void changeObservedPlayer(Player* player); ///< Change observed player during game. Can pass null: is identical to passing the "ReplayObserver" player.
+void enableLetterBox(Bool enable); ///< GeneralsX @feature Flux Build 12/12/2026 GO 12.3 sim port: GO's helper. Enable or disable the letter box for cinematics. Hides the control bar.
 
 } // namespace rts

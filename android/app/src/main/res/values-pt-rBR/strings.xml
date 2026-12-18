@@ -1364,4 +1364,28 @@
     <string name="go_update_progress">Atualizando os dados do Generals Online… %1$d%%</string>
     <string name="go_update_done">Dados do Generals Online atualizados para %1$s</string>
     <string name="go_update_failed">Não deu para atualizar os dados (%1$s). Iniciando com os dados atuais.</string>
+    <!-- GeneralsX @feature Flux Build 18/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
+    <string name="online_signin_in_game">Você entra dentro do jogo: toque em Online no menu do jogo, faça login na página do GeneralsOnline no navegador e volte ao jogo. Depois disso o jogo lembra de você.</string>
+    <string name="online_signin_status_saved">Conectado ao GeneralsOnline neste dispositivo. O jogo mantém a sessão.</string>
+    <string name="online_signin_status_none">Não conectado neste dispositivo.</string>
+    <string name="online_signout_confirm_title">Sair do GeneralsOnline?</string>
+    <string name="online_signout_confirm">O jogo pedirá para você entrar novamente na próxima vez que ficar online.</string>
+    <string name="online_signout_failed">Não foi possível remover a sessão salva. Feche o jogo e tente novamente.</string>
+    <string name="setup_online_session_saved">Conectado ao GeneralsOnline. O jogo mantém a sessão.</string>
+    <string name="setup_online_session_none">Não conectado. Entre através de Online dentro do jogo.</string>
+    <string name="online_datapacks_help_go">Partidas online exigem os mesmos dados de jogo que os outros jogadores: o pacote GeneralsOnline (mantido atual por Atualizar) e o patch comunitário 1.0.1 usado nas salas de PC.</string>
+    <string name="online_pack_go">Pacote GeneralsOnline: %1$s</string>
+    <string name="online_pack_go_newer">Pacote GeneralsOnline: %1$s. Há uma versão mais nova: %2$s.</string>
+    <string name="online_pack_patch_missing">Patch comunitário: não está neste telefone. Salas de PC recusam os dados sem o patch 1.0.1.</string>
+    <string name="online_pack_patch_reading">Patch comunitário: lendo arquivo…</string>
+    <string name="online_pack_patch_known">Patch comunitário: %1$s, a versão usada pelas salas de PC.</string>
+    <string name="online_pack_patch_other">Patch comunitário: arquivo diferente do 1.0.1; salas de PC vão recusar os dados.</string>
+    <string name="online_update_go_available">Há um pacote GeneralsOnline mais novo: %1$s. Toque em Atualizar para baixar.</string>
+    <string name="online_update_press_to_check">Toque em Atualizar para verificar no servidor do GeneralsOnline se há um pacote mais novo.</string>
+    <string name="online_update_go_failed">Não foi possível alcançar o servidor do GeneralsOnline (%1$s). Nada foi alterado.</string>
+    <string name="online_update_go_done">Pacote GeneralsOnline atualizado para %1$s.</string>
+    <string name="online_update_go_current">Atualizado. O pacote GeneralsOnline %1$s é o mais recente no servidor.</string>
+    <string name="online_update_patch_kept">O patch comunitário foi mantido como está: o telefone ainda não pode verificar patches mais novos.</string>
+    <string name="online_datapacks_chip_patch_missing">Patch comunitário 1.0.1 ausente</string>
+    <string name="online_datapacks_chip_patch_other">Patch não corresponde às salas de PC</string>
 </resources>

@@ -75,6 +75,8 @@
 #endif
 
 #endif
+#include <Utility/algorithm_adapter.h>
+
 
 //-------------------------------------------------------------------------------
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -404,7 +406,7 @@ void WaypointMap::update()
 		}
 	}
 
-	m_numStartSpots = max(1, m_numStartSpots);
+	m_numStartSpots = std::max(m_numStartSpots, 1);
 }
 
 const char *const MapCache::m_mapCacheName = "MapCache.ini";
@@ -486,7 +488,7 @@ void MapCache::writeCacheINI( const AsciiString &mapDir )
 			fprintf(fp, "  isMultiplayer = %s\n", (md.m_isMultiplayer)?"yes":"no");
 #if defined(GENONLINE)
 			// GenOnline @tweak arcticdolphin 27/11/2026 Retail builds reject more than eight players, so mapcache.json holds the other starts.
-			fprintf(fp, "  numPlayers = %d\n", min(md.m_numPlayers, (Int)MAP_CACHE_INI_MAX_PLAYERS));
+			fprintf(fp, "  numPlayers = %d\n", std::min(md.m_numPlayers, (Int)MAP_CACHE_INI_MAX_PLAYERS));
 #else
 			fprintf(fp, "  numPlayers = %d\n", md.m_numPlayers);
 #endif
@@ -621,10 +623,7 @@ void MapCache::updateCache()
 		m_doLoadStandardMapCacheINI = FALSE;
 	}
 #if defined(GENONLINE)
-
-#endif
-#if defined(GENONLINE)
-	// GenOnline @feature arcticdolphin 08/11/2026 Restore typed objects the INI loads dropped and save new ones to mapcache.json.
+	// GenOnline @feature arcticdolphin 08/11/2026 Restore typed objects the INI loads dropped, drop standard maps of mapcache.json that no MapCache.ini lists, and save changes to mapcache.json.
 	syncMapCacheJson(*this);
 #endif
 }
@@ -837,6 +836,15 @@ Bool MapCache::loadMapsFromDisk( const AsciiString &mapDir, Bool isOfficial, Boo
 		FileInfo fileInfo;
 		AsciiString filepathLower = *filepathIt;
 		filepathLower.toLower();
+#ifndef _WIN32
+		// GenOnline @bugfix bobtista 05/12/2026 Key the cache with single '/' separators like MapCache::findMap, so archive paths that mix or repeat separators still match.
+		{
+			std::string normalized(filepathLower.str());
+			std::replace(normalized.begin(), normalized.end(), '\\', '/');
+			normalized.erase(std::unique(normalized.begin(), normalized.end(), [](char a, char b) { return a == '/' && b == '/'; }), normalized.end());
+			filepathLower.set(normalized.c_str());
+		}
+#endif
 
 		const char *szFilenameLower = findLastPathSeparator(filepathLower);
 		if (!szFilenameLower)
@@ -866,7 +874,7 @@ Bool MapCache::loadMapsFromDisk( const AsciiString &mapDir, Bool isOfficial, Boo
 			continue;
 		}
 
-		mapListChanged |= addMap(mapDir, *filepathIt, filepathLower, fileInfo, isOfficial);
+		mapListChanged |= addMap(mapDir, *filepathIt, FileSystem::normalizePathSeparators(filepathLower), fileInfo, isOfficial);
 	}
 
 	if (clearUnseenMaps(mapDir))
@@ -890,13 +898,7 @@ Bool MapCache::addMap(
 		// Found the map in our cache. Check to see if it has changed.
 		const MapMetaData& md = it->second;
 
-		if (md.m_filesize == fileInfo.sizeLow && md.m_CRC != 0
-#if defined(GENONLINE)
-			// GenOnline @feature arcticdolphin 27/11/2026 A map at the MapCache.ini player limit takes its other starts from mapcache.json or a new parse.
-			&& (MAX_SLOTS <= MAP_CACHE_INI_MAX_PLAYERS || md.m_numPlayers < MAP_CACHE_INI_MAX_PLAYERS
-				|| applyMapCacheJsonStarts(*this, lowerFname, it->second))
-#endif
-			)
+		if (md.m_filesize == fileInfo.sizeLow && md.m_CRC != 0)
 		{
 			// Force a lookup so that we don't display the English localization in all builds.
 			if (md.m_nameLookupTag.isEmpty())
@@ -979,7 +981,7 @@ Bool MapCache::addMap(
 	md.m_supplyPositions = m_supplyPositions;
 	md.m_techPositions = m_techPositions;
 #if defined(GENONLINE)
-	md.m_typedObjects.m_objects = m_parsedTypedObjects;
+	md.m_typedObjects.m_objects = std::move(m_parsedTypedObjects);
 	md.m_typedObjects.m_isKnown = TRUE;
 #endif
 #if defined(GENONLINE)
@@ -1096,7 +1098,7 @@ Bool loadMapTypedObjects( const AsciiString &mapPath, MapTypedObjectVector &outO
 
 	if (loaded)
 	{
-		outObjects = m_parsedTypedObjects;
+		outObjects = std::move(m_parsedTypedObjects);
 	}
 	resetMap();
 	return loaded;
@@ -1297,8 +1299,8 @@ static Bool addMapCollectionToMapListbox(
 
 #if RTS_ZEROHOUR
 		//Patch 1.03 -- Purposely filter out these broken maps that exist in Generals.
-		if( !asciiMapName.compare( "maps\\armored fury\\armored fury.map" ) ||
-			!asciiMapName.compare( "maps\\scorched earth\\scorched earth.map" ) )
+		if( !asciiMapName.compare( FileSystem::normalizePathSeparators("maps\\armored fury\\armored fury.map") ) ||
+			!asciiMapName.compare( FileSystem::normalizePathSeparators("maps\\scorched earth\\scorched earth.map") ) )
 		{
 			continue;
 		}
@@ -1362,7 +1364,7 @@ Int populateMapListboxNoReset( GameWindow *listbox, Bool useSystemMaps, Bool isM
 		lbData.battleHonors = new SkirmishBattleHonors;
 
 		lbData.w = lbData.brutalImage ? lbData.brutalImage->getImageWidth() : 10;
-		lbData.w = min(GadgetListBoxGetColumnWidth(listbox, 0), lbData.w);
+		lbData.w = std::min(lbData.w, GadgetListBoxGetColumnWidth(listbox, 0));
 		lbData.h = lbData.w;
 	}
 
@@ -1420,7 +1422,7 @@ Int populateMapListboxNoReset( GameWindow *listbox, Bool useSystemMaps, Bool isM
 
 		if (lbData.selectionIndex >= bottomIndex)
 		{
-			Int newTop = max( 0, lbData.selectionIndex - max( 1, rowsOnScreen / 2 ) );
+			Int newTop = std::max( lbData.selectionIndex - std::max( rowsOnScreen / 2, 1 ), 0 );
 			//The trouble is that rowsOnScreen/2 can be zero if bottom is 1 and top is zero
 			GadgetListBoxSetTopVisibleEntry( listbox, newTop );
 		}
@@ -1457,17 +1459,8 @@ Bool isValidMap( AsciiString mapName, Bool isMultiplayer )
 		return FALSE;
 	TheMapCache->updateCache();
 
-	mapName.toLower();
-	MapCache::iterator it = TheMapCache->find(mapName);
-	if (it != TheMapCache->end())
-	{
-		if (isMultiplayer == it->second.m_isMultiplayer)
-		{
-			return TRUE;
-		}
-	}
-
-	return FALSE;
+	const MapMetaData *mapData = TheMapCache->findMap(mapName);
+	return mapData != nullptr && isMultiplayer == mapData->m_isMultiplayer;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1524,11 +1517,8 @@ Bool isOfficialMap( AsciiString mapName )
 	if(!TheMapCache || mapName.isEmpty())
 		return FALSE;
 	TheMapCache->updateCache();
-	mapName.toLower();
-	MapCache::iterator it = TheMapCache->find(mapName);
-	if (it != TheMapCache->end())
-		return it->second.m_isOfficial;
-	return FALSE;
+	const MapMetaData *mapData = TheMapCache->findMap(mapName);
+	return mapData != nullptr && mapData->m_isOfficial;
 }
 
 
@@ -1565,8 +1555,11 @@ const MapMetaData *MapCache::findMap(AsciiString mapName)
 
 	mapName.toLower();
 
+	// TheSuperHackers @bugfix bobtista 14/09/2026 Use the same separators for cache keys and lookups.
+	mapName = FileSystem::normalizePathSeparators(mapName);
+
 	// 1. Direct lookup
-	MapCache::iterator it = find(mapName);
+	iterator it = find(mapName);
 	if (it != end())
 		return &(it->second);
 

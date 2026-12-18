@@ -587,6 +587,12 @@ void StdBIGFileSystem::update() {
 void StdBIGFileSystem::postProcessLoad() {
 }
 
+#if defined(GENONLINE)
+ArchiveFile * StdBIGFileSystem::newArchiveFile(const AsciiString& name, const AsciiString& path) {
+	return NEW StdBIGFile(name, path);
+}
+#endif
+
 ArchiveFile * StdBIGFileSystem::openArchiveFile(const Char *filename) {
 	File *fp = TheLocalFileSystem->openFile(filename, File::READ | File::BINARY);
 	AsciiString archiveFileName;

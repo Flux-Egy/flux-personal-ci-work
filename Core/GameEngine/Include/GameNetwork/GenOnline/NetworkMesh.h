@@ -125,6 +125,8 @@ public:
 	GenOnlineRealtime::StepAttemptWatch m_stepWatch;
 	// The state changes of this attempt for the connection report.
 	GenOnlineRealtime::ConnectionTimeline m_timeline;
+	// The IP version of the route when this attempt connected, 0 before that.
+	int m_connectedIpVersion = 0;
 	
 	int GetLatency();
 	PacketFeedback m_feedback;
@@ -243,8 +245,10 @@ public:
 		bool notConnected;	///< Else the connection is up but the keys are not exchanged with everyone yet.
 	};
 	void GetLobbyStartBlockers(std::vector<LobbyStartBlocker>& blockers);
+	bool HasMatchKeysOf(const std::vector<int64_t>& userIDs);	///< True when a key of every listed user came in.
 	const MatchKeys& GetMatchKeys() const { return m_matchKeys; }
 	MatchKeys& GetMatchKeys() { return m_matchKeys; }
+	std::vector<int64_t> GetKeyedPeers() const;
 
 	// the highest p75 probe round trip of any connection over the probe stats window, 0 if none has enough samples
 	int getSeedProbeLatency()
@@ -267,6 +271,7 @@ public:
 	void BeginStartRunAhead(int routerSlot);	///< Call after the network parsed the user list.
 	void OnStartRunAheadMessage(int64_t connectionUserID, const uint8_t* data, size_t len);
 	bool BeginSyncedStart(int stage);	///< Call when the local part of the stage is done, false if there is nobody to start with.
+	bool HasCompletedSyncedStart();
 	bool SyncedStartDone(int stage);	///< Polled while waiting: true once every player is ready and the common leave time came, or on timeout.
 
 	int SendGamePacket(void* pBuffer, uint32_t totalDataSize, int64_t userID);
@@ -409,8 +414,12 @@ private:
 		int64_t nextAnnounceMs = 0;
 		int64_t nextStatusMs = 0;
 		std::vector<uint8_t> lastStatus;
+		bool retryAnnouncement = false;
 	};
 	std::map<int64_t, KeySync> m_keySync;	///< Per peer, when the key and the held keys were last sent.
+	int64_t m_quickMatchKeyDeadlineMs = 0;
+	int64_t m_quickMatchKeyLobbyID = -1;
+	uint64_t m_quickMatchKeyGeneration = 0;
 
 	struct StartRunAheadReport
 	{

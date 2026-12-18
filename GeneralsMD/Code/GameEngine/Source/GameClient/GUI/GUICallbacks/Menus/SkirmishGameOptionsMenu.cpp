@@ -59,6 +59,7 @@
 #if defined(GENONLINE)
 #include "GameClient/MapPreviewIcons.h"
 #include "Common/FramePacer.h"
+#include "GameClient/GenOnlineUIKit.h"
 #endif
 #include "GameClient/Mouse.h"
 #include "GameClient/GameWindowTransitions.h"
@@ -70,6 +71,12 @@
 #include "GameClient/MessageBox.h"
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/GUIUtil.h"
+#if defined(GENONLINE)
+#include "Common/PlayerTemplate.h"
+#include "GameClient/GenOnlineStartingCash.h"
+#include "GameNetwork/GenOnline/GenOnlineDefines.h"
+#include "GameNetwork/GenOnline/GenOnlineInclude.h"
+#endif
 #include "GameNetwork/IPEnumeration.h"
 #include "WWDownload/Registry.h"
 #if defined(GENONLINE)
@@ -79,6 +86,8 @@
 #if defined(GENONLINE)
 UnsignedInt GetTeamUiColor(Int teamNumber);
 #endif
+#include <Utility/algorithm_adapter.h>
+
 
 SkirmishGameInfo *TheSkirmishGameInfo = nullptr;
 
@@ -139,6 +148,11 @@ static NameKeyType comboBoxStartingCashID = NAMEKEY_INVALID;
 // Window Pointers ------------------------------------------------------------------------
 static GameWindow *staticTextGameSpeed = nullptr;
 static GameWindow *parentSkirmishGameOptions = nullptr;
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 15/12/2026 The layout the shell opened, so the screen finds its windows in it and not in another skirmish layout.
+static WindowLayout *s_skirmishLayout = nullptr;
+static Int s_skirmishRows = GENONLINE_RETAIL_SLOTS;
+#endif
 static GameWindow *buttonExit = nullptr;
 static GameWindow *buttonStart = nullptr;
 static GameWindow *buttonSelectMap = nullptr;
@@ -148,6 +162,13 @@ static GameWindow *windowMap = nullptr;
 static GameWindow *textEntryPlayerName = nullptr;
 static GameWindow *checkBoxLimitSuperweapons = nullptr;
 static GameWindow *comboBoxStartingCash = nullptr;
+#if defined(GENONLINE)
+static GameWindow *checkBoxLimitArmies = nullptr;
+static Bool s_startingCashFocused = FALSE;
+static GameWindow *cameraHeightLabel = nullptr;
+static GameWindow *textEntryCameraHeight = nullptr;
+static Bool s_cameraHeightFocused = FALSE;
+#endif
 static GameWindow *comboBoxPlayer[MAX_SLOTS] = {0};
 
 static GameWindow *comboBoxColor[MAX_SLOTS] = {0};
@@ -304,7 +325,7 @@ AsciiString SkirmishPreferences::getPreferredMap()
 		return ret;
 	}
 
-	ret = QuotedPrintableToAsciiString(it->second);
+	ret = FileSystem::normalizePathSeparators(QuotedPrintableToAsciiString(it->second));
 	ret.trim();
 	if (ret.isEmpty() || !isValidMap(ret, TRUE))
 	{
@@ -646,6 +667,14 @@ void positionStartSpotControls( GameWindow *win, GameWindow *mapWindow, Coord3D 
 	mapWindow->winGetSize(&winMapSize.x, &winMapSize.y);
 	mapWindow->winGetScreenPosition(&winMapPos.x, &winMapPos.y);
 	win->winGetSize(&gadgetSize.x, &gadgetSize.y);
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The marker takes its height as its width, as the 800x600 layout widens it on a wide screen.
+	if (gadgetSize.x != gadgetSize.y)
+	{
+		gadgetSize.x = gadgetSize.y;
+		win->winSetSize(gadgetSize.x, gadgetSize.y);
+	}
+#endif
 	ICoord2D ul, lr;
 	findDrawPositions(0,0, winMapSize.x, winMapSize.y,mmd->m_extent, &ul, &lr);
 	Int smallWidth = lr.x - ul.x;
@@ -770,6 +799,10 @@ void positionAdditionalImages( MapMetaData *mmd, GameWindow *mapWindow, Bool for
 
 void positionStartSpots( AsciiString mapName, GameWindow *buttonMapStartPositions[], GameWindow *mapWindow)
 {
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 11/12/2026 The setup screens show the supply and tech icons of the map under it, like the map select.
+	GenOnlineMapLegendShowForPreview(mapWindow, mapName);
+#endif
 	AsciiString lowerMap = mapName;
 	lowerMap.toLower();
 	// GeneralsX @bugfix Flux Build 13/11/2026 A LAN client's map name is "Maps/x/x.map" (portable path made
@@ -883,6 +916,16 @@ void positionStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[]
 	positionStartSpots(localMapFname, buttonMapStartPositions, mapWindow);
 }
 
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 13/12/2026 The string table has no number past 9, so the players 10 to 12 of a 12 slot game show their digits.
+static UnicodeString slotNumberText( Int number )
+{
+	AsciiString label;
+	label.format("NUMBER:%d", number);
+	return TheGameText->FETCH_OR_SUBSTITUTE_FORMAT(label.str(), L"%d", number);
+}
+#endif
+
 void updateMapStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[], Bool onLoadScreen )
 {
 	AsciiString lowerMap = myGame->getMap();
@@ -927,10 +970,18 @@ void updateMapStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[
 			{
 				AsciiString displayNumber;
 				displayNumber.format("NUMBER:%d",i + 1);
+#if defined(GENONLINE)
+				GadgetButtonSetText(buttonMapStartPositions[gs->getApparentStartPos()], slotNumberText(i + 1));
+#else
 				GadgetButtonSetText(buttonMapStartPositions[gs->getApparentStartPos()], TheGameText->fetch(displayNumber));
+#endif
 #if defined(GENONLINE)
 				// GenOnline @feature arcticdolphin 21/11/2026 Colour the start position number by team.
-				GadgetTextEntrySetTextColor(buttonMapStartPositions[gs->getApparentStartPos()], (gs->getTeamNumber() >= 0) ? GetTeamUiColor(gs->getTeamNumber()) : GameMakeColor(255, 255, 255, 255));
+				// GenOnline @bugfix arcticdolphin 08/12/2026 The load screen has 8 start position buttons, so a 12 player map start past them has no button to colour.
+				if (buttonMapStartPositions[gs->getApparentStartPos()] != nullptr)
+				{
+					GadgetTextEntrySetTextColor(buttonMapStartPositions[gs->getApparentStartPos()], (gs->getTeamNumber() >= 0) ? GetTeamUiColor(gs->getTeamNumber()) : GameMakeColor(255, 255, 255, 255));
+				}
 #endif
 			}
 		}
@@ -948,7 +999,7 @@ void updateMapStartSpots( GameInfo *myGame, GameWindow *buttonMapStartPositions[
 				AsciiString displayNumber;
 #if defined(GENONLINE)
 				displayNumber.format("NUMBER:%d", i + 1);
-				GadgetButtonSetText(btn, TheGameText->fetch(displayNumber));
+				GadgetButtonSetText(btn, slotNumberText(i + 1));
 
 #else
 				displayNumber.format("NUMBER:%d",i + 1);
@@ -1129,15 +1180,55 @@ static void handleStartingCashSelection()
 
   if (myGame)
   {
+#if defined(GENONLINE)
+    // the field takes a typed amount, an empty field keeps the current one
+    UnsignedInt value = GenOnlineStartingCashParse(GadgetComboBoxGetText(comboBoxStartingCash));
+    if (value == 0)
+      value = myGame->getStartingCash().countMoney();
+    GenOnlineStartingCashShow(comboBoxStartingCash, value);
+    Money startingCash;
+    startingCash.deposit( value, FALSE, FALSE );
+#else
     Int selIndex;
     GadgetComboBoxGetSelectedPos(comboBoxStartingCash, &selIndex);
 
     Money startingCash;
     // GeneralsX @build BenderAI 12/02/2026 64-bit safe pointer cast
-    startingCash.deposit( static_cast<UnsignedInt>(reinterpret_cast<intptr_t>(GadgetComboBoxGetItemData( comboBoxStartingCash, selIndex ))), FALSE, FALSE );
+    startingCash.deposit( static_cast<UnsignedInt>(reinterpret_cast<uintptr_t>(GadgetComboBoxGetItemData( comboBoxStartingCash, selIndex ))), FALSE, FALSE );
+#endif
     myGame->setStartingCash( startingCash );
   }
 }
+
+#if defined(GENONLINE)
+// Lists only the armies the game allows, so Limit Armies leaves the three original armies.
+static void populateArmies( GameInfo *myGame )
+{
+  for ( Int i = 0; i < skirmishSlots(); ++i )
+  {
+    PopulatePlayerTemplateComboBox( i, comboBoxPlayerTemplate, myGame, FALSE );
+  }
+}
+
+// A slot on an army the limit leaves out goes to Random.
+static void handleLimitArmiesClick()
+{
+  GameInfo *myGame = TheSkirmishGameInfo;
+  if ( myGame == nullptr || checkBoxLimitArmies == nullptr )
+    return;
+
+  myGame->setOldFactionsOnly( GadgetCheckBoxIsChecked( checkBoxLimitArmies ) );
+  for ( Int i = 0; i < skirmishSlots(); ++i )
+  {
+    GameSlot *slot = myGame->getSlot( i );
+    const PlayerTemplate *army = ( slot != nullptr && slot->getPlayerTemplate() >= 0 ) ? ThePlayerTemplateStore->getNthPlayerTemplate( slot->getPlayerTemplate() ) : nullptr;
+    if ( myGame->oldFactionsOnly() && army != nullptr && !army->isOldFaction() )
+      slot->setPlayerTemplate( PLAYERTEMPLATE_RANDOM );
+  }
+  populateArmies( myGame );
+  skirmishUpdateSlotList();
+}
+#endif
 
 static void handleLimitSuperweaponsClick()
 {
@@ -1177,6 +1268,10 @@ void InitSkirmishGameGadgets()
   comboBoxStartingCashID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:ComboBoxStartingCash" );
 
 	// Initialize the pointers to our gadgets
+#if defined(GENONLINE)
+	parentSkirmishGameOptions = s_skirmishLayout ? TheWindowManager->winGetWindowFromId( s_skirmishLayout->getFirstWindow(), parentSkirmishGameOptionsID ) : nullptr;
+	if (parentSkirmishGameOptions == nullptr)
+#endif
 	parentSkirmishGameOptions = TheWindowManager->winGetWindowFromId( nullptr, parentSkirmishGameOptionsID );
 	DEBUG_ASSERTCRASH(parentSkirmishGameOptions, ("Could not find the parentSkirmishGameOptions" ));
 	buttonSelectMap = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions,buttonSelectMapID  );
@@ -1196,6 +1291,16 @@ void InitSkirmishGameGadgets()
   comboBoxStartingCash = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, comboBoxStartingCashID );
   DEBUG_ASSERTCRASH(comboBoxStartingCash, ("Could not find the comboBoxStartingCash"));
   PopulateStartingCashComboBox(comboBoxStartingCash, TheSkirmishGameInfo );
+#if defined(GENONLINE)
+  GenOnlineStartingCashSetup(comboBoxStartingCash);
+  s_startingCashFocused = FALSE;
+  cameraHeightLabel = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:MaxCameraHeightLabel" ) );
+  textEntryCameraHeight = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:TextEntryMaxCameraHeight" ) );
+  s_cameraHeightFocused = FALSE;
+  GenOnlineCameraFieldSetup( cameraHeightLabel, textEntryCameraHeight );
+  GenOnlineCameraFieldShow( textEntryCameraHeight, TheSkirmishGameInfo->getMaxCameraHeight() );
+  checkBoxLimitArmies = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:CheckBoxLimitArmies" ) );
+#endif
 
 	textEntryPlayerNameID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:TextEntryPlayerName" );
   textEntryPlayerName = TheWindowManager->winGetWindowFromId( nullptr, textEntryPlayerNameID );
@@ -1253,8 +1358,13 @@ void InitSkirmishGameGadgets()
 		DEBUG_ASSERTCRASH(comboBoxPlayerTemplate[i], ("Could not find the comboBoxPlayerTemplate[%d]",i ));
 
 		// add tooltips to the player template combobox and listbox
+#if defined(GENONLINE)
+		if (comboBoxPlayerTemplate[i])
+#endif
+		{
 		comboBoxPlayerTemplate[i]->winSetTooltipFunc(playerTemplateComboBoxTooltip);
 		GadgetComboBoxGetListBox(comboBoxPlayerTemplate[i])->winSetTooltipFunc(playerTemplateListBoxTooltip);
+		}
 
 		tmpString.format("SkirmishGameOptionsMenu.wnd:ComboBoxTeam%d", i);
 		comboBoxTeamID[i] = TheNameKeyGenerator->nameToKey( tmpString );
@@ -1272,6 +1382,23 @@ void InitSkirmishGameGadgets()
 		buttonMapStartPosition[i] = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, buttonMapStartPositionID[i] );
 		DEBUG_ASSERTCRASH(buttonMapStartPosition[i], ("Could not find the ButtonMapStartPosition[%d]",i ));
 	}
+
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The game keeps only the slots whose whole row the screen found, so a missing row cannot crash the screen.
+	s_skirmishRows = skirmishSlots();
+	for (i = 0; i < skirmishSlots(); ++i)
+	{
+		if ((i > 0 && comboBoxPlayer[i] == nullptr) || comboBoxColor[i] == nullptr || comboBoxPlayerTemplate[i] == nullptr
+			|| comboBoxTeam[i] == nullptr || buttonMapStartPosition[i] == nullptr)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Skirmish] Row %d of %d is missing from %s, so the game has %d slots",
+				i + 1, skirmishSlots(), s_skirmishLayout ? s_skirmishLayout->getFilename().str() : "an unknown layout", i);
+			s_skirmishRows = i;
+			TheSkirmishGameInfo->setSlotCount(i);
+			break;
+		}
+	}
+#endif
 
 	for (i = 0; i < skirmishSlots(); ++i)
 	{
@@ -1376,6 +1503,15 @@ void updateSkirmishGameOptions()
 	}
 
   GadgetCheckBoxSetChecked( checkBoxLimitSuperweapons, TheSkirmishGameInfo->getSuperweaponRestriction() != 0 );
+#if defined(GENONLINE)
+  if ( TheWindowManager->winGetFocus() != GadgetComboBoxGetEditBox(comboBoxStartingCash) )
+    GenOnlineStartingCashShow( comboBoxStartingCash, TheSkirmishGameInfo->getStartingCash().countMoney() );
+  if ( checkBoxLimitArmies != nullptr && ( GadgetCheckBoxIsChecked( checkBoxLimitArmies ) != FALSE ) != ( TheSkirmishGameInfo->oldFactionsOnly() != FALSE ) )
+  {
+    GadgetCheckBoxSetChecked( checkBoxLimitArmies, TheSkirmishGameInfo->oldFactionsOnly() );
+    populateArmies( TheSkirmishGameInfo );
+  }
+#else
   Int itemCount = GadgetComboBoxGetLength(comboBoxStartingCash);
   Int index = 0;
   for ( ; index < itemCount; index++ )
@@ -1390,6 +1526,7 @@ void updateSkirmishGameOptions()
   }
 
   DEBUG_ASSERTCRASH( index < itemCount, ("Could not find new starting cash amount %d in list", TheSkirmishGameInfo->getStartingCash().countMoney() ) );
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1422,10 +1559,19 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
   TheSkirmishGameInfo->init();
   TheSkirmishGameInfo->clearSlotList();
 	TheSkirmishGameInfo->reset();
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 11/12/2026 The game has the slots of the layout the shell opened.
+	const Int layoutSlots = GenOnlineLayoutSlotCount(layout->getFilename().str());
+	s_skirmishLayout = layout;
+#endif
   Int localIP = TheSkirmishGameInfo->getSlot(0)->getIP();
 	TheSkirmishGameInfo->setLocalIP(localIP);
 
   TheSkirmishGameInfo->enterGame();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The slot count is set after entering the game, whose reset sets it back to 8.
+	TheSkirmishGameInfo->setSlotCount(layoutSlots);
+#endif
 
   EnableSlotListUpdates(FALSE);
 	//initialize the gadgets
@@ -1450,6 +1596,11 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	TheSkirmishGameInfo->setSlot(1, gSlot);
 
 	ParseAsciiStringToGameInfo(TheSkirmishGameInfo, prefs.getSlotList());
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 11/12/2026 The saved slot list can come from a game with the other slot count.
+	if (TheSkirmishGameInfo->getSlotCount() != std::min(layoutSlots, s_skirmishRows))
+		TheSkirmishGameInfo->setSlotCount(std::min(layoutSlots, s_skirmishRows));
+#endif
 	TheSkirmishGameInfo->setSeed(GetTickCount());
 
 	UnsignedInt isPreorder = 0;
@@ -1492,18 +1643,21 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	GameWindow *sliderGameSpeed = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, sliderGameSpeedID );
 #if defined(GENONLINE)
 	// Skirmish.ini holds the retail frame rate, so a missing value is the retail normal speed.
-	Int sliderPos = max(15,min(61,prefs.getInt("FPS", BaseFps)));
+	Int sliderPos = std::max(std::min(prefs.getInt("FPS", BaseFps), 61), 15);
 #else
 	const Int defaultFps = (TheGlobalData->m_framesPerSecondLimit >= 15 && TheGlobalData->m_framesPerSecondLimit <= 61)
 		? TheGlobalData->m_framesPerSecondLimit
 		: BaseFps;
-	Int sliderPos = max(15,min(61,prefs.getInt("FPS", defaultFps)));
+	Int sliderPos = std::max(std::min(prefs.getInt("FPS", defaultFps), 61), 15);
 #endif
 	GadgetSliderSetPosition( sliderGameSpeed, sliderPos );
 #if defined(GENONLINE)
 	sliderGameSpeed->winSetTooltipFunc( gameSpeedTooltip );
 	if( sliderGameSpeed->winGetChild() != nullptr )
 		sliderGameSpeed->winGetChild()->winSetTooltipFunc( gameSpeedTooltip );
+	// GenOnline @tweak arcticdolphin 09/12/2026 The column headings take the look of the lobby section labels as on the online setup screen.
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The starting cash label takes that look too, as on the online setup screen.
+	GenOnlineStyleSetupHeadings(parentSkirmishGameOptions, "SkirmishGameOptionsMenu.wnd");
 #endif
 	setFPSTextBox(sliderPos);
 	buttonStart->winSetText(TheGameText->fetch("GUI:Start"));
@@ -1597,6 +1751,16 @@ void SkirmishGameOptionsMenuShutdown( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 void SkirmishGameOptionsMenuUpdate( WindowLayout * layout, void *userData)
 {
+#if defined(GENONLINE)
+	if (GenOnlineStartingCashLeft(comboBoxStartingCash, s_startingCashFocused))
+		handleStartingCashSelection();
+	if (GenOnlineFieldLeft(textEntryCameraHeight, s_cameraHeightFocused) && TheSkirmishGameInfo != nullptr)
+	{
+		const Int current = TheSkirmishGameInfo->getMaxCameraHeight() > 0 ? TheSkirmishGameInfo->getMaxCameraHeight() : GENONLINE_DEFAULT_LOBBY_CAMERA_ZOOM;
+		TheSkirmishGameInfo->setMaxCameraHeight( GenOnlineCameraFieldRead( textEntryCameraHeight, current ) );
+		GenOnlineCameraFieldShow( textEntryCameraHeight, TheSkirmishGameInfo->getMaxCameraHeight() );
+	}
+#endif
 	if (TheGameLogic->isInShellGame() && TheGameLogic->getFrame() == 1)
 	{
 		SignalUIInteraction(SHELL_SCRIPT_HOOK_SKIRMISH_ENTERED_FROM_GAME);
@@ -1780,7 +1944,12 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 				{
 					sandboxOk = FALSE;
 					//buttonBack->winEnable( false );
+#if defined(GENONLINE)
+					// GenOnline @feature arcticdolphin 11/12/2026 A 12 slot game shows the 12 start positions of the 12 row layout.
+					skirmishMapSelectLayout = TheWindowManager->winCreateLayout( GenOnlineLayoutForSlots("Menus/SkirmishMapSelectMenu.wnd", skirmishSlots()) );
+#else
 					skirmishMapSelectLayout = TheWindowManager->winCreateLayout( "Menus/SkirmishMapSelectMenu.wnd" );
+#endif
 					skirmishMapSelectLayout->runInit();
 					skirmishMapSelectLayout->hide( FALSE );
 					skirmishMapSelectLayout->bringForward();
@@ -1800,6 +1969,12 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 					stats.write();
 					populateSkirmishBattleHonors();
 				}
+#if defined(GENONLINE)
+        else if ( checkBoxLimitArmies != nullptr && controlID == checkBoxLimitArmies->winGetWindowId() )
+        {
+          handleLimitArmiesClick();
+        }
+#endif
         else if ( controlID == checkBoxLimitSuperweaponsID )
         {
           handleLimitSuperweaponsClick();
@@ -2095,12 +2270,8 @@ void populateSkirmishBattleHonors()
 #endif
 
 	// NEXT ROW OF HONORS
-#if defined(GENONLINE)
-	// GenOnline @bugfix arcticdolphin 01/12/2026 The four honors of the second row start at the second column, so they centre under the six of the first.
-	row = 3; column = 1;
-#else
+	// GenOnline @bugfix arcticdolphin 11/12/2026 The second row holds six honors like the first, so it starts at the first column as in retail.
 	row = 3; column = 0;
-#endif
 
 	// TEST FOR ENDURANCE HONOR (GOLD, SILVER, BRONZE or GREYED OUT)
 	MapCache::const_iterator it;

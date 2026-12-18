@@ -76,6 +76,7 @@ extern NGMPGame* TheNGMPGame;
 #include "Common/version.h"
 #if defined(GENONLINE)
 #include "GameNetwork/Online/IOnlineGameHooks.h"
+#include "GameNetwork/GenOnline/GenOnlineInclude.h"
 #include "GameNetwork/GenOnline/GenOnlineSlots.h"
 #endif
 
@@ -609,8 +610,9 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 	m_fileName.concat(getReplayExtention());
 	filepath.concat(m_fileName);
 #if defined(GENONLINE)
-	// GenOnline @feature arcticdolphin 21/11/2026 Lock the replay while it is written, a second instance on the same profile then records nothing
-	m_file = TheFileSystem->openFile(filepath.str(), File::WRITE | File::BINARY | File::EXCLUSIVE);
+	// GenOnline @feature arcticdolphin 21/11/2026 Keep other writers out of the replay while it is written, a second instance on the same profile then records nothing
+	m_file = TheFileSystem->openFile(filepath.str(), File::WRITE | File::BINARY | File::DENYWRITE);
+	const Int openError = errno;
 #else
 	m_file = TheFileSystem->openFile(filepath.str(), File::WRITE | File::BINARY);
 #endif
@@ -618,7 +620,7 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 		DEBUG_ASSERTCRASH(m_file != nullptr, ("Failed to create replay file"));
 #if defined(GENONLINE)
 		// GenOnline @feature arcticdolphin 21/11/2026 The game carries on without recording when the replay file is locked or cannot be created
-		DEBUG_LOG(("RecorderClass::startRecording: Cannot open %s, this game is not recorded", filepath.str()));
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Replay] Cannot write %s (error %d), this match is not recorded", m_fileName.str(), openError);
 #endif
 		return;
 	}
@@ -629,8 +631,7 @@ void RecorderClass::startRecording(GameDifficulty diff, Int originalGameMode, In
 		AsciiString staleStatsPath;
 		StatsExporterGetStatsPathForReplay(staleStatsPath, filepath);
 		DeleteFile(staleStatsPath.str());
-		if (StatsExporterLiveRecordingEnabled())
-			StatsExporterBeginRecording();
+		StatsExporterStartLiveMatch(originalGameMode == GAME_INTERNET);
 	}
 
 #endif
@@ -851,9 +852,8 @@ void RecorderClass::stopRecording() {
 		m_file = nullptr;
 
 #if defined(GENONLINE)
-		// GenOnline @feature arcticdolphin 21/11/2026 Write the stats file next to the finished replay before it is archived and before the replay upload hook
-		if (StatsExporterIsActive())
-			ExportGameStatsJSON(getReplayDir(), m_fileName);
+		// GenOnline @feature arcticdolphin 12/12/2026 The stats are finished before the replay is archived and before the replay upload hook takes them
+		StatsExporterFinishLiveMatch(getReplayDir(), m_fileName);
 
 #endif
 		if (m_archiveReplays)
@@ -1175,6 +1175,8 @@ Bool RecorderClass::readReplayHeader(ReplayHeader& header)
 		m_file = nullptr;
 		return FALSE;
 	}
+	// GeneralsX @bugfix Flux Build 12/12/2026 GO 12.3 sim port (startNewGame): the recorded local slot, -1 included (Recorder.h).
+	m_gameInfo.setLocalSlotNum(header.localPlayerIndex);
 	if (header.localPlayerIndex >= 0)
 	{
 		Int localIP = m_gameInfo.getSlot(header.localPlayerIndex)->getIP();

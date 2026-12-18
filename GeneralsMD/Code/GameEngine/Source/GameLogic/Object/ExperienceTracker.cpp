@@ -30,6 +30,10 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/Xfer.h"
+#if defined(GENONLINE)
+#include "Common/Player.h"
+#include "Common/LocalApiLive.h"
+#endif
 #include "Common/ThingTemplate.h"
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/GameLogic.h"
@@ -186,8 +190,8 @@ void ExperienceTracker::addExperiencePoints( Int experienceGain, Bool canScaleFo
 	m_currentExperience += amountToGain;
 
 	Int levelIndex = 0;
-	while( ( (levelIndex + 1) < LEVEL_COUNT)
-		&&  m_currentExperience >= m_parent->getTemplate()->getExperienceRequired(levelIndex + 1)
+	while( ( (levelIndex + 1) < LEVEL_COUNT) &&
+		m_currentExperience >= m_parent->getTemplate()->getExperienceRequired(levelIndex + 1)
 		)
 	{
 		// If there is a higher level to qualify for, and I qualify for it, advance the index
@@ -200,6 +204,16 @@ void ExperienceTracker::addExperiencePoints( Int experienceGain, Bool canScaleFo
 	{
 		// Edge trigger special level gain effects.
 		m_parent->onVeterancyLevelChanged( oldLevel, m_currentLevel );
+#if defined(GENONLINE)
+
+		// the live stats feed reports only promotions earned from experience, not levels assigned at creation
+		const Player* statsController = m_parent->getControllingPlayer();
+		if (statsController != nullptr && m_currentLevel > oldLevel)
+		{
+			LocalApiLiveVeterancyChange(statsController->getPlayerIndex(), m_parent->getTemplate(), m_parent->getID(),
+				static_cast<Int>(oldLevel), static_cast<Int>(m_currentLevel));
+		}
+#endif
 	}
 
 }
@@ -226,8 +240,8 @@ void ExperienceTracker::setExperienceAndLevel( Int experienceIn, Bool provideFee
 	m_currentExperience = experienceIn;
 
 	Int levelIndex = 0;
-	while( ( (levelIndex + 1) < LEVEL_COUNT)
-		&&  m_currentExperience >= m_parent->getTemplate()->getExperienceRequired(levelIndex + 1)
+	while( ( (levelIndex + 1) < LEVEL_COUNT) &&
+		m_currentExperience >= m_parent->getTemplate()->getExperienceRequired(levelIndex + 1)
 		)
 	{
 		// If there is a level to qualify for, and I qualify for it, advance the index

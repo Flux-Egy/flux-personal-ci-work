@@ -31,6 +31,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/GenOnlineMenus.h"
+#include "GameClient/GenOnlineFeedbackDialog.h"
 #include "GameClient/GenOnlineUserSection.h"
 
 #include "Common/GameEngine.h"
@@ -77,12 +78,25 @@
 //#define PERF_TEST
 static LogClass s_perfLog("QMPerf.txt");
 static Bool s_inQM = FALSE;
+
 #define PERF_LOG(x) s_perfLog.log x
 #else // DEBUG_LOGGING
 #define PERF_LOG(x)
 #endif // DEBUG_LOGGING
 
+// The ladder list belongs to the stats interface, which a sign out shuts down while the menu can still be open.
+static const LadderInfo *quickMatchLadderByIndex( Int index )
+{
+	return TheLadderList != nullptr ? TheLadderList->findLadderByIndex( index ) : nullptr;
+}
+
+static const LadderInfo *quickMatchLadder( const AsciiString &addr, UnsignedShort port )
+{
+	return TheLadderList != nullptr ? TheLadderList->findLadder( addr, port ) : nullptr;
+}
+
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
+#include "GameNetwork/GenOnline/GenOnlineAnticheatKind.h"
 #include "GameNetwork/GenOnline/GenOnlineAuth.h"
 #include "GameNetwork/GenOnline/GenOnlineGame.h"
 extern GenOnlineGame* TheGenOnlineGame;
@@ -122,6 +136,10 @@ static uint64_t s_quickMatchMenuGeneration = 0;
 static DisplayString *s_queueValue = nullptr;
 static DisplayString *s_queueLabel = nullptr;
 static Int s_queuePlayers = -1;
+// The queue count reads like the other fields of its row: the label band of the ladder label above the box band of the ladder box.
+static Int s_queueLabelHeight = 0;
+static Color s_queueLabelColor = 0;
+static Color s_queueValueColor = 0;
 static UnsignedInt s_nextQueuePoll = 0;
 constexpr UnsignedInt QUEUE_POLL_MS = 10000;
 
@@ -154,7 +172,32 @@ static void drawQueue(GameWindow *window, WinInstanceData *)
 	Int left, top, width, height;
 	window->winGetScreenPosition(&left, &top);
 	window->winGetSize(&width, &height);
-	GenOnlineDrawCountStat(s_queueValue, s_queueLabel, s_queuePlayers, UnicodeString(L"IN QUEUE"), left, top, left + width, top + height);
+	if (s_queueLabelHeight <= 0 || s_queueLabelHeight >= height || s_queueLabel->getFont() == nullptr || s_queueValue->getFont() == nullptr)
+	{
+		GenOnlineDrawCountStat(s_queueValue, s_queueLabel, s_queuePlayers, TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOQuickMatchSearchingTitle", L"SEARCHING"), left, top, left + width, top + height);
+		return;
+	}
+
+	UnicodeString label = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOQuickMatchInQueue", L"Searching:");
+	UnicodeString value;
+	if (s_queuePlayers < 0)
+		value = UnicodeString(L"...");
+	else if (s_queuePlayers == 1)
+		value = TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOQuickMatchQueueOne", L"1 player");
+	else
+		value.format(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOQuickMatchQueueMany", L"%d players").str(), s_queuePlayers);
+	if (s_queueLabel->getText().compare(label) != 0)
+		s_queueLabel->setText(label);
+	if (s_queueValue->getText().compare(value) != 0)
+		s_queueValue->setText(value);
+
+	// The insets are the ones the label and box of the ladder draw their text with.
+	const Int boxTop = top + s_queueLabelHeight;
+	const Int boxHeight = height - s_queueLabelHeight;
+	const Int labelTop = top + (s_queueLabelHeight - s_queueLabel->getFont()->height) / 2;
+	const Int valueTop = boxTop + (boxHeight - s_queueValue->getFont()->height) / 2;
+	s_queueLabel->draw(left + GameWindowManager::winScaleLayoutSize(5), labelTop, s_queueLabelColor, GameMakeColor(0, 0, 0, 255));
+	s_queueValue->draw(left + GameWindowManager::winScaleLayoutSize(7), valueTop, s_queueValueColor, GameMakeColor(0, 0, 0, 255));
 }
 
 static void pollQueue()
@@ -201,7 +244,6 @@ static Bool raiseMessageBoxes = false;
 static Bool isInInit = FALSE;
 static const Image *selectedImage = nullptr;
 static const Image *unselectedImage = nullptr;
-static const Image *mapHoverPreview = nullptr;
 static GameWinDrawFunc mapListboxPreviewFunc = nullptr;
 
 static bool isPopulatingLadderBox = false;
@@ -212,9 +254,190 @@ static Int minPoints = 0;
 static Int matchFoundTimeoutStart = 0;
 static const Int lobbyTimeoutMs = 10000;
 static Int matchFoundTimeoutDurationMs = lobbyTimeoutMs;
-static const Int defaultMatchStartCountdownMs = 5000;
-static Int matchStartCountdownDurationMs = defaultMatchStartCountdownMs;
-static Int matchStartCountdownLastSecond = 0;
+
+static const UnsignedInt keyWaitMs = 5000;
+struct PendingQuickMatchStart
+{
+	int64_t lobbyID = -1;
+	uint64_t generation = 0;
+	uint64_t matchID = 0;
+	UnsignedInt since = 0;
+};
+static PendingQuickMatchStart s_pendingStart;
+static uint64_t s_queueRequest = 0;
+static void (*s_startQuickMatch)() = nullptr;
+
+struct QuickMatchSearch
+{
+	uint16_t playlistID = 0;
+	std::vector<int> maps;
+	Bool valid = FALSE;
+};
+static QuickMatchSearch s_lastSearch;
+// Set after a failed start searched again on its own, so a second failure in a row stops the search instead.
+static Bool s_searchedAgainAfterFailedStart = FALSE;
+
+static std::wstring GroupedThousands(Int value)
+{
+	std::wstring digits = std::to_wstring(value < 0 ? -value : value);
+	for (Int pos = (Int)digits.size() - 3; pos > 0; pos -= 3)
+	{
+		digits.insert(pos, L",");
+	}
+	return value < 0 ? L"-" + digits : digits;
+}
+
+static void addQuickMatchNotice(const UnicodeString& text)
+{
+	Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, text, GOUIColor(GOUICOLOR_NOTICE, GameMakeColor(255, 194, 25, 255)), -1, -1);
+	GadgetListBoxSetItemData(GenOnlineQuickMatchTextWindow, (void*)-1, index);
+}
+
+static void enableOptionsGadgets(Bool doIt);
+
+static void showSearchStopped()
+{
+	buttonBack->winEnable(TRUE);
+	buttonWiden->winEnable(FALSE);
+	buttonStart->winEnable(TRUE);
+	buttonStart->winHide(FALSE);
+	buttonStop->winHide(TRUE);
+	enableOptionsGadgets(TRUE);
+}
+
+static void startSearch(const QuickMatchSearch& search)
+{
+	GenOnlineMatchmakingInterface* pMatchmakingInterface = GenOnlineServicesManager::GetInterface<GenOnlineMatchmakingInterface>();
+	if (pMatchmakingInterface == nullptr)
+	{
+		return;
+	}
+	s_lastSearch = search;
+	const uint64_t generationForStart = s_quickMatchMenuGeneration;
+	const uint64_t request = ++s_queueRequest;
+	pMatchmakingInterface->StartMatchmaking(search.playlistID, search.maps, [generationForStart, request](bool bSuccess)
+		{
+			// The menu may have closed and left the window pointers stale, or a newer request may own the buttons.
+			if (generationForStart != s_quickMatchMenuGeneration || request != s_queueRequest)
+			{
+				return;
+			}
+
+			if (bSuccess)
+			{
+				buttonWiden->winEnable(TRUE);
+				buttonStart->winHide(TRUE);
+				buttonStop->winHide(FALSE);
+				buttonStop->winEnable(TRUE);
+			}
+			else
+			{
+				Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, TheGameText->FETCH_OR_SUBSTITUTE("GO:QMSearchStartFailed", L"Could not start searching. Check your connection and try again."), GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
+				GadgetListBoxSetItemData(GenOnlineQuickMatchTextWindow, (void*)-1, index);
+				showSearchStopped();
+			}
+		});
+}
+
+static void failedMatchStart()
+{
+	s_pendingStart = {};
+	matchFoundTimeoutStart = 0;
+	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	if (pLobbyInterface != nullptr && pLobbyInterface->IsInLobby() && pLobbyInterface->GetCurrentLobby().lobby_type == ELobbyType::QuickMatch)
+	{
+		pLobbyInterface->LeaveCurrentLobby();
+	}
+	if (!GenOnlineQuickMatchTextWindow || !buttonBack || !buttonStop || !buttonWiden || !buttonStart)
+	{
+		return;
+	}
+
+	if (!s_searchedAgainAfterFailedStart && s_lastSearch.valid)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[QUICKMATCH] The match could not start, searching again");
+		s_searchedAgainAfterFailedStart = TRUE;
+		addQuickMatchNotice(TheGameText->FETCH_OR_SUBSTITUTE("GO:QMStartFailedSearchingAgain", L"The match could not start. Searching again."));
+		buttonBack->winEnable(TRUE);
+		buttonWiden->winEnable(FALSE);
+		buttonStart->winHide(TRUE);
+		buttonStop->winHide(FALSE);
+		buttonStop->winEnable(TRUE);
+		startSearch(s_lastSearch);
+		return;
+	}
+
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[QUICKMATCH] The match could not start again, the search stops");
+	s_searchedAgainAfterFailedStart = FALSE;
+	++s_queueRequest;
+	GenOnlineMatchmakingInterface* pMatchmakingInterface = GenOnlineServicesManager::GetInterface<GenOnlineMatchmakingInterface>();
+	if (pMatchmakingInterface != nullptr)
+	{
+		pMatchmakingInterface->CancelMatchmaking();
+	}
+	addQuickMatchNotice(TheGameText->FETCH_OR_SUBSTITUTE("GO:QMLeftSetupFailedRetry", L"The match could not be set up, so the search stopped. Search again when you're ready."));
+	showSearchStopped();
+}
+
+static Bool quickMatchKeysReady()
+{
+	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	NetworkMesh* pMesh = GenOnlineServicesManager::GetNetworkMesh();
+	GenOnlineGame* pGame = pLobbyInterface == nullptr ? nullptr : pLobbyInterface->GetCurrentGame();
+	if (pAuth == nullptr || pMesh == nullptr || pGame == nullptr)
+	{
+		return FALSE;
+	}
+
+	std::vector<int64_t> peers;
+	for (Int slot = 0; slot < MAX_SLOTS; ++slot)
+	{
+		const int64_t userID = pGame->getUserOfSlot(slot);
+		if (userID >= 0 && userID != pAuth->GetUserID())
+		{
+			peers.push_back(userID);
+		}
+	}
+	return pMesh->HasMatchKeysOf(peers);
+}
+
+static void tryQuickMatchStart()
+{
+	if (s_pendingStart.lobbyID == -1)
+	{
+		return;
+	}
+	auto* lobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+	if (!lobby || !lobby->IsInLobby() || !lobby->GetCurrentGame())
+	{
+		failedMatchStart();
+		return;
+	}
+	if (lobby->GetLobbyJoinGeneration() != s_pendingStart.generation || lobby->GetCurrentLobby().lobbyID != s_pendingStart.lobbyID
+		|| lobby->GetCurrentMatchID() != s_pendingStart.matchID || lobby->GetCurrentLobby().lobby_type != ELobbyType::QuickMatch)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[QUICKMATCH] Dropped pending start after the lobby or match changed");
+		s_pendingStart = {};
+		return;
+	}
+	if (!quickMatchKeysReady())
+	{
+		const UnsignedInt waitedMs = timeGetTime() - s_pendingStart.since;
+		if (waitedMs < keyWaitMs)
+		{
+			return;
+		}
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[QUICKMATCH] Match key wait expired after %u ms", waitedMs);
+		failedMatchStart();
+		return;
+	}
+	s_pendingStart = {};
+	if (s_startQuickMatch != nullptr)
+	{
+		s_startQuickMatch();
+	}
+}
 
 static const LadderInfo * getLadderInfo();
 static Bool selectedPlaylistLocksArmy();
@@ -255,10 +478,61 @@ static void hideOptionsGadgets(Bool doIt)
 			comboBoxLadder->winHide(doIt);
 		if (comboBoxDisabledLadder)
 			comboBoxDisabledLadder->winHide(doIt);
+		// Max Ping and Max Disconnects reach no matchmaking request, so they stay out of the screen.
 		if (comboBoxMaxPing)
-			comboBoxMaxPing->winHide(doIt);
+			comboBoxMaxPing->winHide(TRUE);
 		if (comboBoxMaxDisconnects)
-			comboBoxMaxDisconnects->winHide(doIt);
+			comboBoxMaxDisconnects->winHide(TRUE);
+	}
+}
+
+// The row of Max Ping and Max Disconnects holds the ladder over their two columns and the queue count in the ladder's own
+// column, which leaves the place of the queue count in the bottom row to Send feedback.
+static void arrangeLadderRow()
+{
+	auto find = [](const char *name) { return TheWindowManager->winGetWindowFromId(parentWOLQuickMatch, TheNameKeyGenerator->nameToKey(name)); };
+	GameWindow *pingLabel = find("WOLQuickMatchMenu.wnd:StaticTextMaxPing");
+	GameWindow *pingCombo = find("WOLQuickMatchMenu.wnd:ComboBoxMaxPing");
+	GameWindow *disconnectsLabel = find("WOLQuickMatchMenu.wnd:StaticTextMaxDisconnects");
+	GameWindow *disconnectsCombo = find("WOLQuickMatchMenu.wnd:ComboBoxMaxDisconnects");
+	GameWindow *ladderLabel = find("WOLQuickMatchMenu.wnd:StaticTextLadder");
+	GameWindow *ladderCombo = find("WOLQuickMatchMenu.wnd:ComboBoxLadder");
+	GameWindow *queue = find("WOLQuickMatchMenu.wnd:StaticTextQueue");
+	if (!pingLabel || !pingCombo || !disconnectsLabel || !disconnectsCombo || !ladderLabel || !ladderCombo || !queue)
+		return;
+	for (GameWindow *window : { pingLabel, pingCombo, disconnectsLabel, disconnectsCombo })
+		window->winHide(TRUE);
+
+	// The queue count takes the screen rectangle the ladder label and box had.
+	Int labelX, labelY, comboX, comboY, ladderWidth, comboHeight, unused;
+	ladderLabel->winGetScreenPosition(&labelX, &labelY);
+	ladderCombo->winGetScreenPosition(&comboX, &comboY);
+	ladderCombo->winGetSize(&ladderWidth, &comboHeight);
+	Int parentX = 0, parentY = 0;
+	if (GameWindow *queueParent = queue->winGetParent())
+		queueParent->winGetScreenPosition(&parentX, &parentY);
+	queue->winSetPosition(labelX - parentX, labelY - parentY);
+	queue->winSetSize(ladderWidth, comboY + comboHeight - labelY);
+	s_queueLabelHeight = comboY - labelY;
+	s_queueLabelColor = ladderLabel->winGetEnabledTextColor();
+	s_queueValueColor = GOUIColor(GOUICOLOR_TEXT, GameMakeColor(255, 255, 255, 255));
+	if (s_queueLabel != nullptr && ladderLabel->winGetFont() != nullptr)
+		s_queueLabel->setFont(ladderLabel->winGetFont());
+	if (s_queueValue != nullptr && ladderCombo->winGetFont() != nullptr)
+		s_queueValue->setFont(ladderCombo->winGetFont());
+
+	// The ladder runs from the first column to the end of the second.
+	Int x, y, width, height;
+	disconnectsCombo->winGetPosition(&x, &y);
+	disconnectsCombo->winGetSize(&width, &height);
+	const Int right = x + width;
+	for (const auto &pair : { std::make_pair(ladderLabel, pingLabel), std::make_pair(ladderCombo, pingCombo) })
+	{
+		Int fromX, fromY, toHeight;
+		pair.second->winGetPosition(&fromX, &fromY);
+		pair.second->winGetSize(&unused, &toHeight);
+		pair.first->winSetPosition(fromX, fromY);
+		pair.first->winSetSize(right - fromX, toHeight);
 	}
 }
 
@@ -321,29 +595,15 @@ void GenOnlineUpdateMapHoverPreview(GameWindow* window, WinInstanceData* instDat
 	listboxMapSelect->winGetScreenPosition(&listboxX, &listboxY);
 	listboxMapSelect->winGetSize(&listboxW, &listboxH);
 
-	// mouse is outside the listbox?
+	// The card hides itself once the mouse leaves the list.
 	if (mouseX < listboxX || mouseX > listboxX + listboxW || mouseY < listboxY || mouseY > listboxY + listboxH)
 		return;
 
 	Int hoveredRow, col;
 	GadgetListBoxGetEntryBasedOnXY(listboxMapSelect, mouseX, mouseY, hoveredRow, col);
 	const MapMetaData* mapData = (const MapMetaData*)GadgetListBoxGetItemData(listboxMapSelect, hoveredRow, 1);
-	mapHoverPreview = mapData ? getMapPreviewImage(mapData->m_fileName) : nullptr;
-
-	if (mapHoverPreview == nullptr)
-		return;
-
-	Real wScale = TheDisplay->getWidth() / (Real)DEFAULT_DISPLAY_WIDTH;
-	Real hScale = TheDisplay->getHeight() / (Real)DEFAULT_DISPLAY_HEIGHT;
-	Real scale = (wScale + hScale) * 0.5f;
-	Int  previewSize = (Int)(50 * scale);
-	Int  offset = (Int)(6 * scale);
-	// The preview follows the cursor like a tooltip, right of it or left of it at the screen edge.
-	Int  previewX = mouseX + 3 * offset;
-	if (previewX + previewSize > (Int)TheDisplay->getWidth())
-		previewX = mouseX - 3 * offset - previewSize;
-	Int  previewY = (std::max)(0, (std::min)(mouseY - (previewSize / 2), (Int)TheDisplay->getHeight() - previewSize));
-	TheWindowManager->winDrawImage(mapHoverPreview, previewX, previewY, previewX + previewSize, previewY + previewSize);
+	// The map shows in a hover card like the players and games of the other screens.
+	GenOnlineShowMapCard(mapData != nullptr ? mapData->m_fileName : AsciiString::TheEmptyString, listboxX, listboxY, listboxX + listboxW, listboxY + listboxH);
 }
 
 void GenOnlineUpdateQuickMatchStartButton()
@@ -355,7 +615,7 @@ void GenOnlineUpdateQuickMatchStartButton()
 	Int selected;
 	GadgetComboBoxGetSelectedPos( comboBoxLadder, &selected );
 	index = (Int)(intptr_t)GadgetComboBoxGetItemData( comboBoxLadder, selected );
-	const LadderInfo *li = TheLadderList->findLadderByIndex( index );
+	const LadderInfo *li = quickMatchLadderByIndex( index );
 	if (li)
 	{
 		buttonStart->winEnable(TRUE);
@@ -393,7 +653,11 @@ static void populateQMColorComboBox(QuickMatchPreferences& pref)
 		if (!def)
 			continue;
 
-		colorName = TheGameText->fetch(def->getTooltipName().str());
+		// A colour name missing from the game text shows the part of its key after the colon, as on the setup screens.
+		const char *rawName = strchr(def->getTooltipName().str(), ':');
+		UnicodeString placeholder;
+		placeholder.format(L"%hs", rawName != nullptr ? rawName + 1 : def->getTooltipName().str());
+		colorName = TheGameText->FETCH_OR_SUBSTITUTE(def->getTooltipName().str(), placeholder.str());
 		newIndex = GadgetComboBoxAddEntry(comboBoxColor, colorName, def->getColor());
 		GadgetComboBoxSetItemData(comboBoxColor, newIndex, (void *)c);
 	}
@@ -493,7 +757,7 @@ void GenOnlineHandleQMLadderSelection(Int ladderID)
 		return;
 	}
 
-	const LadderInfo *info = TheLadderList->findLadderByIndex(ladderID);
+	const LadderInfo *info = quickMatchLadderByIndex(ladderID);
 	if (!info)
 	{
 		pref.setLastLadder(AsciiString::TheEmptyString, 0);
@@ -563,7 +827,7 @@ static const LadderInfo * getLadderInfo()
 	Int selected;
 	GadgetComboBoxGetSelectedPos( comboBoxLadder, &selected );
 	index = (Int)(intptr_t)GadgetComboBoxGetItemData( comboBoxLadder, selected );
-	const LadderInfo *li = TheLadderList->findLadderByIndex( index );
+	const LadderInfo *li = quickMatchLadderByIndex( index );
 	return li;
 }
 
@@ -592,7 +856,7 @@ void GenOnlinePopulateQMLadderComboBox()
 	Int selectedPos = 0;
 	AsciiString lastLadderAddr = pref.getLastLadderAddr();
 	UnsignedShort lastLadderPort = pref.getLastLadderPort();
-	const LadderInfo *info = TheLadderList->findLadder( lastLadderAddr, lastLadderPort );
+	const LadderInfo *info = quickMatchLadder( lastLadderAddr, lastLadderPort );
 	if (isValidLadder(info))
 	{
 		usedLadders.insert(info);
@@ -618,7 +882,7 @@ void GenOnlinePopulateQMLadderComboBox()
 		UnsignedShort port = cit->second.port;
 		if (addr == lastLadderAddr && port == lastLadderPort)
 			continue;
-		const LadderInfo *info = TheLadderList->findLadder( addr, port );
+		const LadderInfo *info = quickMatchLadder( addr, port );
 		if (isValidLadder(info) && usedLadders.find(info) == usedLadders.end())
 		{
 			usedLadders.insert(info);
@@ -705,7 +969,7 @@ static void populateQuickMatchMapSelectListbox( QuickMatchPreferences& pref )
 	Int selected;
 	GadgetComboBoxGetSelectedPos( comboBoxLadder, &selected );
 	index = (Int)(intptr_t)GadgetComboBoxGetItemData( comboBoxLadder, selected );
-	const LadderInfo *li = TheLadderList->findLadderByIndex( index );
+	const LadderInfo *li = quickMatchLadderByIndex( index );
 	//listboxMapSelect->winEnable( li == nullptr || li->randomMaps == FALSE );
 
 	// GO does this differently (and does it above)
@@ -813,10 +1077,10 @@ static void saveQuickMatchOptions()
 	{
 		GadgetComboBoxGetSelectedPos(comboBoxSide, &selected);
 		item = (Int)(intptr_t)GadgetComboBoxGetItemData(comboBoxSide, selected);
-		pref.setSide(max(0, item));
+		pref.setSide(std::max(0, item));
 	}
 	GadgetComboBoxGetSelectedPos(comboBoxColor, &selected);
-	pref.setColor(max(0, selected));
+	pref.setColor(std::max(0, selected));
 
 	GadgetComboBoxGetSelectedPos(comboBoxMaxDisconnects, &selected);
 	pref.setMaxDisconnects(selected);
@@ -840,7 +1104,9 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 	raiseMessageBoxes = true;
 	matchFoundTimeoutStart = 0;
 	matchFoundTimeoutDurationMs = lobbyTimeoutMs;
-	matchStartCountdownLastSecond = 0;
+	s_pendingStart = {};
+	s_lastSearch = {};
+	s_searchedAgainAfterFailedStart = FALSE;
 
 	delete TheNAT;
 	TheNAT = nullptr;
@@ -888,7 +1154,7 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 	comboBoxSide = TheWindowManager->winGetWindowFromId( parentWOLQuickMatch, comboBoxSideID );
 	comboBoxColor = TheWindowManager->winGetWindowFromId( parentWOLQuickMatch, comboBoxColorID );
 
-	if (TheLadderList->getStandardLadders()->empty() &&
+	if (TheLadderList == nullptr || TheLadderList->getStandardLadders()->empty() &&
 		TheLadderList->getSpecialLadders()->empty() &&
 		TheLadderList->getLocalLadders()->empty())
 	{
@@ -946,6 +1212,9 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 	if (buttonStart) buttonStart->winHide( FALSE );
 	if (GenOnlineQuickMatchTextWindow) GadgetListBoxReset(GenOnlineQuickMatchTextWindow);
 	enableOptionsGadgets(TRUE);
+	// The player info and the setup share one screen, so both show and the button that swapped them stays hidden.
+	hideInfoGadgets(FALSE);
+	hideOptionsGadgets(FALSE);
 
 	// Show Menu
 	layout->hide( FALSE );
@@ -980,7 +1249,7 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 		s.format(L"%d", MAX_DISCONNECTS[i]);
 		GadgetComboBoxAddEntry( comboBoxMaxDisconnects, s, c );
 	}
-	Int maxDisconIndex = max(0, pref.getMaxDisconnects());
+	Int maxDisconIndex = std::max(0, pref.getMaxDisconnects());
 	GadgetComboBoxSetSelectedPos(comboBoxMaxDisconnects, maxDisconIndex);
 
 	GadgetComboBoxReset( comboBoxMaxPing );
@@ -1019,8 +1288,8 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 	isInInit= FALSE;
 
 	buttonStart->winEnable(TRUE);
-	buttonStart->winSetText(UnicodeString(L"START MATCHMAKING"));
-	buttonStop->winSetText(UnicodeString(L"CANCEL MATCHMAKING"));
+	buttonStart->winSetText(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOQuickMatchSearch", L"SEARCH"));
+	buttonStop->winSetText(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOQuickMatchStopSearching", L"STOP SEARCHING"));
 	buttonBack->winEnable(TRUE);
 
 	// not supported in GO
@@ -1038,7 +1307,7 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 		comboBoxColor->winEnable(FALSE);
 
 	// welcome msg + instructions
-	GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, UnicodeString(L"Welcome to QuickMatch. Choose Setup to select playlists and maps."), GOUIColor(GOUICOLOR_NOTICE, GameMakeColor(255, 194, 25, 255)), -1, -1);
+	GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, TheGameText->FETCH_OR_SUBSTITUTE("GO:QMWelcome", L"Choose a playlist and your maps, then select Search."), GOUIColor(GOUICOLOR_NOTICE, GameMakeColor(255, 194, 25, 255)), -1, -1);
 
 
 	// refresh out stats, needed for ELO data
@@ -1056,11 +1325,15 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 
 				if (bSuccess)
 				{
-					UnicodeString eloStr;
+					const std::wstring matches = GroupedThousands(stats.elo_num_matches);
 #if defined(WORLD_SERIES_CLIENT)
-					eloStr.format(L"Your current Elo rating is %d (World Series: %d) after %d match(es)", stats.elo_rating, stats.monthly_elo_rating, stats.elo_num_matches);
+					UnicodeString eloStr = stats.elo_num_matches == 1
+						? TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GO:QMRatingWorldSeriesOne", L"Rating: %d (World Series: %d) after 1 match.", stats.elo_rating, stats.monthly_elo_rating)
+						: TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GO:QMRatingWorldSeries", L"Rating: %d (World Series: %d) after %ls matches.", stats.elo_rating, stats.monthly_elo_rating, matches.c_str());
 #else
-					eloStr.format(L"Your current Elo rating is %d (monthly: %d) after %d match(es)", stats.elo_rating, stats.monthly_elo_rating, stats.elo_num_matches);
+					UnicodeString eloStr = stats.elo_num_matches == 1
+						? TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GO:QMRatingOne", L"Rating: %d (this month: %d) after 1 match.", stats.elo_rating, stats.monthly_elo_rating)
+						: TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GO:QMRating", L"Rating: %d (this month: %d) after %ls matches.", stats.elo_rating, stats.monthly_elo_rating, matches.c_str());
 #endif
 					GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, eloStr, GOUIColor(GOUICOLOR_NOTICE, GameMakeColor(255, 194, 25, 255)), -1, -1);
 				}
@@ -1076,12 +1349,12 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 
 	pLobbyInterface->RegisterForCannotConnectToLobbyCallback([](void)
 		{
-			Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, UnicodeString(L"Could not connect to a player, waiting for the matchmaker..."), GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
+			s_pendingStart = {};
+			Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, TheGameText->FETCH_OR_SUBSTITUTE("GO:QMRequeueNotConnected", L"Could not connect to every player. Searching again."), GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
 			GadgetListBoxSetItemData(GenOnlineQuickMatchTextWindow, (void*)-1, index);
 
 			// don't cancel: racing a server-issued requeue could unregister us from its bucket
 			matchFoundTimeoutStart = 0;
-			matchStartCountdownLastSecond = 0;
 
 			buttonBack->winEnable(TRUE);
 			buttonStop->winEnable(TRUE);
@@ -1111,7 +1384,19 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 				for (PlaylistEntry& playlist : vecPlaylists)
 				{
 					s = UnicodeString(from_utf8(playlist.Name).c_str());
-					GadgetComboBoxAddEntry(comboBoxNumPlayers, s, GameSpyColor[GSCOLOR_DEFAULT]);
+					Color color = GameSpyColor[GSCOLOR_DEFAULT];
+					if (playlist.RequireEasyAnticheat)
+					{
+						s.concat(L" (");
+						s.concat(AnticheatKindText(EAnticheatKind::Eac));
+						s.concat(L")");
+						// The service refuses a client without Easy Anti-Cheat from this queue.
+						if (LocalAnticheatKind() != EAnticheatKind::Eac)
+						{
+							color = GameSpyColor[GSCOLOR_GAME_CRCMISMATCH];
+						}
+					}
+					GadgetComboBoxAddEntry(comboBoxNumPlayers, s, color);
 				}
 
 				GadgetComboBoxSetSelectedPos(comboBoxNumPlayers, 0);
@@ -1133,11 +1418,14 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 
 		pLobbyInterface->RegisterForMatchmakingMatchFoundCallback([]()
 			{
+				++s_queueRequest;
+				s_pendingStart = {};
+				buttonStart->winHide(TRUE);
+				buttonStop->winHide(FALSE);
 				buttonBack->winEnable(FALSE);
 				buttonStop->winEnable(FALSE);
 				matchFoundTimeoutDurationMs = lobbyTimeoutMs;
 				matchFoundTimeoutStart = timeGetTime();
-				matchStartCountdownLastSecond = 0;
                 if (TheAudio)
 				{
 					AudioEventRTS evt("GUICommunicatorOpen");
@@ -1147,19 +1435,23 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 
 		pLobbyInterface->RegisterForMatchmakingRequeueCallback([]()
 			{
+				++s_queueRequest;
+				s_pendingStart = {};
 				matchFoundTimeoutStart = 0;
 				matchFoundTimeoutDurationMs = lobbyTimeoutMs;
-				matchStartCountdownLastSecond = 0;
 				buttonBack->winEnable(TRUE);
+				buttonStart->winHide(TRUE);
+				buttonStop->winHide(FALSE);
 				buttonStop->winEnable(TRUE);
 				buttonWiden->winEnable(TRUE);
 			});
 
 		pLobbyInterface->RegisterForMatchmakingLeftCallback([]()
 			{
+				++s_queueRequest;
+				s_pendingStart = {};
 				matchFoundTimeoutStart = 0;
 				matchFoundTimeoutDurationMs = lobbyTimeoutMs;
-				matchStartCountdownLastSecond = 0;
 				buttonBack->winEnable(TRUE);
 				buttonStop->winEnable(TRUE);
 				buttonWiden->winEnable(FALSE);
@@ -1169,37 +1461,28 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 				enableOptionsGadgets(TRUE);
 			});
 
-		pLobbyInterface->RegisterForMatchmakingSetupProgressCallback([](int timeoutMs, int countdownMs)
+		// The service says the countdown once, so the screen only tracks the setup timeout.
+		pLobbyInterface->RegisterForMatchmakingSetupProgressCallback([](int timeoutMs, int)
 			{
 				matchFoundTimeoutDurationMs = timeoutMs;
 				matchFoundTimeoutStart = timeGetTime();
-
-				// Mirror the service-owned countdown for UI feedback. Older services don't send its length, so a short
-				// timeout is taken to mean the countdown.
-				if (countdownMs < 0)
-				{
-					countdownMs = timeoutMs < lobbyTimeoutMs ? defaultMatchStartCountdownMs : 0;
-				}
-
-				matchStartCountdownDurationMs = countdownMs;
-				matchStartCountdownLastSecond = countdownMs > 0 ? (countdownMs + 999) / 1000 : 0;
 			});
-
-		// A match that cannot start leaves the player in the queue screen with Back and Stop usable again.
-		static auto failedMatchStart = []()
-			{
-				Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, UnicodeString(L"The match could not start. Stop and search again."), GOUIColor(GOUICOLOR_NOTICE, GameMakeColor(255, 194, 25, 255)), -1, -1);
-				GadgetListBoxSetItemData(GenOnlineQuickMatchTextWindow, (void*)-1, index);
-				buttonBack->winEnable(TRUE);
-				buttonStop->winEnable(TRUE);
-			};
 
 		pLobbyInterface->RegisterForMatchmakingStartGameCallback([]()
 			{
+				auto* lobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+				if (!lobby || !lobby->IsInLobby() || lobby->GetCurrentLobby().lobby_type != ELobbyType::QuickMatch)
+				{
+					return;
+				}
 				matchFoundTimeoutStart = 0;
-				matchStartCountdownLastSecond = 0;
 				NetworkLog(ELogVerbosity::LOG_DEBUG, "[QUICKMATCH] GOT START GAME EVENT");
+				s_pendingStart = { lobby->GetCurrentLobby().lobbyID, lobby->GetLobbyJoinGeneration(), lobby->GetCurrentMatchID(), timeGetTime() };
+				tryQuickMatchStart();
+			});
 
+		static auto startMatch = []()
+			{
 				if (!TheGenOnlineGame)
 				{
 					NetworkLog(ELogVerbosity::LOG_DEBUG, "[QUICKMATCH] NO GenOnline GAME INSTANCE");
@@ -1236,9 +1519,23 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 				GameSpyCloseOverlay(GSOVERLAY_BUDDY);
 				GameSpyCloseOverlay(GSOVERLAY_PLAYERINFO);
 
+				const uint64_t generation = s_quickMatchMenuGeneration;
+				const uint64_t request = s_queueRequest;
 				*TheGenOnlineGame = *myGame;
 				TheGenOnlineGame->startGame(0);
-			});
+				if (generation != s_quickMatchMenuGeneration || request != s_queueRequest)
+				{
+					return;
+				}
+				// A refused launch resets the game and leaves it out of progress without deleting it.
+				if (TheGenOnlineGame == nullptr || !TheGenOnlineGame->isGameInProgress())
+				{
+					failedMatchStart();
+					return;
+				}
+				s_searchedAgainAfterFailedStart = FALSE;
+			};
+		s_startQuickMatch = startMatch;
 
 		pLobbyInterface->RegisterForJoinLobbyCallback([](EJoinLobbyResult result)
 			{
@@ -1246,11 +1543,11 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 
 				if (result != EJoinLobbyResult::JoinLobbyResult_Success || !pLobbyInterface->IsInLobby())
 				{
-					Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, UnicodeString(L"Could not join the match lobby, waiting for the matchmaker..."), GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
+					s_pendingStart = {};
+					Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, TheGameText->FETCH_OR_SUBSTITUTE("GO:QMJoinFailed", L"Could not join the match. Searching again."), GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
 					GadgetListBoxSetItemData(GenOnlineQuickMatchTextWindow, (void*)-1, index);
 
 					matchFoundTimeoutStart = 0;
-					matchStartCountdownLastSecond = 0;
 
 					buttonBack->winEnable(TRUE);
 					buttonStop->winEnable(TRUE);
@@ -1260,8 +1557,9 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 				if (TheGenOnlineGame == nullptr)
 				{
 					TheGenOnlineGame = new GenOnlineGame();
-					TheGenOnlineGame->markGameAsQM();
 				}
+				// A refused launch resets the game, which drops the quick match mark.
+				TheGenOnlineGame->markGameAsQM();
 				pLobbyInterface->UpdateRoomDataCache([](bool bSuccess)
 					{
 
@@ -1311,14 +1609,14 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 							UnicodeString strConnectionMessage;
 							if (connState == EConnectionState::CONNECTING_DIRECT || connState == EConnectionState::FINDING_ROUTE)
 							{
-								strConnectionMessage.format(L"Connecting to %s", strDisplayName.c_str());
+								strConnectionMessage = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GO:QMConnectingTo", L"Connecting to %ls\u2026", strDisplayName.c_str());
 
 								Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, strConnectionMessage, GOUIColor(GOUICOLOR_NOTICE, GameMakeColor(255, 194, 15, 255)), -1, -1);
 								GadgetListBoxSetItemData(GenOnlineQuickMatchTextWindow, (void*)-1, index);
 							}
 							else if (connState == EConnectionState::CONNECTED_DIRECT)
 							{
-								strConnectionMessage.format(L"Connected to %s", strDisplayName.c_str());
+								strConnectionMessage = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GO:QMConnectedTo", L"Connected to %ls.", strDisplayName.c_str());
 
 								Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, strConnectionMessage, GOUIColor(GOUICOLOR_NOTICE, GameMakeColor(255, 194, 15, 255)), -1, -1);
 								GadgetListBoxSetItemData(GenOnlineQuickMatchTextWindow, (void*)-1, index);
@@ -1327,7 +1625,7 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 							{
 								if (connState == EConnectionState::CONNECTION_FAILED || connState == EConnectionState::CONNECTION_DISCONNECTED)
 								{
-									strConnectionMessage.format(L"Connection failed to %s", strDisplayName.c_str());
+									strConnectionMessage = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GO:QMConnectionFailedTo", L"Could not connect to %ls.", strDisplayName.c_str());
 									Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, strConnectionMessage, GOUIColor(GOUICOLOR_NOTICE, GameMakeColor(255, 194, 15, 255)), -1, -1);
 									GadgetListBoxSetItemData(GenOnlineQuickMatchTextWindow, (void*)-1, index);
 								}
@@ -1348,6 +1646,7 @@ void GenOnlineQuickMatchMenuInit( WindowLayout *layout, void *userData )
 	s_nextQueuePoll = 0;
 	if (GameWindow *queueWindow = TheWindowManager->winGetWindowFromId(parentWOLQuickMatch, NAMEKEY("WOLQuickMatchMenu.wnd:StaticTextQueue")))
 		queueWindow->winSetDrawFunc(drawQueue);
+	arrangeLadderRow();
 
     // Update the communicator button anytime we get notifications
     GenOnlineSocialInterface* pSocialInterface = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
@@ -1452,7 +1751,7 @@ void GenOnlineQuickMatchMenuShutdown( WindowLayout *layout, void *userData )
 		listboxMapSelect->winSetDrawFunc(mapListboxPreviewFunc);
 
 	mapListboxPreviewFunc = nullptr;
-	mapHoverPreview = nullptr;
+	GenOnlineHidePlayerCard();
 	listboxMapSelect = nullptr;
 
 	parentWOLQuickMatch = nullptr;
@@ -1464,7 +1763,8 @@ void GenOnlineQuickMatchMenuShutdown( WindowLayout *layout, void *userData )
 	GenOnlineQuickMatchTextWindow = nullptr;
 	selectedImage = unselectedImage = nullptr;
 	matchFoundTimeoutStart = 0;
-	matchStartCountdownLastSecond = 0;
+	s_pendingStart = {};
+	s_startQuickMatch = nullptr;
 
 	isShuttingDown = true;
 
@@ -1538,6 +1838,8 @@ static const char* getMessageString(Int t)
 //-------------------------------------------------------------------------------------------------
 void GenOnlineQuickMatchMenuUpdate( WindowLayout * layout, void *userData)
 {
+	// Send feedback takes the place in the bottom row that the queue count left.
+	GenOnlineUpdateMenuFeedbackButton(buttonStart, buttonBack, 2, 3);
     // need to exit?
     if (GenOnlineServicesManager::GetInstance() != nullptr && GenOnlineServicesManager::GetInstance()->IsPendingFullTeardown())
     {
@@ -1570,30 +1872,6 @@ void GenOnlineQuickMatchMenuUpdate( WindowLayout * layout, void *userData)
 
 	GenOnlineHandleBuddyResponses();
 
-	if (matchStartCountdownLastSecond > 0)
-	{
-		Int elapsedMs = timeGetTime() - matchFoundTimeoutStart;
-		Int remainingMs = matchStartCountdownDurationMs - elapsedMs;
-		Int secondsRemaining = remainingMs > 0 ? (remainingMs + 999) / 1000 : 0;
-
-		if (secondsRemaining > 0 && secondsRemaining < matchStartCountdownLastSecond)
-		{
-			UnicodeString countdownMessage;
-			if (secondsRemaining == 1)
-			{
-				countdownMessage.format(TheGameText->fetch("LAN:GameStartTimerSingular"), secondsRemaining);
-			}
-			else
-			{
-				countdownMessage.format(TheGameText->fetch("LAN:GameStartTimerPlural"), secondsRemaining);
-			}
-
-			Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, countdownMessage, GOUIColor(GOUICOLOR_MUTED, GameMakeColor(192, 192, 192, 255)), -1, -1);
-			GadgetListBoxSetItemData(GenOnlineQuickMatchTextWindow, (void*)-1, index);
-			matchStartCountdownLastSecond = secondsRemaining;
-		}
-	}
-
 	// Leave time for the server's START_GAME event to arrive.
 	Int effectiveTimeoutMs = matchFoundTimeoutDurationMs < lobbyTimeoutMs ? lobbyTimeoutMs : matchFoundTimeoutDurationMs;
 	if (matchFoundTimeoutStart != 0 && timeGetTime() - matchFoundTimeoutStart >= effectiveTimeoutMs)
@@ -1601,12 +1879,13 @@ void GenOnlineQuickMatchMenuUpdate( WindowLayout * layout, void *userData)
 		matchFoundTimeoutStart = 0;
 		buttonBack->winEnable(TRUE);
 		buttonStop->winEnable(TRUE);
-		Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, UnicodeString(L"Match setup timed out. You may cancel or continue waiting."), GOUIColor(GOUICOLOR_NOTICE, GameMakeColor(255, 194, 25, 255)), -1, -1);
+		Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, TheGameText->FETCH_OR_SUBSTITUTE("GO:QMSetupSlow", L"The match is taking longer than usual to set up. Keep waiting, or stop searching."), GOUIColor(GOUICOLOR_NOTICE, GameMakeColor(255, 194, 25, 255)), -1, -1);
 		GadgetListBoxSetItemData(GenOnlineQuickMatchTextWindow, (void*)-1, index);
 	}
 
 	/// @todo: MDC handle disconnects in-game the same way as Custom Match!
 
+	tryQuickMatchStart();
 	pollQueue();
 
 }
@@ -1713,14 +1992,14 @@ WindowMsgHandledType GenOnlineQuickMatchMenuSystem( GameWindow *window, Unsigned
 						if (ladderID == 0)
 						{
 							// no ladder selected - enable buttons
-							GadgetComboBoxSetSelectedPos(comboBoxNumPlayers, max(0, pref.getNumPlayers()/2-1));
+							GadgetComboBoxSetSelectedPos(comboBoxNumPlayers, std::max(0, pref.getNumPlayers()/2-1));
 							comboBoxNumPlayers->winEnable( TRUE );
 							populateQMSideComboBox(pref.getSide()); // this will set side to random and disable if necessary
 						}
 						else if (ladderID > 0)
 						{
 							// ladder selected - disable buttons
-							const LadderInfo *li = TheLadderList->findLadderByIndex(ladderID);
+							const LadderInfo *li = quickMatchLadderByIndex(ladderID);
 							if (li)
 								GadgetComboBoxSetSelectedPos(comboBoxNumPlayers, li->playersPerTeam-1);
 							else
@@ -1755,9 +2034,18 @@ WindowMsgHandledType GenOnlineQuickMatchMenuSystem( GameWindow *window, Unsigned
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
 				static NameKeyType buttonOptionsID = NAMEKEY("WOLQuickMatchMenu.wnd:ButtonOptions");
+				if (GenOnlineIsMenuFeedbackButton(control))
+				{
+					GenOnlineOpenFeedbackDialog();
+					break;
+				}
 
 				if ( controlID == buttonStopID )
 				{
+					++s_queueRequest;
+					s_pendingStart = {};
+					matchFoundTimeoutStart = 0;
+					buttonBack->winEnable(TRUE);
 					buttonWiden->winEnable(FALSE);
 					buttonStart->winEnable(TRUE);
 					buttonStart->winHide(FALSE);
@@ -1849,8 +2137,7 @@ WindowMsgHandledType GenOnlineQuickMatchMenuSystem( GameWindow *window, Unsigned
 					
 					if (static_cast<int>(vecSelectedMapIndexes.size()) < minSelectedMaps)
 					{
-						UnicodeString msg;
-						msg.format(L"You must select at least %d maps.", minSelectedMaps);
+						UnicodeString msg = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GO:QMTooFewMaps", L"Select at least %d maps.", minSelectedMaps);
 						Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, msg, GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
 						GadgetListBoxSetItemData(GenOnlineQuickMatchTextWindow, (void*)-1, index);
 						
@@ -1868,40 +2155,12 @@ WindowMsgHandledType GenOnlineQuickMatchMenuSystem( GameWindow *window, Unsigned
 					buttonStart->winEnable(FALSE);
 					buttonStop->winHide(TRUE);
 
-					GenOnlineMatchmakingInterface* pMatchmakingInterface = GenOnlineServicesManager::GetInterface<GenOnlineMatchmakingInterface>();
-					if (pMatchmakingInterface != nullptr)
-					{
-						const uint64_t generationForStart = s_quickMatchMenuGeneration;
-						pMatchmakingInterface->StartMatchmaking(playlistID, vecSelectedMapIndexes, [generationForStart](bool bSuccess)
-							{
-								if (generationForStart != s_quickMatchMenuGeneration)
-								{
-					// menu closed; static window pointers may be stale
-									return;
-								}
-
-								// TODO_QUICKMATCH: Chat has a sound effect in TheGameSpyInfo, re-eanble it
-								if (bSuccess)
-								{
-
-									// buttons
-									buttonWiden->winEnable(TRUE);
-									buttonStart->winHide(TRUE);
-									buttonStop->winHide(FALSE);
-								}
-								else
-								{
-									Int index = GadgetListBoxAddEntryText(GenOnlineQuickMatchTextWindow, UnicodeString(L"Failed to start matchmaking."), GameSpyColor[GSCOLOR_DEFAULT], -1, -1);
-									GadgetListBoxSetItemData(GenOnlineQuickMatchTextWindow, (void*)-1, index);
-
-									// buttons
-									buttonWiden->winEnable(FALSE);
-									buttonStart->winHide(FALSE);
-									buttonStart->winEnable(TRUE);
-									buttonStop->winHide(TRUE);
-								}
-							});
-					}
+					QuickMatchSearch search;
+					search.playlistID = playlistID;
+					search.maps = vecSelectedMapIndexes;
+					search.valid = TRUE;
+					s_searchedAgainAfterFailedStart = FALSE;
+					startSearch(search);
 				}
 				else if ( controlID == buttonBuddiesID )
 				{

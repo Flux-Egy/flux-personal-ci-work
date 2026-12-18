@@ -59,9 +59,9 @@ static_assert(ARRAY_SIZE(TheRelationshipNames) == RELATIONSHIP_COUNT + 1, "Incor
 #endif
 Real normalizeAngle(Real angle)
 {
-	DEBUG_ASSERTCRASH(!_isnan(angle), ("Angle is NAN in normalizeAngle!"));
+	DEBUG_ASSERTCRASH(!std::isnan(angle), ("Angle is NAN in normalizeAngle!"));
 
-	if( _isnan(angle) )
+	if( std::isnan(angle) )
 		return 0;// ARGH!!!! Don't assert and then not handle it!  Error bad!  Fix error!
 
 	while (angle > PI)
@@ -78,7 +78,7 @@ Real normalizeAngle(Real angle)
 Real ConvertDurationFromMsecsToFramesRoundedUp(Real msec)
 {
 	const Real baseFrames = ConvertFramesToBaseFramesReal(ConvertDurationFromMsecsToFrames(msec));
-	return WWMath::Ceil(baseFrames) * (Real)LOGICFRAMES_PER_BASEFRAME; // GeneralsX @build Flux Build 05/12/2026 GO port: Flux WWMath names it Ceil
+	return WWMath::Ceilf(baseFrames) * (Real)LOGICFRAMES_PER_BASEFRAME;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -102,7 +102,7 @@ Real ConvertBaseFrameFactorToFrameFactor(Real factorPerBaseFrame)
 	if (LOGICFRAMES_PER_BASEFRAME == 1 || factorPerBaseFrame <= 0.0f)
 		return factorPerBaseFrame;
 
-	return WWMath::PowOrigin(factorPerBaseFrame, 1.0f / (Real)LOGICFRAMES_PER_BASEFRAME); // GeneralsX @build Flux Build 05/12/2026 GO port: Flux WWMath float pow (gm_powf where deterministic)
+	return WWMath::Powf(factorPerBaseFrame, 1.0f / (Real)LOGICFRAMES_PER_BASEFRAME);
 }
 
 #endif

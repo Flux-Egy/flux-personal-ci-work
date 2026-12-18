@@ -150,10 +150,7 @@ enum CrushSquishTestType CPP_11(: Int)
 	TEST_CRUSH_OR_SQUISH
 };
 
-#if defined(GENONLINE)
-const Real defaultHealthBoxHeight = 3.0f; ///< GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline's health bar sizing (Drawable.cpp)
-#endif
-
+const Real defaultHealthBoxHeight = 3.0f;
 
 // ---------------------------------------------------
 /**
@@ -501,6 +498,9 @@ public:
 	void fireCurrentWeapon(Object *target);
 	void fireCurrentWeapon(const Coord3D* pos);
 	void preFireCurrentWeapon( const Object *victim );
+#if defined(GENONLINE)
+	void preFireCurrentWeaponForFrame( const Object *victim, UnsignedInt fireFrame );	///< as preFireCurrentWeapon for a fire state that acts on fireFrame
+#endif
 	UnsignedInt getLastShotFiredFrame() const;					///< Get the frame a shot was last fired on
 	ObjectID getLastVictimID() const;						///< Get the last victim we shot at
 	Weapon* findWaypointFollowingCapableWeapon();
@@ -689,6 +689,10 @@ protected:
 
 	virtual void reactToTransformChange(const Matrix3D* oldMtx, const Coord3D* oldPos, Real oldAngle) override;
 
+#if RTS_GENERALS && RETAIL_COMPATIBLE_CRC
+	void removeFromTunnelContain();
+#endif
+
 private:
 
 	// yes, private. No, really. Private. Don't expose.
@@ -765,7 +769,7 @@ private:
 
 	Object*												m_containedBy;					/**< an object can only be contained by at most one
 																	other object, this is that object (if present) */
-	ObjectID											m_containedByID;	///< ID of the object we're contained by; only to be used when m_containedBy cannot be used
+	ObjectID											m_xferContainedByID;	///< xfer uses IDs to store pointers and looks them up after
 	UnsignedInt										m_containedByFrame;	///< frame we were contained by m_containedBy
 
 	Real													m_constructionPercent;			///< for objects being built ... this is the amount completed (0.0 to 100.0)

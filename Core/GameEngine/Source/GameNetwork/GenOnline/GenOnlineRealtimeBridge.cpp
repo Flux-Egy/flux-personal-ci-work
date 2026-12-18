@@ -32,6 +32,8 @@
 #include "GameClient/GenOnlineMenus.h"
 #include "GameClient/GenOnlineChatWrap.h"
 #include "Common/GOUIColors.h"
+#include "GameNetwork/GenOnline/GenOnlinePermissionTicket.h"
+#include "GameLogic/GameLogic.h"
 
 #include <chrono>
 #include <format>
@@ -130,14 +132,131 @@ void FillChatAuthor(GenOnlineChatLineParts& parts, const GenOnlineRealtime::Memb
 	parts.nameColor = parts.roleColor;
 }
 
+namespace
+{
+	int64_t SignedInUserID();
+
+	GenOnlinePermissionTicket::Contents s_ticket;
+	bool s_hasTicket = false;
+	bool s_ticketLoaded = false;
+	// Each fetch and each forget starts a new generation, so an answer that arrives after a forget or a newer fetch is dropped.
+	uint64_t s_ticketGeneration = 0;
+
+	std::string TicketEnvironment()
+	{
+		switch (GenOnlineServicesManager::GetEnvironment())
+		{
+		case GenOnlineServicesManager::EEnvironment::DEV: return "dev";
+		case GenOnlineServicesManager::EEnvironment::TEST: return "test";
+		default: return "live";
+		}
+	}
+
+	int64_t UnixNowSeconds()
+	{
+		return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+	}
+
+	bool AcceptTicket(const std::string& text, const char* source, int64_t expectedUserID)
+	{
+		const std::string env = TicketEnvironment();
+		GenOnlinePermissionTicket::Contents contents;
+		const char* reason = "";
+		if (!GenOnlinePermissionTicket::Verify(text, GenOnlinePermissionTicket::BuiltInKeys(env), env, UnixNowSeconds(), contents, reason))
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] The %s permission ticket was refused: %s", source, reason);
+			return false;
+		}
+		if (expectedUserID >= 0 && contents.uid != expectedUserID)
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] The %s permission ticket was refused: another account", source);
+			return false;
+		}
+		s_ticket = contents;
+		s_hasTicket = true;
+		return true;
+	}
+
+	// The saved ticket only stands in for the live values while signed out and away from online play, an online game or lobby always follows the service.
+	const GenOnlinePermissionTicket::Contents* OfflineTicket()
+	{
+		GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+		GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+		if ((pAuth != nullptr && pAuth->IsLoggedIn()) || (pLobby != nullptr && pLobby->IsInLobby())
+			|| (TheGameLogic != nullptr && TheGameLogic->getGameMode() == GAME_INTERNET))
+		{
+			return nullptr;
+		}
+		if (!s_ticketLoaded)
+		{
+			s_ticketLoaded = true;
+			std::string text;
+			if (GenOnlineAuthInterface::LoadSavedPermissionTicket(text))
+			{
+				AcceptTicket(text, "saved", -1);
+			}
+		}
+		return s_hasTicket && s_ticket.expiresAt > UnixNowSeconds() ? &s_ticket : nullptr;
+	}
+}
+
 bool HasClientFeature(const char* szFeature)
 {
-	return szFeature != nullptr && std::find(s_features.begin(), s_features.end(), szFeature) != s_features.end();
+	if (szFeature == nullptr)
+	{
+		return false;
+	}
+	if (const GenOnlinePermissionTicket::Contents* pTicket = OfflineTicket())
+	{
+		return std::find(pTicket->features.begin(), pTicket->features.end(), szFeature) != pTicket->features.end();
+	}
+	return std::find(s_features.begin(), s_features.end(), szFeature) != s_features.end();
 }
 
 bool HasPermission(const char* szPermission)
 {
-	return szPermission != nullptr && std::find(s_permissions.begin(), s_permissions.end(), szPermission) != s_permissions.end();
+	if (szPermission == nullptr)
+	{
+		return false;
+	}
+	if (const GenOnlinePermissionTicket::Contents* pTicket = OfflineTicket())
+	{
+		return std::find(pTicket->permissions.begin(), pTicket->permissions.end(), szPermission) != pTicket->permissions.end();
+	}
+	return std::find(s_permissions.begin(), s_permissions.end(), szPermission) != s_permissions.end();
+}
+
+void FetchPermissionTicket()
+{
+	const uint64_t generation = ++s_ticketGeneration;
+	const int64_t userID = SignedInUserID();
+	CallRestWithRetry(RestMethod::Get, "/api/v1/me/permission-ticket", std::string(), [generation, userID](const RestOutcome& outcome)
+		{
+			if (generation != s_ticketGeneration || userID < 0 || SignedInUserID() != userID || !outcome.Succeeded())
+			{
+				return;
+			}
+			const nlohmann::json body = nlohmann::json::parse(outcome.body, nullptr, false);
+			if (!body.is_object() || !body.contains("ticket") || !body["ticket"].is_string())
+			{
+				NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] The permission ticket answer holds no ticket");
+				return;
+			}
+			const std::string text = body["ticket"].get<std::string>();
+			if (AcceptTicket(text, "new", userID))
+			{
+				s_ticketLoaded = true;
+				GenOnlineAuthInterface::SavePermissionTicket(text);
+			}
+		});
+}
+
+void ForgetPermissionTicket()
+{
+	++s_ticketGeneration;
+	s_hasTicket = false;
+	s_ticketLoaded = true;
+	GenOnlineAuthInterface::DeleteSavedPermissionTicket();
 }
 
 namespace
@@ -537,6 +656,7 @@ void OnReady(const ReadyEvent& ready, bool bFirstReady)
 	s_badges = ready.badges;
 	s_permissions = ready.permissions;
 	s_features = ready.features.has_value() ? *ready.features : std::vector<std::string>();
+	FetchPermissionTicket();
 	GenOnlineRoomsInterface* pRooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
 	if (pRooms != nullptr)
 	{
@@ -687,14 +807,26 @@ void RegisterHandlers(HubSession& session)
 		{
 			s_features = event.features;
 			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Client features changed, %d active", (int)s_features.size());
+			// The old ticket goes first, so a failed fetch leaves no stale grant behind.
+			ForgetPermissionTicket();
+			FetchPermissionTicket();
 		});
 	session.On<PermissionsUpdateEvent>([](const PermissionsUpdateEvent& event)
 		{
 			s_permissions = event.permissions;
 			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Permissions changed, %d held", (int)s_permissions.size());
+			ForgetPermissionTicket();
+			FetchPermissionTicket();
 		});
-	session.On<ChannelMembersEvent>([](const ChannelMembersEvent& event)
+	session.On<ChannelMembersEvent>([](const ChannelMembersEvent& part)
 		{
+			static SnapshotJoiner<ChannelMembersEvent> s_joiner;
+			const ChannelMembersEvent* whole = s_joiner.Offer(part);
+			if (whole == nullptr)
+			{
+				return;
+			}
+			const ChannelMembersEvent& event = *whole;
 			GenOnlineRoomsInterface* pRooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
 			if (pRooms != nullptr)
 			{
@@ -723,6 +855,11 @@ void RegisterHandlers(HubSession& session)
 			if (pRooms != nullptr)
 			{
 				pRooms->OnRealtimeMemberUpdate(event.member);
+			}
+			GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+			if (pLobby != nullptr)
+			{
+				pLobby->OnRealtimeMemberUpdate(event.member);
 			}
 			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 			if (pSocial != nullptr)
@@ -816,8 +953,35 @@ void RegisterHandlers(HubSession& session)
 				pRooms->OnRealtimeMentionCreate(event);
 			}
 		});
-	session.On<ConversationsEvent>([](const ConversationsEvent& event)
+	session.On<MessageTranslationEvent>([](const MessageTranslationEvent& event)
 		{
+			AddChatTranslation(event);
+			if (event.channel_id.compare(0, 8, "channel:") == 0)
+			{
+				GenOnlineRoomsInterface* pRooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
+				if (pRooms != nullptr)
+				{
+					pRooms->OnRealtimeMessageTranslation(event);
+				}
+			}
+			else if (event.channel_id.compare(0, 6, "lobby:") == 0)
+			{
+				GenOnlineLobbyInterface* pLobby = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
+				if (pLobby != nullptr)
+				{
+					pLobby->OnRealtimeLobbyMessageTranslation(event);
+				}
+			}
+		});
+	session.On<ConversationsEvent>([](const ConversationsEvent& part)
+		{
+			static SnapshotJoiner<ConversationsEvent> s_joiner;
+			const ConversationsEvent* whole = s_joiner.Offer(part);
+			if (whole == nullptr)
+			{
+				return;
+			}
+			const ConversationsEvent& event = *whole;
 			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 			if (pSocial != nullptr)
 			{
@@ -913,6 +1077,16 @@ void RegisterHandlers(HubSession& session)
 			{
 				HandleModerationKick(notice.reason.value_or(std::string()));
 			}
+			else if (notice.channel_id.has_value())
+			{
+				GenOnlineRoomsInterface* pRooms = GenOnlineServicesManager::GetInterface<GenOnlineRoomsInterface>();
+				const std::string roomName = pRooms != nullptr ? ChannelNameOf(pRooms->GetRealtimeChannels(), *notice.channel_id) : *notice.channel_id;
+				const std::string text = RoomModerationNoticeText(notice, roomName, GenOnlineLocalTimeText);
+				if (!text.empty())
+				{
+					ShowRoomNotice(Wide(text), false);
+				}
+			}
 			else if (notice.action == "mute")
 			{
 				ApplyModerationNoticeToChatMute(notice);
@@ -922,6 +1096,14 @@ void RegisterHandlers(HubSession& session)
 			{
 				ApplyModerationNoticeToChatMute(notice);
 			}
+			else if (notice.action == "warn")
+			{
+				HandleModerationWarning(notice.sanction_id.value_or(0), notice.reason.value_or(std::string()));
+			}
+		});
+	session.On<ReportOutcomeEvent>([](const ReportOutcomeEvent& event)
+		{
+			HandleReportOutcome(event);
 		});
 	session.On<LobbyMemberMuteEvent>([](const LobbyMemberMuteEvent& event)
 		{
@@ -931,8 +1113,15 @@ void RegisterHandlers(HubSession& session)
 		{
 			GenOnlineLinkHealth::TheBoard().Apply(event);
 		});
-	session.On<FriendsEvent>([](const FriendsEvent& event)
+	session.On<FriendsEvent>([](const FriendsEvent& part)
 		{
+			static SnapshotJoiner<FriendsEvent> s_joiner;
+			const FriendsEvent* whole = s_joiner.Offer(part);
+			if (whole == nullptr)
+			{
+				return;
+			}
+			const FriendsEvent& event = *whole;
 			GenOnlineSocialInterface* pSocial = GenOnlineServicesManager::GetInterface<GenOnlineSocialInterface>();
 			if (pSocial != nullptr)
 			{
@@ -995,11 +1184,15 @@ struct PendingRestRetry
 	RestOutcome lastOutcome;
 	RestCallback callback;
 	bool bRetry = true;
+	bool bTokenResent = false;
 	StandbyRetry standby;
 };
 
 // Touched on the main thread only, where the HTTP callbacks and the services tick run.
 std::vector<PendingRestRetry> s_restRetries;
+
+// Touched on the main thread only, like s_restRetries.
+RejectedTokenPolicy s_rejectedToken;
 
 struct PendingStandbyRetry
 {
@@ -1043,7 +1236,13 @@ int64_t SignedInUserID()
 	return pAuth != nullptr && pAuth->IsLoggedIn() ? pAuth->GetUserID() : -1;
 }
 
-void SendRest(RestMethod method, const std::string& path, const std::string& body, bool bRetry, int sendsBefore, const StandbyRetry& standby, RestCallback callback)
+std::string SessionToken()
+{
+	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	return pAuth != nullptr && pAuth->IsLoggedIn() ? pAuth->GetAuthToken() : std::string();
+}
+
+void SendRest(RestMethod method, const std::string& path, const std::string& body, bool bRetry, int sendsBefore, const StandbyRetry& standby, bool bTokenResent, RestCallback callback)
 {
 	GenOnlineServicesManager* pManager = GenOnlineServicesManager::GetInstance();
 	const std::string origin = GenOnlineAuthInterface::ServiceOrigin();
@@ -1058,7 +1257,8 @@ void SendRest(RestMethod method, const std::string& path, const std::string& bod
 	}
 
 	const int64_t userID = SignedInUserID();
-	auto onDone = [method, path, body, bRetry, sendsBefore, standby, callback, userID](bool bSuccess, int statusCode, std::string strBody, HTTPRequest*)
+	const std::string token = SessionToken();
+	auto onDone = [method, path, body, bRetry, sendsBefore, standby, bTokenResent, callback, userID, token](bool bSuccess, int statusCode, std::string strBody, HTTPRequest*)
 		{
 			const RestOutcome outcome = MakeRestOutcome(bSuccess, statusCode, strBody);
 			// A standby answer sends the same call again without a failure and without counting the send.
@@ -1077,6 +1277,7 @@ void SendRest(RestMethod method, const std::string& path, const std::string& bod
 				retry.lastOutcome = outcome;
 				retry.callback = callback;
 				retry.bRetry = bRetry;
+				retry.bTokenResent = bTokenResent;
 				retry.standby = nextStandby;
 				s_restRetries.push_back(retry);
 				return;
@@ -1085,6 +1286,27 @@ void SendRest(RestMethod method, const std::string& path, const std::string& bod
 			if (!outcome.Succeeded())
 			{
 				NetworkLog(ELogVerbosity::LOG_RELEASE, "[REST] %s %s failed: status %d code %s", RestMethodName(method), RestPathForLog(path).c_str(), statusCode, outcome.error.code.c_str());
+			}
+			const RejectedTokenPolicy::Step step = SignedInUserID() == userID
+				? s_rejectedToken.OnAnswer(outcome, token, SessionToken(), bTokenResent) : RejectedTokenPolicy::Step::Finish;
+			if (step != RejectedTokenPolicy::Step::Finish)
+			{
+				GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>()->RenewRejectedToken(token,
+					[method, path, body, bRetry, sends, nextStandby, callback, userID, token, outcome](bool bRenewed)
+					{
+						if (bRenewed && SignedInUserID() == userID)
+						{
+							NetworkLog(ELogVerbosity::LOG_RELEASE, "[REST] %s %s sends again with a renewed token", RestMethodName(method), RestPathForLog(path).c_str());
+							SendRest(method, path, body, bRetry, sends, nextStandby, true, callback);
+							return;
+						}
+						s_rejectedToken.OnRenewFailed(token);
+						if (callback)
+						{
+							callback(outcome);
+						}
+					});
+				return;
 			}
 			const int64_t delayMs = bRetry ? RestRetryDelayMs(outcome, sends) : -1;
 			if (delayMs >= 0)
@@ -1099,6 +1321,7 @@ void SendRest(RestMethod method, const std::string& path, const std::string& bod
 				retry.userID = userID;
 				retry.lastOutcome = outcome;
 				retry.callback = callback;
+				retry.bTokenResent = bTokenResent;
 				retry.standby = nextStandby;
 				s_restRetries.push_back(retry);
 				return;
@@ -1190,12 +1413,25 @@ void TickStandbyRetries()
 
 void CallRest(RestMethod method, const std::string& path, const std::string& body, RestCallback callback)
 {
-	SendRest(method, path, body, false, 0, StandbyRetry(), callback);
+	SendRest(method, path, body, false, 0, StandbyRetry(), false, callback);
+}
+
+void CallRestBestEffort(RestMethod method, const std::string& path, const std::string& body, RestCallback callback)
+{
+	if (s_rejectedToken.IsRejected(SessionToken()))
+	{
+		if (callback)
+		{
+			callback(MakeRestOutcome(false, 0, std::string()));
+		}
+		return;
+	}
+	CallRest(method, path, body, callback);
 }
 
 void CallRestWithRetry(RestMethod method, const std::string& path, const std::string& body, RestCallback callback)
 {
-	SendRest(method, path, body, true, 0, StandbyRetry(), callback);
+	SendRest(method, path, body, true, 0, StandbyRetry(), false, callback);
 }
 
 void SendWithStandbyRetry(const std::string& label, HTTPSendFunction fnSend, HTTPDoneCallback fnDone, std::function<bool()> fnWanted)
@@ -1212,6 +1448,7 @@ void ShutdownRest()
 {
 	s_restRetries.clear();
 	s_standbyRetries.clear();
+	s_rejectedToken.Reset();
 	ResetChatFilterFetch();
 }
 
@@ -1253,7 +1490,7 @@ void TickRest()
 	}
 	for (const PendingRestRetry& retry : due)
 	{
-		SendRest(retry.method, retry.path, retry.body, retry.bRetry, retry.sends, retry.standby, retry.callback);
+		SendRest(retry.method, retry.path, retry.body, retry.bRetry, retry.sends, retry.standby, retry.bTokenResent, retry.callback);
 	}
 }
 

@@ -34,6 +34,8 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/DynamicShroudClearingRangeUpdate.h"
 
+#include <Utility/algorithm_adapter.h>
+
 
 
 
@@ -91,7 +93,7 @@ DynamicShroudClearingRangeUpdate::DynamicShroudClearingRangeUpdate( Thing *thing
 
 
 	m_stateCountDown = md->m_shrinkDelay + md->m_shrinkTime;// total time
-	m_totalFrames = max(1,m_stateCountDown);
+	m_totalFrames = std::max(m_stateCountDown, 1);
 	m_shrinkStartDeadline = m_stateCountDown - md->m_shrinkDelay;
 	m_growStartDeadline =   m_stateCountDown - md->m_growDelay;
 	m_sustainDeadline  = m_growStartDeadline - md->m_growTime;
@@ -159,17 +161,20 @@ void DynamicShroudClearingRangeUpdate::animateGridDecals()
 	Coord3D pos;
 	pos.z = 0;
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The grid ring grows by 2 per base frame.
+	Real radius = m_currentClearingRange + ConvertFramesToBaseFramesReal((Real)(m_totalFrames - m_stateCountDown)) * 2;
+#else
 	Real radius = m_currentClearingRange + ((m_totalFrames - m_stateCountDown) * 2);
+#endif
 	Real angle = 0.0f;
 	Real angleInc = (PI*2.0f) / (Real)GRID_FX_DECAL_COUNT;
 	Real opacity = 1.0f - (m_currentClearingRange / m_nativeClearingRange);
 
 	for (int d = 0; d < GRID_FX_DECAL_COUNT; ++d)
 	{
-		// GeneralsX @bugfix Android port 22/09/2026 Sin/Cos from Lib/trig.h evaluate like the
-		// reference client's sinf/cosf ((float)sin((double)x) on 32-bit MSVC); bionic's do not.
-		pos.x = ctr->x + (Sin(angle) * radius);
-		pos.y = ctr->y + (Cos(angle) * radius);
+		pos.x = ctr->x + (WWMath::Sinf(angle) * radius);
+		pos.y = ctr->y + (WWMath::Cosf(angle) * radius);
 
 		pos.x -= ((Int)pos.x)%23;
 		pos.y -= ((Int)pos.y)%23;
@@ -240,7 +245,7 @@ UpdateSleepTime DynamicShroudClearingRangeUpdate::update()
 		{
 			animateGridDecals();
 
-			m_currentClearingRange += m_nativeClearingRange / max(1.0f, (Real)md->m_growTime);
+			m_currentClearingRange += m_nativeClearingRange / std::max((Real)md->m_growTime, 1.0f);
 			if (m_currentClearingRange >= m_nativeClearingRange)
 				m_state = DSCRU_SUSTAINING;
 			break;
@@ -253,7 +258,7 @@ UpdateSleepTime DynamicShroudClearingRangeUpdate::update()
 		}
 		case DSCRU_SHRINKING :
 		{
-			m_currentClearingRange -= (m_nativeClearingRange-md->m_finalVision) / max(1.0f, (Real)md->m_shrinkTime);
+			m_currentClearingRange -= (m_nativeClearingRange-md->m_finalVision) / std::max((Real)md->m_shrinkTime, 1.0f);
 			break;
 		}
 		case DSCRU_DONE_FOREVER :
@@ -272,10 +277,12 @@ UpdateSleepTime DynamicShroudClearingRangeUpdate::update()
 	if( m_changeIntervalCountdown > 0 )
 		m_changeIntervalCountdown--;
 	else
-	{// reset per change timer
+	{
+		// reset per change timer
 		m_changeIntervalCountdown = ( m_state == DSCRU_GROWING ? md->m_growInterval : md->m_changeInterval);
 		me->setShroudClearingRange( m_currentClearingRange );
-		if (m_state == DSCRU_DONE_FOREVER) { // We are done forever, and have done the final update, so sleep.+
+		if (m_state == DSCRU_DONE_FOREVER) {
+			// We are done forever, and have done the final update, so sleep.+
 			m_state = DSCRU_SLEEPING;
 		}
 	}

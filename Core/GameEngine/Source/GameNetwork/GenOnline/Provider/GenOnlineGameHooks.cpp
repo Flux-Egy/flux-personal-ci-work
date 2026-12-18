@@ -45,10 +45,15 @@
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameWindowManager.h"
+#include "GameClient/ShellHooks.h"
+#include "GameClient/Shell.h"
+#include "GameClient/WindowLayout.h"
 #include "GameNetwork/GenOnline/GenOnlineMatchUploads.h"
 #include "GameClient/GenOnlineInGamePanel.h"
+#include "GameClient/GenOnlineMyReportsDialog.h"
 #include <steam/isteamnetworkingsockets.h>
 
+static bool g_bShellLoginSignalled = false;
 static bool g_bTearDownGenOnlineRequested = false;
 // The Logging Out box shows until the teardown is done or this time has passed.
 static constexpr int LOGOUT_BOX_MAX_MS = 15000;
@@ -129,6 +134,52 @@ static void CloseLogoutBox()
 	g_logoutResultBody.clear();
 }
 
+void SignalGenOnlineShellLogin()
+{
+	g_bShellLoginSignalled = true;
+	SignalUIInteraction(SHELL_SCRIPT_HOOK_GENERALS_ONLINE_LOGIN);
+}
+
+// Switch account reopens the sign-in once the services are down and the main menu is back, or gives up after a while.
+static bool g_bReopenSignIn = false;
+static int64_t g_reopenSignInDeadline = 0;
+static const int64_t REOPEN_SIGN_IN_MAX_MS = 20000;
+
+void GenOnlineSwitchAccount()
+{
+	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
+	if (pAuth == nullptr)
+		return;
+	g_bReopenSignIn = true;
+	g_reopenSignInDeadline = NowMs() + REOPEN_SIGN_IN_MAX_MS;
+	GOSignInDialogRequestAccounts();
+	// The teardown waits for the logout, because it cancels the requests that end the session.
+	pAuth->LogoutOfMyAccount([]()
+		{
+			if (GenOnlineServicesManager::GetInstance() != nullptr)
+			{
+				GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::USER_REQUESTED_SILENT);
+			}
+		}, false);
+}
+
+static void ReopenSignInAfterSwitch()
+{
+	if (!g_bReopenSignIn)
+		return;
+	if (NowMs() >= g_reopenSignInDeadline)
+	{
+		g_bReopenSignIn = false;
+		return;
+	}
+	WindowLayout* top = TheShell != nullptr ? TheShell->top() : nullptr;
+	if (g_bTearDownGenOnlineRequested || g_bLogoutBoxShown || GenOnlineServicesManager::GetInstance() != nullptr || GenOnlineServicesManager::IsDestroyPending()
+		|| top == nullptr || top->getFilename().compareNoCase("Menus/MainMenu.wnd") != 0)
+		return;
+	g_bReopenSignIn = false;
+	GenOnlineStartPatchCheck();
+}
+
 void TearDownGenOnline()
 {
 	if (GenOnlineServicesManager::GetInstance() == nullptr)
@@ -180,6 +231,7 @@ void TearDownGenOnline()
 	}
 
 	GameSpyCloseAllOverlays();
+	GenOnlineCloseMyReportsDialog();
 	if (HasPendingMatchUploads())
 	{
 		StartUploadDrain();
@@ -248,6 +300,12 @@ void GenOnlineGameHooks::onEngineUpdate()
 				ShowLoggingOutBox();
 			}
 
+			if (g_bShellLoginSignalled)
+			{
+				g_bShellLoginSignalled = false;
+				SignalUIInteraction(SHELL_SCRIPT_HOOK_GENERALS_ONLINE_LOGOUT);
+			}
+
 			// The sockets and threads close on a worker thread so the game keeps drawing.
 			GenOnlineServicesManager::BeginDestroyInstance();
 		}
@@ -278,6 +336,8 @@ void GenOnlineGameHooks::onEngineUpdate()
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[GenOnline] The logout is still running, the Logging Out box closes");
 		CloseLogoutBox();
 	}
+
+	ReopenSignInAfterSwitch();
 
 	// work handed back by worker threads, also while no online services instance exists
 	ServiceConnection::PumpMainThreadTasks();
@@ -431,7 +491,7 @@ const char *GenOnlineGameHooks::getOverlayLayout( Int overlay, const char *gameS
 		{
 			// A 12 slot lobby shows the 12 start position markers of the 12 row layout.
 			static AsciiString mapSelectLayout;
-			mapSelectLayout = GenOnlineLayoutForGame("Menus/GenOnlineMapSelectMenu.wnd", TheGenOnlineGame);
+			mapSelectLayout = GenOnlineLayoutForSlots("Menus/GenOnlineMapSelectMenu.wnd", TheGenOnlineGame ? TheGenOnlineGame->getSlotCount() : GENONLINE_RETAIL_SLOTS);
 			return mapSelectLayout.str();
 		}
 		case GSOVERLAY_BUDDY:

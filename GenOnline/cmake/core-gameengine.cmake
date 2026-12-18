@@ -25,6 +25,7 @@ foreach(_flux_go_src IN ITEMS
     Include/Common/AdaptiveQualityModel.h
     Include/Common/AdaptiveQualityPower.h
     Include/Common/GOUIColors.h
+    Include/Common/ExceptionDetails.h
     Include/Common/StatsExporter.h
     Include/Common/MatchEvents.h
     Include/Common/LocalApiControl.h
@@ -34,6 +35,16 @@ foreach(_flux_go_src IN ITEMS
     Include/Common/LocalApiQuery.h
     Include/Common/StatsUploader.h
     Include/GameClient/GenOnlineInGamePanel.h
+    Include/GameClient/GenOnlineFeedbackDialog.h
+    Include/GameClient/GenOnlineLanLobby.h
+    Include/GameClient/GenOnlineListView.h
+    Include/GameClient/GenOnlineLobbyDock.h
+    Include/GameClient/GenOnlineLobbyDockMenu.h
+    Include/GameClient/GenOnlineLobbyFilterMenu.h
+    Include/GameClient/GenOnlineMyReportsDialog.h
+    Include/GameClient/GenOnlineStaleSelection.h
+    Include/GameClient/GenOnlineStartingCash.h
+    Include/GameClient/PingRateLimit.h
     Include/GameClient/GenOnlineChatWrap.h
     Include/GameClient/GenOnlineContextMenu.h
     Include/GameClient/GenOnlineUIKit.h
@@ -56,6 +67,22 @@ foreach(_flux_go_src IN ITEMS
     Include/GameNetwork/ConnectionStats.h
     Include/GameNetwork/GenOnline/GenOnlineStatsRequests.h
     Include/GameNetwork/GenOnline/GenOnlineMapSuggestionLimit.h
+    Include/GameNetwork/GenOnline/GenOnlinePlayableArea.h
+    Include/GameNetwork/GenOnline/GenOnlineCRuntimeFailureHandlers.h
+    Include/GameNetwork/GenOnline/GenOnlineFeedback.h
+    Include/GameNetwork/GenOnline/GenOnlineLobbyFilter.h
+    Include/GameNetwork/GenOnline/GenOnlineMapArchive.h
+    Include/GameNetwork/GenOnline/GenOnlineMatchEvents.h
+    Include/GameNetwork/GenOnline/GenOnlineMemoryLog.h
+    Include/GameNetwork/GenOnline/GenOnlinePermissionTicket.h
+    Include/GameNetwork/GenOnline/GenOnlinePermissionTicketKeys.h
+    Include/GameNetwork/GenOnline/LeaveOrder.h
+    Include/GameNetwork/GenOnline/OpeningUnitQueue.h
+    Include/GameNetwork/GenOnline/Realtime/RealtimeChatTranslations.h
+    Include/GameNetwork/GenOnline/Realtime/RealtimeLobbyMember.h
+    Include/GameNetwork/GenOnline/Realtime/RealtimeModerationWarning.h
+    Include/GameNetwork/GenOnline/Realtime/RealtimeReportOutcome.h
+    Include/GameNetwork/GenOnline/RunAheadCeiling.h
     Include/GameNetwork/Online/GameSpy/GameSpyMatchmaking.h
     Include/GameNetwork/Online/GameSpy/GameSpyGameHooks.h
     Include/GameNetwork/Online/GameSpy/GameSpyProviderFactory.h
@@ -76,6 +103,7 @@ foreach(_flux_go_src IN ITEMS
     Include/GameNetwork/TransportFactory.h
     Include/GameNetwork/UDPTransport.h
     Source/Common/GOUIColors.cpp
+    Source/Common/ExceptionDetails.cpp
     Source/Common/StatsExporter.cpp
     Source/Common/MatchEvents.cpp
     Source/Common/LocalApiControl.cpp
@@ -88,6 +116,13 @@ foreach(_flux_go_src IN ITEMS
     Source/GameClient/GUI/ChatCompletionSets.cpp
     Source/GameClient/GUI/ChatMentions.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineBuddyOverlay.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineFeedbackDialog.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLanLobby.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineListView.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLobbyDockMenu.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLobbyFilterMenu.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMyReportsDialog.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineStartingCash.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineInGamePanel.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineChatWrap.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineCommunicator.cpp
@@ -100,6 +135,7 @@ foreach(_flux_go_src IN ITEMS
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLobbyMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineTextEntryEdit.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineLoginMenu.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineSignInDialog.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineUserSection.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMapSelectMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/GenOnline/GenOnlineMiniProfile.cpp
@@ -195,6 +231,8 @@ foreach(_flux_go_src IN ITEMS
     Include/GameNetwork/GenOnline/Realtime/RealtimeProtocol.h
     Include/GameNetwork/GenOnline/Realtime/RealtimeSignIn.h
     Include/GameNetwork/GenOnline/GenOnlineSignIn.h
+    Include/GameNetwork/GenOnline/GenOnlineAccounts.h
+    Include/GameNetwork/GenOnline/GenOnlineQRCode.h
     Include/GameNetwork/GenOnline/GenOnlineRealtimeBridge.h
     Include/GameNetwork/GenOnline/WifiLowLatency.h
     Include/GameNetwork/GenOnline/GenOnlineSlots.h
@@ -225,6 +263,10 @@ foreach(_flux_go_src IN ITEMS
     Source/GameNetwork/GenOnline/GenOnlineAnticheatKind.cpp
     Source/GameNetwork/GenOnline/GenOnlineAuth.cpp
     Source/GameNetwork/GenOnline/GenOnlineSignIn.cpp
+    Source/GameNetwork/GenOnline/GenOnlineAccounts.cpp
+    Source/GameNetwork/GenOnline/GenOnlineQRCode.cpp
+    Source/GameNetwork/GenOnline/Vendor/qrcodegen/qrcodegen.cpp
+    Source/GameNetwork/GenOnline/Vendor/qrcodegen/qrcodegen.hpp
     Source/GameNetwork/GenOnline/GenOnlineRealtimeBridge.cpp
     Source/GameNetwork/GenOnline/GenOnlineLobbyInterface.cpp
     Source/GameNetwork/GenOnline/GenOnlineMainMenuUtils.cpp
@@ -243,7 +285,13 @@ foreach(_flux_go_src IN ITEMS
     Source/GameNetwork/GenOnline/Provider/GenOnlinePluginTrust.cpp
     Source/GameNetwork/GenOnline/Provider/GenOnlineProviderFactory.cpp
     Source/GameNetwork/GenOnline/WifiLowLatency.cpp
-    Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformPosix.cpp
+    Source/GameNetwork/GenOnline/GenOnlineCRuntimeFailureHandlersNull.cpp
+    Source/GameNetwork/GenOnline/GenOnlineMapArchive.cpp
+    Source/GameNetwork/GenOnline/GenOnlineMatchEvents.cpp
+    Source/GameNetwork/GenOnline/GenOnlineMemoryLog.cpp
+    Source/GameNetwork/GenOnline/GenOnlinePermissionTicket.cpp
+    Source/GameNetwork/GenOnline/GenOnlinePlayableArea.cpp
+    Source/GameNetwork/GenOnline/Provider/GenOnlinePluginPlatformNull.cpp
 )
     list(APPEND FLUX_GENONLINE_CORE_SRC "${CMAKE_SOURCE_DIR}/Core/GameEngine/${_flux_go_src}")
 endforeach()

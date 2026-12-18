@@ -212,6 +212,13 @@ void HTTPRequest::Threaded_SetComplete(CURLcode result)
 	}
 	m_result = result;
 
+	// A plain http URL has no TLS step, so its TCP connect is the whole connection.
+	curl_off_t connectedAt = 0;
+	curl_off_t securedAt = 0;
+	curl_easy_getinfo(m_pCURL, CURLINFO_CONNECT_TIME_T, &connectedAt);
+	curl_easy_getinfo(m_pCURL, CURLINFO_APPCONNECT_TIME_T, &securedAt);
+	m_bReachedServer = securedAt > 0 || (connectedAt > 0 && m_strURI.rfind("https://", 0) != 0);
+
 	if (result == CURLE_OK && m_proxyPolicy.routes[m_proxyRoute].direct && GenOnlineServicesManager::IsServiceURLTrusted(m_strURI))
 	{
 		HTTPManager* pHTTPManager = static_cast<HTTPManager*>(GenOnlineServicesManager::GetInstance()->GetHTTPManager());
@@ -267,9 +274,22 @@ void HTTPRequest::Threaded_SetComplete(CURLcode result)
 		}
 		else
 		{
-			NetworkLog(success ? ELogVerbosity::LOG_DEBUG : ELogVerbosity::LOG_RELEASE, "[HTTP] Completed: method=%s url=%s phase=%s curl=%d status=%ld proxy_status=%ld protocol=%s bytes=%zu",
+			// The time from the start of the request at which each stage finished, or a dash for a stage the request never reached,
+			// so a failed request shows whether the name lookup, the connection, the TLS handshake or the reply was what stalled.
+			curl_off_t lookedUpAt = 0;
+			curl_off_t firstByteAt = 0;
+			curl_off_t totalAt = 0;
+			char* address = nullptr;
+			curl_easy_getinfo(m_pCURL, CURLINFO_NAMELOOKUP_TIME_T, &lookedUpAt);
+			curl_easy_getinfo(m_pCURL, CURLINFO_STARTTRANSFER_TIME_T, &firstByteAt);
+			curl_easy_getinfo(m_pCURL, CURLINFO_TOTAL_TIME_T, &totalAt);
+			curl_easy_getinfo(m_pCURL, CURLINFO_PRIMARY_IP, &address);
+			const auto stage = [](curl_off_t microseconds) { return microseconds > 0 ? std::to_string(microseconds / 1000) + "ms" : std::string("-"); };
+			NetworkLog(success ? ELogVerbosity::LOG_DEBUG : ELogVerbosity::LOG_RELEASE,
+				"[HTTP] Completed: method=%s url=%s phase=%s curl=%d status=%ld proxy_status=%ld protocol=%s bytes=%zu dns=%s connect=%s tls=%s first_byte=%s total=%s ip=%s",
 				method, url.c_str(), ServiceConnection::FailurePhase(result, m_responseCode, proxyStatus), result, m_responseCode, proxyStatus,
-				ServiceConnection::ProtocolName(protocol), m_currentBufSize_Used);
+				ServiceConnection::ProtocolName(protocol), m_currentBufSize_Used, stage(lookedUpAt).c_str(), stage(connectedAt).c_str(),
+				stage(securedAt).c_str(), stage(firstByteAt).c_str(), stage(totalAt).c_str(), address != nullptr && address[0] != '\0' ? address : "-");
 		}
 
 		if (GenOnlineServicesManager::Settings.Debug_Enabled())
@@ -371,7 +391,12 @@ void HTTPRequest::PlatformStartRequest()
 	// proxy lookup and earlier routes share the request deadline
 	const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - m_setupStarted).count();
 	const long remaining = static_cast<long>(std::max<int64_t>(1, m_timeoutMS - elapsed));
-	option(CURLOPT_CONNECTTIMEOUT_MS, remaining);
+	long connectTimeout = ServiceConnection::RouteConnectTimeoutMs(remaining, m_proxyRoute + 1 >= m_proxyPolicy.routes.size());
+	if (m_connectTimeoutMS > 0)
+	{
+		connectTimeout = std::min<long>(connectTimeout, m_connectTimeoutMS);
+	}
+	option(CURLOPT_CONNECTTIMEOUT_MS, connectTimeout);
 	option(CURLOPT_TIMEOUT_MS, remaining);
 	option(CURLOPT_IPRESOLVE, static_cast<long>(m_protover == EIPProtocolVersion::FORCE_IPV4 ? CURL_IPRESOLVE_V4 :
 		m_protover == EIPProtocolVersion::FORCE_IPV6 ? CURL_IPRESOLVE_V6 : CURL_IPRESOLVE_WHATEVER));

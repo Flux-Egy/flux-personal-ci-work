@@ -49,6 +49,20 @@
 #include "GXTrace.h"
 #include "Utility/endian_compat.h"
 
+// GeneralsX @bugfix Flux Build 12/12/2026 2.0 personal: XferCRC byte-swaps its words only with RETAIL_COMPATIBLE_CRC (as
+// GeneralsOnline's does); every place here that undoes that swap goes through this, so it is a no-op when the CRC is raw.
+namespace
+{
+	inline UnsignedInt gxCrcSwap( UnsignedInt v )
+	{
+#if RETAIL_COMPATIBLE_CRC
+		return htobe(v);
+#else
+		return v;
+#endif
+	}
+}
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -146,7 +160,7 @@ namespace
 	// to get the field's own bytes back before reading them as a number.
 	inline UnsignedInt fieldBits( UnsignedInt wordAsFed )
 	{
-		return htobe(wordAsFed);
+		return gxCrcSwap(wordAsFed);
 	}
 
 	inline float asFloat( UnsignedInt bits )
@@ -352,7 +366,7 @@ namespace
 {
 	Bool haveStreamEndingIn( UnsignedInt crcAsReported )
 	{
-		const UnsignedInt internalValue = htobe(crcAsReported);
+		const UnsignedInt internalValue = gxCrcSwap(crcAsReported);
 		for (size_t k = 0; k < RING; ++k)
 		{
 			if (!theRing[k].crcs.empty() && theRing[k].crcs.back() == internalValue)
@@ -399,7 +413,7 @@ void dumpSection( const char *sectionLabel, UnsignedInt theirCRC, UnsignedInt ou
 	Bool listChanged = FALSE;
 	if (dumpsLeft == 0)
 	{
-		const UnsignedInt ourNow = htobe(ourCRC);
+		const UnsignedInt ourNow = gxCrcSwap(ourCRC);
 		for (size_t k = 0; k < RING; ++k)
 		{
 			if (!theRing[k].crcs.empty() && theRing[k].crcs.back() == ourNow)
@@ -412,7 +426,7 @@ void dumpSection( const char *sectionLabel, UnsignedInt theirCRC, UnsignedInt ou
 			return;
 	}
 
-	const UnsignedInt ourInternal = htobe(ourCRC);
+	const UnsignedInt ourInternal = gxCrcSwap(ourCRC);
 	const CrcSnapshot *found = nullptr;
 	for (size_t k = 0; k < RING; ++k)
 	{
@@ -463,7 +477,7 @@ void dumpSection( const char *sectionLabel, UnsignedInt theirCRC, UnsignedInt ou
 
 	// The inverse walk of their checksum back to the section's end. Everything
 	// inside the section is then reconstructable from this and our words.
-	UnsignedInt theirs = htobe(theirCRC);
+	UnsignedInt theirs = gxCrcSwap(theirCRC);
 	for (size_t i = n; i > to; --i)
 		theirs = ror1(theirs - snap.words[i - 1]);
 
@@ -598,7 +612,7 @@ namespace
 				UnsignedInt word = snap.words[i];
 				if (next < patch.size() && patch[next] == i)
 				{
-					word = htobe(htobe(word) + (UnsignedInt)hyp.fieldDelta);
+					word = gxCrcSwap(gxCrcSwap(word) + (UnsignedInt)hyp.fieldDelta);
 					++next;
 				}
 				crc = rol1(crc) + word;
@@ -619,8 +633,8 @@ void report( UnsignedInt theirCRC, UnsignedInt ourCRC )
 
 	// getCRC() byte-swaps on the way out; the walk works on the accumulator's own
 	// value, so undo it.
-	const UnsignedInt theirInternal = htobe(theirCRC);
-	const UnsignedInt ourInternal = htobe(ourCRC);
+	const UnsignedInt theirInternal = gxCrcSwap(theirCRC);
+	const UnsignedInt ourInternal = gxCrcSwap(ourCRC);
 
 	// Find the snapshot that produced the value being compared. In a replay that
 	// is almost always the newest one; in a live match the peer's checksum for
@@ -849,8 +863,8 @@ void diffAgainstPrevious( UnsignedInt theirCRC, UnsignedInt ourCRC )
 	if (done)
 		return;
 
-	const UnsignedInt theirInternal = htobe(theirCRC);
-	const UnsignedInt ourInternal = htobe(ourCRC);
+	const UnsignedInt theirInternal = gxCrcSwap(theirCRC);
+	const UnsignedInt ourInternal = gxCrcSwap(ourCRC);
 
 	const CrcSnapshot *cs = nullptr;
 	for (size_t k = 0; k < RING; ++k)

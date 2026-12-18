@@ -58,6 +58,9 @@ public:
 	virtual void					setSearchPriority( Int new_priority ) = 0;	///< Set this archive file's search priority
 	virtual void					close() = 0;													///< Close this archive file
 	void									attachFile(File *file);
+#if defined(GENONLINE)
+	Bool									getFileLocation(const AsciiString& filename, UnsignedInt* offset, UnsignedInt* size) const;	///< where a file lies inside the archive file on disk
+#endif
 
 	void									getFileListInDirectory(const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList &filenameList, Bool searchSubdirectories) const;
 	void									getFileListInDirectory(const DetailedArchivedDirectoryInfo *dirInfo, const AsciiString& currentDirectory, const AsciiString& searchName, FilenameList &filenameList, Bool searchSubdirectories) const;

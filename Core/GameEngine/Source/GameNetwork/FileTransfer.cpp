@@ -33,13 +33,21 @@
 #include <cstdarg>
 
 #include "Common/file.h"
+#include "Common/FileSystem.h"
 #include "Common/LocalFileSystem.h"
 #include "GameClient/LoadScreen.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/Shell.h"
 #include "GameNetwork/FileTransfer.h"
 #include "GameNetwork/GameInfo.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineMapArchive.h"
+#endif
 #include "GameNetwork/networkutil.h"
+#include "GameNetwork/LANAPICallbacks.h"
+#include "Lib/PathUtil.h"
+
+#include <Utility/algorithm_adapter.h>
 
 //-------------------------------------------------------------------------------------
 // GeneralsX @feature Flux Build v1.2.5 28/10/2026 Raw stderr diagnostics for the map
@@ -178,8 +186,10 @@ static Bool doFileTransfer( AsciiString filename, MapTransferLoadScreen *ls, Int
 	Int lastBucket[MAX_SLOTS];
 	UnsignedInt lastChangeTime[MAX_SLOTS];
 	Int retries[MAX_SLOTS];
+	Bool retryHeldLogged[MAX_SLOTS];
 	for (Int s = 0; s < MAX_SLOTS; ++s)
 	{
+		retryHeldLogged[s] = FALSE;
 		slotPercent[s] = -2;			// -2 = slot not pending for this file
 		lastPercent[s] = -2;
 		lastBucket[s] = -1;
@@ -311,7 +321,18 @@ static Bool doFileTransfer( AsciiString filename, MapTransferLoadScreen *ls, Int
 				// GeneralsX @bugfix Flux Build v1.2.5 28/10/2026 Host-side targeted retry.
 				// A slot that has not moved for retryAfter ms gets a fresh announce and a fresh
 				// send to that slot only. Uses the existing announce/send path; no new message type.
-				if (amHost && pct < 100 && retries[i] < retryLimit && lastChangeTime[i] != 0
+				// GeneralsX @bugfix Flux Build 11/12/2026 2.0 ...but only once this side has nothing left to
+				// deliver to it. While pieces still wait for acks the connection is resending them itself, and on
+				// a weak link a second full copy of the file only doubles the queue that is causing the stall.
+				const Int pendingPieces = (amHost && pct < 100) ? TheNetwork->getPendingFileData(i) : 0;
+				if (amHost && pct < 100 && pendingPieces > 0 && lastChangeTime[i] != 0
+					&& now - lastChangeTime[i] > (UnsignedInt)retryAfter && !retryHeldLogged[i])
+				{
+					retryHeldLogged[i] = TRUE;
+					gxMapXferLog("t=%u slot %d at %d%% for %u ms, %d pieces still in flight - no resend, the link is slow",
+						now, i, pct, now - lastChangeTime[i], pendingPieces);
+				}
+				if (amHost && pct < 100 && pendingPieces == 0 && retries[i] < retryLimit && lastChangeTime[i] != 0
 					&& now - lastChangeTime[i] > (UnsignedInt)retryAfter)
 				{
 					++retries[i];
@@ -494,63 +515,84 @@ AsciiString GetBaseFileFromFile( AsciiString fname )
 	return AsciiString::TheEmptyString;
 }
 
+static AsciiString GetFileInMapDirectory( const AsciiString &mapPath, const AsciiString &filename )
+{
+	const char *file = getFileName(mapPath.str());
+	AsciiString path;
+	path.set(mapPath.str(), file - mapPath.str());
+	path.concat(filename);
+	return path;
+}
+
 AsciiString GetPreviewFromMap( AsciiString path )
 {
-	AsciiString fname = GetBaseFileFromFile(GetFileFromPath(path));
-	AsciiString base = GetBasePathFromPath(path);
-
-	AsciiString out;
-	out.format("%s\\%s.tga", base.str(), fname.str());
-	return out;
+	FileSystem::removeExtension(path);
+	path.concat(".tga");
+	return path;
 }
 
-AsciiString GetINIFromMap( AsciiString path )
+AsciiString GetINIFromMap( const AsciiString &path )
 {
-	AsciiString base = GetBasePathFromPath(path);
-
-	AsciiString out;
-	out.format("%s\\map.ini", base.str());
-	return out;
+	return GetFileInMapDirectory(path, "map.ini");
 }
 
-AsciiString GetStrFileFromMap( AsciiString path )
+AsciiString GetStrFileFromMap( const AsciiString &path )
 {
-	AsciiString base = GetBasePathFromPath(path);
-
-	AsciiString out;
-	out.format("%s\\map.str", base.str());
-	return out;
+	return GetFileInMapDirectory(path, "map.str");
 }
 
-AsciiString GetSoloINIFromMap( AsciiString path )
+AsciiString GetSoloINIFromMap( const AsciiString &path )
 {
-	AsciiString base = GetBasePathFromPath(path);
-
-	AsciiString out;
-	out.format("%s\\solo.ini", base.str());
-	return out;
+	return GetFileInMapDirectory(path, "solo.ini");
 }
 
-AsciiString GetAssetUsageFromMap( AsciiString path )
+AsciiString GetAssetUsageFromMap( const AsciiString &path )
 {
-	AsciiString base = GetBasePathFromPath(path);
-
-	AsciiString out;
-	out.format("%s\\assetusage.txt", base.str());
-	return out;
+	return GetFileInMapDirectory(path, "assetusage.txt");
 }
 
-AsciiString GetReadmeFromMap( AsciiString path )
+AsciiString GetReadmeFromMap( const AsciiString &path )
 {
-	AsciiString base = GetBasePathFromPath(path);
-
-	AsciiString out;
-	out.format("%s\\readme.txt", base.str());
-	return out;
+	return GetFileInMapDirectory(path, "readme.txt");
 }
 
+#if defined(GENONLINE)
+AsciiString GetArchiveFromMap( const AsciiString &path )
+{
+	return GetFileInMapDirectory(path, GenOnlineMapArchive::FileName);
+}
+
+#endif
 //-------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------
+
+// GeneralsX @bugfix Flux Build 11/12/2026 True while an online map transfer runs, see FileTransfer.h.
+static Bool s_mapTransferOnReliableLink = FALSE;
+
+Bool IsMapTransferOnReliableLink()
+{
+	return s_mapTransferOnReliableLink;
+}
+
+namespace
+{
+	// Holds the reliable link for one call of DoAnyMapTransfers and gives it back on every return path.
+	struct MapTransferReliableLinkScope
+	{
+		MapTransferReliableLinkScope()
+		{
+			s_mapTransferOnReliableLink = (TheLAN == nullptr) ? TRUE : FALSE;
+			if (s_mapTransferOnReliableLink)
+				gxMapXferLog("t=%u game packets go reliable for the map transfer", timeGetTime());
+		}
+		~MapTransferReliableLinkScope()
+		{
+			if (s_mapTransferOnReliableLink)
+				gxMapXferLog("t=%u map transfer over, game packets follow the match send mode again", timeGetTime());
+			s_mapTransferOnReliableLink = FALSE;
+		}
+	};
+}
 
 Bool DoAnyMapTransfers(GameInfo *game)
 {
@@ -609,23 +651,19 @@ Bool DoAnyMapTransfers(GameInfo *game)
 	gxMapXferLog("t=%u launch: map='%s' host=%d slot=%d mask=0x%02X contents=0x%02X",
 		timeGetTime(), mapPath.str(), amHost ? 1 : 0, TheGameInfo->getLocalSlotNum(), mask, contents);
 
+	MapTransferReliableLinkScope reliableLink;
+
 	TheShell->hideShell();
 	MapTransferLoadScreen *ls = NEW MapTransferLoadScreen;
 	ls->init(TheGameInfo);
 	Bool ok = TRUE;
-
-	// GeneralsX @bugfix Flux Build v1.2.5 28/10/2026 Transfer order: the two files the engine
-	// consumes while loading the map come first, then the mandatory .map, then the cosmetic
-	// files. A cosmetic file can therefore never block the .map, and a client that already has
-	// the .map returns immediately from the remaining steps.
 	struct TransferStep
 	{
 		AsciiString path;
 		Int bit;
 		Bool mandatory;
 	};
-
-	TransferStep steps[7];
+	TransferStep steps[8];
 	Int stepCount = 0;
 	if (contents & 4)
 	{
@@ -641,6 +679,15 @@ Bool DoAnyMapTransfers(GameInfo *game)
 		steps[stepCount].mandatory = TRUE;
 		++stepCount;
 	}
+#if defined(GENONLINE)
+	if (contents & 128)
+	{
+		steps[stepCount].path = GetArchiveFromMap(mapPath);
+		steps[stepCount].bit = 128;
+		steps[stepCount].mandatory = TRUE;
+		++stepCount;
+	}
+#endif
 	steps[stepCount].path = mapPath;
 	steps[stepCount].bit = 1;
 	steps[stepCount].mandatory = TRUE;
@@ -719,7 +766,6 @@ Bool DoAnyMapTransfers(GameInfo *game)
 			ok = TRUE;
 		}
 	}
-
 	delete ls;
 	ls = nullptr;
 	if (!ok)

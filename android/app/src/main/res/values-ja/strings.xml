@@ -1354,4 +1354,28 @@
     <string name="go_update_progress">Generals Online データを更新中… %1$d%%</string>
     <string name="go_update_done">Generals Online データを %1$s に更新しました</string>
     <string name="go_update_failed">データを更新できませんでした (%1$s)。現在のデータで起動します。</string>
+    <!-- GeneralsX @feature Flux Build 18/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
+    <string name="online_signin_in_game">サインインはゲーム内で行います：ゲームメニューの Online をタップし、ブラウザの GeneralsOnline ページでサインインしてからゲームに戻ってください。以降は記憶されます。</string>
+    <string name="online_signin_status_saved">この端末で GeneralsOnline にサインイン済みです。セッションを保持しています。</string>
+    <string name="online_signin_status_none">この端末ではサインインしていません。</string>
+    <string name="online_signout_confirm_title">GeneralsOnline からサインアウトしますか？</string>
+    <string name="online_signout_confirm">次回オンライン接続時に再度サインインを求められます。</string>
+    <string name="online_signout_failed">保存されたセッションを削除できませんでした。ゲームを終了して再試行してください。</string>
+    <string name="setup_online_session_saved">GeneralsOnline にサインイン済みです。セッションを保持しています。</string>
+    <string name="setup_online_session_none">未サインインです。ゲーム内の Online からサインインしてください。</string>
+    <string name="online_datapacks_help_go">オンライン対戦では他のプレイヤーと同じゲームデータが必要です：更新で最新に保つ GeneralsOnline パックと、PC ルームで使われるコミュニティパッチ 1.0.1 です。</string>
+    <string name="online_pack_go">GeneralsOnline パック: %1$s</string>
+    <string name="online_pack_go_newer">GeneralsOnline パック: %1$s（新しい版 %2$s があります）</string>
+    <string name="online_pack_patch_missing">コミュニティパッチ: 端末にありません。1.0.1 がないと PC ルームで拒否されます。</string>
+    <string name="online_pack_patch_reading">コミュニティパッチ: ファイルを読み込み中…</string>
+    <string name="online_pack_patch_known">コミュニティパッチ: %1$s（PC ルーム用の版）</string>
+    <string name="online_pack_patch_other">コミュニティパッチ: 1.0.1 とは別のファイルのため PC ルームで拒否されます。</string>
+    <string name="online_update_go_available">新しい GeneralsOnline パック %1$s があります。更新をタップして取得してください。</string>
+    <string name="online_update_press_to_check">更新をタップして GeneralsOnline サーバーに新しいパックがあるか確認します。</string>
+    <string name="online_update_go_failed">GeneralsOnline サーバーに接続できませんでした（%1$s）。変更はありません。</string>
+    <string name="online_update_go_done">GeneralsOnline パックを %1$s に更新しました。</string>
+    <string name="online_update_go_current">最新です。GeneralsOnline パック %1$s はサーバー上の最新版です。</string>
+    <string name="online_update_patch_kept">コミュニティパッチはそのまま保持されました：新しいパッチの確認には未対応です。</string>
+    <string name="online_datapacks_chip_patch_missing">コミュニティパッチ 1.0.1 がありません</string>
+    <string name="online_datapacks_chip_patch_other">パッチが PC ルームと一致しません</string>
 </resources>

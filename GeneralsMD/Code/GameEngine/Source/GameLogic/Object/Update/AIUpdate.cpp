@@ -54,6 +54,9 @@
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#if defined(GENONLINE)
+#include "GameLogic/Pathfinder/GenOnlineQuickPathRule.h"
+#endif
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
@@ -64,12 +67,17 @@
 #include "GameLogic/Module/HackInternetAIUpdate.h"
 #include "GameLogic/Module/HordeUpdate.h"
 #include "GameLogic/Object.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlinePlayableArea.h"
+#endif
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/TurretAI.h"
 #include "GameLogic/Weapon.h"
 #include "Common/Radar.h"									// For TheRadar
+
+#include <Utility/algorithm_adapter.h>
 
 #define SLEEPY_AI
 
@@ -98,7 +106,12 @@ AIUpdateModuleData::~AIUpdateModuleData()
 		if (m_turretData[i])
 		{
 			TurretAIData* td = const_cast<TurretAIData*>(m_turretData[i]);
+#if defined(GENONLINE)
+			if (td)
+				deleteInstance(td);
+#else
 			deleteInstance(td);
+#endif
 		}
 	}
 }
@@ -254,6 +267,10 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_bumpSpeedLimit = FAST_AS_POSSIBLE;
 	m_ignoreCollisionsUntil = 0;
 	m_queueForPathFrame = 0;
+#if defined(GENONLINE)
+	m_playerCommandFrame = 0;
+	m_playerCommandWaitsForPath = FALSE;
+#endif
 	m_finalPosition.zero();
 	m_repulsor1 = INVALID_ID;
 	m_repulsor2 = INVALID_ID;
@@ -375,7 +392,7 @@ void AIUpdateInterface::setGoalPositionClipped(const Coord3D* in, CommandSourceT
 			if (getObject()->isKindOf(KINDOF_AIRCRAFT) && getObject()->isSignificantlyAboveTerrain() && m_curLocomotor != nullptr)
 			{
 				// aircraft must stay further away from the map edges, to prevent getting "lost"
-				fudge = max(fudge, m_curLocomotor->getPreferredHeight());
+				fudge = std::max(m_curLocomotor->getPreferredHeight(), fudge);
 			}
 			Region3D mapRegion;
 			TheTerrainLogic->getExtent( &mapRegion );
@@ -488,6 +505,22 @@ void AIUpdateInterface::doPathfind( PathfindServicesInterface *pathfinder )
 #endif
 }
 
+#if defined(GENONLINE)
+// GenOnline @bugfix arcticdolphin 16/12/2026 Without the repath delay some units repath every frame, so a unit that asks again within
+// the retail window of 2 base frames still waits unless the request comes from a new order of a player.
+Bool AIUpdateInterface::genOnlineRepathTooSoon()
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const Bool playerOrder = m_playerCommandWaitsForPath && now - m_playerCommandFrame <= (UnsignedInt)LOGICFRAMES_PER_BASEFRAME;
+	m_playerCommandWaitsForPath = FALSE;
+	if (playerOrder)
+	{
+		return FALSE;
+	}
+	return m_pathTimestamp > now - (ConvertBaseFramesToFrames(2) + 1);
+}
+#endif
+
 /* Requests a path to be found.  Note that if it is possible to do it without having to use the
 pathfinder (air units just move point to point) it generates the path immediately.  Otherwise the path
 will be processed when we get to the front of the pathfind queue. jba */
@@ -512,7 +545,13 @@ void AIUpdateInterface::requestPath( Coord3D *destination, Bool isFinalGoal )
 		return;
 	}
 	m_waitingForPath = TRUE;
+#if RETAIL_COMPATIBLE_CRC || defined(GENONLINE)
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The repath delay stays for a unit's own requests, spares a new order from a player and uses the retail window.
+	if (genOnlineRepathTooSoon()) {
+#else
 	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
+#endif
 		/* Requesting path very quickly.  Can cause a spin. */
 		//DEBUG_LOG(("%d Pathfind - repathing in less than 3 frames.  Waiting 1 second",
 			//TheGameLogic->getFrame()));
@@ -528,6 +567,7 @@ void AIUpdateInterface::requestPath( Coord3D *destination, Bool isFinalGoal )
 		}
 		return;
 	}
+#endif
 	TheAI->pathfinder()->queueForPath(getObject()->getID());
 
 }
@@ -545,13 +585,20 @@ void AIUpdateInterface::requestAttackPath( ObjectID victimID, const Coord3D* vic
 	m_isApproachPath = FALSE;
 	m_isSafePath = FALSE;
 	m_waitingForPath = TRUE;
+#if RETAIL_COMPATIBLE_CRC || defined(GENONLINE)
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The repath delay stays for a unit's own requests, spares a new order from a player and uses the retail window.
+	if (genOnlineRepathTooSoon()) {
+#else
 	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
+#endif
 		/* Requesting path very quickly.  Can cause a spin. */
 		//DEBUG_LOG(("%d Pathfind - repathing in less than 3 frames.  Waiting 2 second",TheGameLogic->getFrame()));
 		setQueueForPathTime(2*LOGICFRAMES_PER_SECOND);
 		setLocomotorGoalNone();
 		return;
 	}
+#endif
 	TheAI->pathfinder()->queueForPath(getObject()->getID());
 }
 
@@ -569,12 +616,19 @@ void AIUpdateInterface::requestApproachPath( Coord3D *destination )
 	m_isApproachPath = TRUE;
 	m_isSafePath = FALSE;
 	m_waitingForPath = TRUE;
+#if RETAIL_COMPATIBLE_CRC || defined(GENONLINE)
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The repath delay stays for a unit's own requests, spares a new order from a player and uses the retail window.
+	if (genOnlineRepathTooSoon()) {
+#else
 	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
+#endif
 		/* Requesting path very quickly.  Can cause a spin. */
 		//DEBUG_LOG(("%d Pathfind - repathing in less than 3 frames.  Waiting 2 second",TheGameLogic->getFrame()));
 		setQueueForPathTime(2*LOGICFRAMES_PER_SECOND);
 		return;
 	}
+#endif
 	TheAI->pathfinder()->queueForPath(getObject()->getID());
 }
 
@@ -593,12 +647,19 @@ void AIUpdateInterface::requestSafePath( ObjectID repulsor )
 	m_isApproachPath = FALSE;
 	m_isSafePath = TRUE;
 	m_waitingForPath = TRUE;
+#if RETAIL_COMPATIBLE_CRC || defined(GENONLINE)
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The repath delay stays for a unit's own requests, spares a new order from a player and uses the retail window.
+	if (genOnlineRepathTooSoon()) {
+#else
 	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
+#endif
 		/* Requesting path very quickly.  Can cause a spin. */
 		//DEBUG_LOG(("%d Pathfind - repathing in less than 3 frames.  Waiting 2 second",TheGameLogic->getFrame()));
 		setQueueForPathTime(2*LOGICFRAMES_PER_SECOND);
 		return;
 	}
+#endif
 	TheAI->pathfinder()->queueForPath(getObject()->getID());
 }
 
@@ -659,7 +720,12 @@ AIUpdateInterface::~AIUpdateInterface()
 
 	for (int i = 0; i < MAX_TURRETS; i++)
 	{
+#if defined(GENONLINE)
+		if (m_turretAI[i])
+			deleteInstance(m_turretAI[i]);
+#else
 		deleteInstance(m_turretAI[i]);
+#endif
 		m_turretAI[i] = nullptr;
 	}
 	m_stateMachine = nullptr;
@@ -906,12 +972,16 @@ void AIUpdateInterface::chooseGoodLocomotorFromCurrentSet()
 }
 
 //----------------------------------------------------------------------------------------------------------
+// TheSuperHackers @bugfix WebbontheWeb 07/10/2026 The function can now return the crate object.
 Object* AIUpdateInterface::checkForCrateToPickup()
 {
 	if (m_crateCreated != INVALID_ID)
 	{
+#if RETAIL_COMPATIBLE_CRC
 		m_crateCreated = INVALID_ID; // we have processed it, so clear it.
+#endif
 		Object* crate = TheGameLogic->findObjectByID(m_crateCreated);
+		m_crateCreated = INVALID_ID; // we have processed it, so clear it.
 		if (crate)
 		{
 			for (BehaviorModule** m = crate->getBehaviorModules(); *m; ++m)
@@ -1332,8 +1402,8 @@ Bool AIUpdateInterface::blockedBy(Object *other)
 
 	// If we are near our final goal, don't get stuck.
 	if (goalCell.x>0 && goalCell.y>0) {
-		Real dx = fabs(goalPos.x-pos.x);
-		Real dy = fabs(goalPos.y-pos.y);
+		Real dx = WWMath::Fabs(goalPos.x-pos.x);
+		Real dy = WWMath::Fabs(goalPos.y-pos.y);
 		if (dx<PATHFIND_CELL_SIZE_F && dy<PATHFIND_CELL_SIZE_F) {
 			return FALSE; // If we're approaching our goal, ignore obstacles.
 		}
@@ -1448,7 +1518,7 @@ Bool AIUpdateInterface::needToRotate()
 		deltaAngle = ThePartitionManager->getRelativeAngle2D( getObject(), &info.posOnPath );
 	}
 
-	if (fabs(deltaAngle)>PI/30)
+	if (WWMath::Fabs(deltaAngle)>PI/30)
 	{
 		return TRUE;
 	}
@@ -1712,13 +1782,21 @@ Bool AIUpdateInterface::computePath( PathfindServicesInterface *pathServices, Co
 	{
 		return computeQuickPath(destination);
 	}
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 13/12/2026 A fire wall segment inside a structure stalled the game with a search of the whole map.
+	const PathfindCell *startCell = TheAI->pathfinder()->getCell(getObject()->getLayer(), getObject()->getPosition());
+	if (startCell != nullptr && GenOnlineUsesQuickPathFromCell(getObject()->isKindOf(KINDOF_NO_COLLIDE), startCell->getType()))
+	{
+		return computeQuickPath(destination);
+	}
+#endif
 	m_retryPath = false;
 	Region3D extent;
 	TheTerrainLogic->getMaximumPathfindExtent(&extent);
-	if (!extent.isInRegionNoZ(*destination)) {
+	if (!extent.containsWithin(destination->asCoord2D())) {
 		// We're going off the map.
 		Coord3D pos = *getObject()->getPosition();
-		if (!extent.isInRegionNoZ(pos))	{
+		if (!extent.containsWithin(pos.asCoord2D()))	{
 			// We're starting off the map.  Since we're off the map, we can't pathfind so just build a path.
 			return computeQuickPath(destination);
 		}
@@ -1819,7 +1897,12 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 {
 	//CRCDEBUG_LOG(("AIUpdateInterface::computeAttackPath() for object %d", getObject()->getID()));
 	// See if it has been too soon.
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 09/12/2026 The repath throttle is authored in base frames.
+	if (m_pathTimestamp >= TheGameLogic->getFrame()-ConvertBaseFramesToFrames(2))
+#else
 	if (m_pathTimestamp >= TheGameLogic->getFrame()-2)
+#endif
 	{
 		// jba intense debug
 		//CRCDEBUG_LOG(("Info - RePathing very quickly %d, %d.", m_pathTimestamp, TheGameLogic->getFrame()));
@@ -2054,9 +2137,17 @@ Bool AIUpdateInterface::computeAttackPath( PathfindServicesInterface *pathServic
 void AIUpdateInterface::destroyPath()
 {
 	// destroy previous path
+#if defined(GENONLINE)
+	if (m_path)
+		deleteInstance(m_path);
+#else
 	deleteInstance(m_path);
 	m_path = nullptr;
+#endif
 
+#if defined(GENONLINE)
+	m_path = nullptr;
+#endif
 	m_waitingForPath = FALSE; // we no longer need it.
 	//CRCDEBUG_LOG(("AIUpdateInterface::destroyPath() - m_isAttackPath = FALSE for object %d", getObject()->getID()));
 	m_isAttackPath = FALSE;
@@ -2256,7 +2347,12 @@ UpdateSleepTime AIUpdateInterface::doLocomotor()
 							if (m_bumpSpeedLimit>speed) {
 								m_bumpSpeedLimit = speed;
 							}
+#if defined(GENONLINE)
+							// GenOnline @bugfix arcticdolphin 09/12/2026 The bump speed factors are authored per base frame and apply every logic frame.
+							m_bumpSpeedLimit *= ConvertBaseFrameFactorToFrameFactor(0.95f);
+#else
 							m_bumpSpeedLimit *= 0.95f;
+#endif
 							speed = m_bumpSpeedLimit;
 						}
 						else
@@ -2266,7 +2362,11 @@ UpdateSleepTime AIUpdateInterface::doLocomotor()
 								if (m_bumpSpeedLimit<speed*0.2f) {
 									m_bumpSpeedLimit = speed*0.2f;
 								}
+#if defined(GENONLINE)
+								m_bumpSpeedLimit *= ConvertBaseFrameFactorToFrameFactor(1.05f);
+#else
 								m_bumpSpeedLimit *= 1.05f;
+#endif
 							}
 							if (speed>m_bumpSpeedLimit) {
 								speed = m_bumpSpeedLimit;
@@ -2308,7 +2408,7 @@ UpdateSleepTime AIUpdateInterface::doLocomotor()
 							}
 							else
 							{
-								Real dist = sqrtf(dSqr);
+								Real dist = WWMath::Sqrtf(dSqr);
 								if (dist<1) dist = 1;
 								pos.x += 2*PATHFIND_CELL_SIZE_F*dx/(dist*LOGICFRAMES_PER_SECOND);
 								pos.y += 2*PATHFIND_CELL_SIZE_F*dy/(dist*LOGICFRAMES_PER_SECOND);
@@ -2337,11 +2437,11 @@ UpdateSleepTime AIUpdateInterface::doLocomotor()
 		m_curMaxBlockedSpeed = FAST_AS_POSSIBLE;
 	}
 
-	if (m_curLocomotor != nullptr
-			&& m_locomotorGoalType == NONE
-			&& m_doFinalPosition == FALSE
-			&& m_isBlocked == FALSE
-			&& requiresConstantCalling == FALSE)
+	if (m_curLocomotor != nullptr &&
+			m_locomotorGoalType == NONE &&
+			m_doFinalPosition == FALSE &&
+			m_isBlocked == FALSE &&
+			requiresConstantCalling == FALSE)
 	{
 		return UPDATE_SLEEP_FOREVER;
 	}
@@ -2365,7 +2465,7 @@ void AIUpdateInterface::setLocomotorGoalPositionExplicit(const Coord3D& newPos)
 	m_locomotorGoalType = POSITION_EXPLICIT;
 	m_locomotorGoalData = newPos;
 #ifdef RTS_DEBUG
-if (_isnan(m_locomotorGoalData.x) || _isnan(m_locomotorGoalData.y) || _isnan(m_locomotorGoalData.z))
+if (std::isnan(m_locomotorGoalData.x) || std::isnan(m_locomotorGoalData.y) || std::isnan(m_locomotorGoalData.z))
 {
 	DEBUG_CRASH(("NAN in setLocomotorGoalPositionExplicit"));
 }
@@ -2378,7 +2478,7 @@ void AIUpdateInterface::setLocomotorGoalOrientation(Real angle)
 	m_locomotorGoalType = ANGLE;
 	m_locomotorGoalData.x = angle;
 #ifdef RTS_DEBUG
-if (_isnan(m_locomotorGoalData.x) || _isnan(m_locomotorGoalData.y) || _isnan(m_locomotorGoalData.z))
+if (std::isnan(m_locomotorGoalData.x) || std::isnan(m_locomotorGoalData.y) || std::isnan(m_locomotorGoalData.z))
 {
 	DEBUG_CRASH(("NAN in setLocomotorGoalOrientation"));
 }
@@ -2395,8 +2495,8 @@ void AIUpdateInterface::setLocomotorGoalNone()
 Bool AIUpdateInterface::isDoingGroundMovement() const
 {
 
-  if (getObject()->isDisabledByType( DISABLED_UNMANNED )
-   && getObject()->isKindOf( KINDOF_PRODUCED_AT_HELIPAD ) )
+  if (getObject()->isDisabledByType( DISABLED_UNMANNED ) &&
+   getObject()->isKindOf( KINDOF_PRODUCED_AT_HELIPAD ) )
   {
     return TRUE; // an unmanned helicopter gets grounded, eventually.
   }
@@ -2509,7 +2609,7 @@ Real AIUpdateInterface::getLocomotorDistanceToGoal()
 					dest = m_path->getLastNode()->getPosition();
 				}
 				Real distance = ThePartitionManager->getDistanceSquared( me, dest, FROM_CENTER_3D );
-				return sqrt( distance );// Other paths return dots of normalized vectors, so one sqrt ain't so bad
+				return WWMath::Sqrt( distance );// Other paths return dots of normalized vectors, so one sqrt ain't so bad
 			}
 			else
 			{
@@ -2541,7 +2641,7 @@ Real AIUpdateInterface::getLocomotorDistanceToGoal()
 				{
 					if (sqr(dist) > distSqr)
 					{
-						return sqrt(distSqr);
+						return WWMath::Sqrt(distSqr);
 					}
 					else
 					{
@@ -2550,7 +2650,7 @@ Real AIUpdateInterface::getLocomotorDistanceToGoal()
 				}
 
 				if (dist<PATHFIND_CELL_SIZE_F || sqr(dist) < distSqr)
-					return sqrtf(distSqr);
+					return WWMath::Sqrtf(distSqr);
 				else
 					return dist;
 
@@ -2683,6 +2783,15 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 				DEBUG_LOG(("ignoring ai cmd due to surrender condition"));
 				return;
 		}
+	}
+#endif
+
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 The path of a new order from a player is not held back by the repath delay.
+	if (parms->m_cmdSource == CMD_FROM_PLAYER)
+	{
+		m_playerCommandFrame = TheGameLogic->getFrame();
+		m_playerCommandWaitsForPath = TRUE;
 	}
 #endif
 
@@ -3558,6 +3667,10 @@ void AIUpdateInterface::privateAttackPosition( const Coord3D *pos, Int maxShotsT
 
 	Coord3D localPos = *pos;
 	pos = nullptr;
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 16/12/2026 An aircraft ordered to fire at ground outside the playable area fires at its edge instead.
+	GenOnlinePlayableArea::clampDestination( getObject(), localPos );
+#endif
 
 	// ick... rather grody hack for disarming stuff. if we attack a position,
 	// but have a "continue range" for the weapon, try to find a suitable object
@@ -3590,7 +3703,13 @@ void AIUpdateInterface::privateAttackPosition( const Coord3D *pos, Int maxShotsT
 	// this fixes an obscure bug with mine-clearing: if you tell someone to clear mines and put the centerpoint
 	// inside a building, the dozer/worker will just go thru the building to that spot. ick. so if you find that
 	// this clause (below) is problematic, you'll probably have to find another way to fix this mine-clearing bug. (srj)
+#if RETAIL_COMPATIBLE_CRC
 	if (weapon && weapon->isContactWeapon() && !isPathAvailable(&localPos))
+#else
+  // TheSuperHackers @bugfix Stubbjax 23/08/2026 Only find a new position if the target is not within the attack range of the weapon.
+	// This allows contact weapons such as suicide bombs to immediately detonate without first pathing to a nearby position.
+	if (weapon && weapon->isContactWeapon() && !weapon->isWithinAttackRange(getObject(), &localPos) && !isPathAvailable(&localPos))
+#endif
 	{
 		FindPositionOptions fpOptions;
 		fpOptions.minRadius = 0.0f;
@@ -3859,14 +3978,23 @@ void AIUpdateInterface::privateExit( Object *objectToExit, CommandSourceType cmd
 	if (!objectToExit)
 	{
 		objectToExit = us->getContainedBy();
-	}
 
-	if (!objectToExit)
-		return;
+		if (!objectToExit)
+			return;
+	}
+	else
+	{
+		// TheSuperHackers @bugfix Caball009 / Okladnoj 10/08/2026 Don't process invalid exit commands,
+		// because an object should not attempt to exit something it's not contained by.
+#if !RETAIL_COMPATIBLE_CRC
+		const ContainModuleInterface *contain = objectToExit->getContain();
+		if (contain == nullptr || !contain->isContained(us))
+			return;
+#endif
+	}
 
   if ( objectToExit->isDisabledByType( DISABLED_SUBDUED ) )
     return;
-
 
 	// we must go thru this state (rather than calling exitObjectViaDoor directly!),
 	// because a few containers might need to delay to allow
@@ -3888,10 +4016,20 @@ void AIUpdateInterface::privateExitInstantly( Object *objectToExit, CommandSourc
 	if (!objectToExit)
 	{
 		objectToExit = us->getContainedBy();
-	}
 
-	if (!objectToExit)
-		return;
+		if (!objectToExit)
+			return;
+	}
+	else
+	{
+		// TheSuperHackers @bugfix Caball009 / Okladnoj 10/08/2026 Don't process invalid exit commands,
+		// because an object should not attempt to exit something it's not contained by.
+#if !RETAIL_COMPATIBLE_CRC
+		const ContainModuleInterface *contain = objectToExit->getContain();
+		if (contain == nullptr || !contain->isContained(us))
+			return;
+#endif
+	}
 
   if ( objectToExit->isDisabledByType( DISABLED_SUBDUED ) )
     return;
@@ -4092,7 +4230,7 @@ void AIUpdateInterface::privateGuardPosition( const Coord3D *pos, GuardMode guar
 		// Clip to playable area.
 		Region3D r;
 		TheTerrainLogic->getExtent(&r);
-		if (!r.isInRegionNoZ(adjPos))
+		if (!r.containsWithin(adjPos.asCoord2D()))
 			adjPos = TheTerrainLogic->findClosestEdgePoint(&adjPos);
 	}
 	m_locationToGuard = adjPos;
@@ -4570,13 +4708,33 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 		{
 			if( !canAutoAcquireWhileStealthed() )
 			{
-  			const Object *container = obj->getContainedBy();
-  			if( ! (container && container->getContain()->isPassengerAllowedToFire()) )
-  			{
+				//He's stealthed and idle, but if he's garrisoned, then that's a whole different matter....
+				const Object *container = obj->getContainedBy();
+				if( !container )
+				{
+					//Not contained
+					return nullptr;
+				}
+
+#if RTS_GENERALS && RETAIL_COMPATIBLE_CRC
+				// TheSuperHackers @bugfix Caball009 22/09/2026 Return early to prevent a crash.
+				// This is needed when a Tunnel Network with units is transferred to another player and then sold or destroyed.
+				// The units are not properly transferred and are left in an invalid state.
+				if (!container->getContain())
+				{
+					// remove all such units from the tunnel tracker and destroy them
+					TheGameLogic->friend_destroyInTunnelContain(obj);
+
+					return nullptr;
+				}
+#endif
+
+				if( !container->getContain()->isPassengerAllowedToFire() )
+				{
 					// Sorry, stealthed and not allowed to idle fire when stealthed.
 					// Being in a firing container is an exception to this veto.
-  				return nullptr;
-  			}
+					return nullptr;
+				}
 			}
 		}
 	}
@@ -4613,8 +4771,14 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 		m_nextMoodCheckTime = now + checkRate;
 		if (m_randomlyOffsetMoodCheck)
 		{
+#if defined(GENONLINE)
+			// GenOnline @bugfix arcticdolphin 09/12/2026 The random offset keeps the retail base frame steps.
+			const Int halfBaseRate = ConvertFramesToBaseFrames(checkRate) >> 1;
+			m_nextMoodCheckTime = (UnsignedInt)((Int)m_nextMoodCheckTime + ConvertBaseFramesToFrames(GameLogicRandomValue(-halfBaseRate, halfBaseRate)));
+#else
 			Int halfRate = checkRate >> 1;
 			m_nextMoodCheckTime = (UnsignedInt)((Int)m_nextMoodCheckTime + GameLogicRandomValue(-halfRate, halfRate));
+#endif
 			m_randomlyOffsetMoodCheck = FALSE;
 		}
 	}
@@ -4674,9 +4838,9 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 
 	// Instead of shroud affecting the ability to attack, it affects the ability to target.
 	// The same checks apply as the old WeaponSet check (now commented out, search for getShroudedStatus)
-	if( calledByAI
-			&& obj->getControllingPlayer()
-			&& obj->getControllingPlayer()->getPlayerType() == PLAYER_HUMAN
+	if( calledByAI &&
+			obj->getControllingPlayer() &&
+			obj->getControllingPlayer()->getPlayerType() == PLAYER_HUMAN
 		)
 	{
 		flags |= AI::UNFOGGED;
@@ -4788,14 +4952,26 @@ void AIUpdateInterface::evaluateMoraleBonus( Bool inHorde, Bool allowNationalism
 
 	switch (type)
 	{
+#if defined(GENONLINE)
 	case HORDEACTION_HORDE:
 		evaluateNationalismBonusClassic(inHorde, allowNationalism);
 		break;
 
-#if !RETAIL_COMPATIBLE_CRC && defined(GENERALS_ONLINE_ENABLE_CONTROVERSIAL_NON_RETAIL_CHANGES)
+#if !RETAIL_COMPATIBLE_CRC && defined(GENONLINE_ENABLE_CONTROVERSIAL_NON_RETAIL_CHANGES)
 	case HORDEACTION_HORDE_FIXED:
 		evaluateNationalismBonus(inHorde, allowNationalism);
 		break;
+#endif
+#else
+	case HORDEACTION_HORDE:
+		evaluateNationalismBonusClassic(inHorde, allowNationalism);
+		break;
+
+#if !RETAIL_COMPATIBLE_CRC
+	case HORDEACTION_HORDE_FIXED:
+		evaluateNationalismBonus(inHorde, allowNationalism);
+		break;
+#endif
 #endif
 	}
 }
@@ -5369,6 +5545,12 @@ void AIUpdateInterface::loadPostProcess()
 			m_pathfindGoalCell.y = -1;
 			TheAI->pathfinder()->updateGoal(getObject(), &goalPos, getObject()->getLayer());
 		}
+	}
+
+	// TheSuperHackers @bugfix bobtista 11/10/2026 The pathfind queue is not saved, so queue the pending request again.
+	if (m_waitingForPath && m_queueForPathFrame == 0)
+	{
+		TheAI->pathfinder()->queueForPath(getObject()->getID());
 	}
 
 }

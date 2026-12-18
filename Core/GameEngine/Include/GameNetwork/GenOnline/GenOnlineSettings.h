@@ -7,6 +7,7 @@
 #include "GameNetwork/GenOnline/ServiceEndpointPolicy.h"
 #include "GameNetwork/GenOnline/GenOnlineClientOptions.h"
 #include "GameNetwork/GenOnline/GenOnlinePluginRoles.h"
+#include "GameNetwork/GenOnline/GenOnlineLobbyFilter.h"
 
 class GenOnlineSettings
 {
@@ -39,6 +40,10 @@ public:
 		m_Observer_NotificationMilestone = milestone;
 	}
 	void Graphics_SetAdaptiveQuality(bool enabled) { m_Render_AdaptiveQuality = enabled; }
+	void Graphics_SetSuperweaponEffects(bool enabled) { m_Render_SuperweaponEffects = enabled; }
+	void Graphics_SetSunShadows(bool enabled) { m_Render_SunShadows = enabled; }
+	void Graphics_SetFxaa(bool enabled) { m_Render_Fxaa = enabled; }
+	void Graphics_SetSharpen(bool enabled) { m_Render_Sharpen = enabled; }
 	void Chat_SetLifeSeconds(int seconds) { m_Chat_LifeSeconds = std::max<int>(seconds, 10); }
 	void Social_SetFriendComesOnline(bool menus, bool gameplay) { m_Social_Notification_FriendComesOnline_Menus = menus; m_Social_Notification_FriendComesOnline_Gameplay = gameplay; }
 	void Social_SetFriendGoesOffline(bool menus, bool gameplay) { m_Social_Notification_FriendGoesOffline_Menus = menus; m_Social_Notification_FriendGoesOffline_Gameplay = gameplay; }
@@ -91,6 +96,12 @@ public:
 	bool Render_UseBorderless() const { return m_Render_FullscreenMode != "exclusive"; }
 	void Render_SetBorderless(bool borderless) { m_Render_FullscreenMode = borderless ? "borderless" : "exclusive"; }
 	bool Graphics_AdaptiveQuality() const { return m_Render_AdaptiveQuality; }
+	// The bgfx superweapon effects change the look of the original game, so they are off unless the player turns them on.
+	bool Graphics_SuperweaponEffects() const { return m_Render_SuperweaponEffects; }
+	bool Graphics_SunShadows() const { return m_Render_SunShadows; }
+	// D3D9Ex draws the scene with no post filter, so the bgfx FXAA and sharpen passes are off unless the player turns them on.
+	bool Graphics_Fxaa() const { return m_Render_Fxaa; }
+	bool Graphics_Sharpen() const { return m_Render_Sharpen; }
 	bool Graphics_VSync() const { return m_Render_VSync; }
 	void Graphics_SetVSync(bool vsync) { m_Render_VSync = vsync; }
 	int Graphics_GetFPSLimit() const
@@ -120,6 +131,15 @@ public:
 	int Social_CommunicatorX() const { return m_Social_CommunicatorX; }
 	int Social_CommunicatorY() const { return m_Social_CommunicatorY; }
 	void Social_SetCommunicatorPosition(int x, int y);
+	// The order of the conversation list: 0 newest activity first, 1 online players first, 2 by name.
+	int Social_ConversationSort() const { return m_Social_ConversationSort; }
+	void Social_SetConversationSort(int sort);
+	// The lobby dock layout as JSON text, empty while the player never changed it.
+	const std::string& Lobby_Layout() const { return m_Lobby_Layout; }
+	void Lobby_SetLayout(const std::string& layout);
+	// The Filters menu toggles over the custom game list.
+	const GenOnlineLobbyFilter& Lobby_Filter() const { return m_Lobby_Filter; }
+	void Lobby_SetFilter(const GenOnlineLobbyFilter& filter);
 
 
 	// Debug mode turns on verbose logs and full crash dumps.
@@ -150,6 +170,8 @@ public:
 			Save();
 		}
 	}
+	// Whether staff read a translated chat line in English with the original in its tooltip, off by default.
+	bool Chat_ReplaceWithTranslation() const { return m_Chat_ReplaceWithTranslation; }
 	void Chat_SetShowClanTags(bool show)
 	{
 		if (show != m_Chat_ShowClanTags)
@@ -216,6 +238,10 @@ private:
 
 	bool m_Render_LimitFramerate = true;
 	bool m_Render_AdaptiveQuality = true;
+	bool m_Render_SuperweaponEffects = false;
+	bool m_Render_SunShadows = false;
+	bool m_Render_Fxaa = false;
+	bool m_Render_Sharpen = false;
 	bool m_Render_VSync = GenOnlineClientOptions::VSyncDefault;
 	int m_Render_FramerateLimit_FPSVal = 60;
 	std::string m_Render_Backend = "d3d9ex";
@@ -223,6 +249,7 @@ private:
 	int m_Chat_LifeSeconds = 30;
 	GenOnlineChatFilterList::Level m_Chat_FilterLevel = GenOnlineChatFilterList::Level::Standard;
 	bool m_Chat_ShowStaffBadges = true;
+	bool m_Chat_ReplaceWithTranslation = false;
 	bool m_Chat_ShowClanTags = true;
 
 	bool m_Social_Notification_FriendComesOnline_Menus = true;
@@ -236,6 +263,9 @@ private:
 	std::string m_Social_PresenceStatus = "online";
 	int m_Social_CommunicatorX = -1;
 	int m_Social_CommunicatorY = -1;
+	int m_Social_ConversationSort = 0;
+	std::string m_Lobby_Layout;
+	GenOnlineLobbyFilter m_Lobby_Filter;
 
 	std::set<std::string> m_Maps_Favourites;
 

@@ -21,6 +21,10 @@
 // Fetches the GeneralsOnline game data this device needs to play against PC
 // players, so that playing online needs no PC at all.
 //
+// GeneralsX @tweak Flux Build 12/12/2026 2.0 personal NOTE: the INI numbers in the comment below (4272612339, 2180732466) are
+// from the old GeneralsOnline service, hashed byte-swapped (retail-compatible CRC). With XferCRC raw, as GeneralsOnline's
+// 2026.12.2 client, the current values are 0xDDF31B10 (retail alone), 0xDEEC32F5 (retail + GO pack) and 0xDFA98234 (+ patch
+// 1.0.1); see GenOnlineDefines.h.
 // Two things live outside the retail game and are not optional online. The
 // community data patch is an INI archive the PC client mounts on every launch
 // (ArchiveFileSystem::loadMods), and it moves the INI checksum every lobby is
@@ -202,30 +206,20 @@ final class DataPackInstaller {
         return communityPatchFile().isFile() ? version : null;
     }
 
-    // GeneralsX @bugfix Flux Build 11/12/2026 2.0 beta: the PC GeneralsOnline release ships no community patch, so the
-    // engine keeps it off unless this marker exists (ArchiveFileSystem::loadMods); otherwise PC rooms see "modified INI".
-    static final String ENABLE_MARKER = "gx_community_patch_on.txt";
+    // GeneralsX @bugfix Flux Build 11/12/2026 2.0: the community patch is on by default again (as up to 1.5), so a
+    // phone with the patch reports the INI checksum of PC GeneralsOnline with Community Patch 1.0.1. Only the disable
+    // marker turns it off (ArchiveFileSystem::loadMods). The 2.0 beta opt-in marker is removed when the switch is used.
+    private static final String LEGACY_ENABLE_MARKER = "gx_community_patch_on.txt";
 
     static boolean isEnabled() {
-        return new File(userDataDir(), ENABLE_MARKER).isFile();
+        return !new File(userDataDir(), DISABLE_MARKER).exists();
     }
 
     /** Returns true if the state now matches what was asked for. */
     static boolean setEnabled(Context ctx, boolean enabled) {
-        File on = new File(userDataDir(), ENABLE_MARKER);
-        try {
-            File parent = on.getParentFile();
-            if (parent != null && !parent.isDirectory()) parent.mkdirs();
-            if (enabled) {
-                try (FileWriter out = new FileWriter(on)) {
-                    out.write("The community data patch is used while this file exists (offline and LAN only: PC rooms refuse it).\n");
-                }
-            } else if (on.exists() && !on.delete()) {
-                return false;
-            }
-        } catch (IOException e) {
-            NetworkTrace.write(ctx, "[datapack] could not switch: " + e);
-            return false;
+        File legacy = new File(userDataDir(), LEGACY_ENABLE_MARKER);
+        if (legacy.exists() && !legacy.delete()) {
+            NetworkTrace.write(ctx, "[datapack] could not remove " + LEGACY_ENABLE_MARKER);
         }
         File marker = new File(userDataDir(), DISABLE_MARKER);
         if (enabled) {
@@ -239,7 +233,7 @@ final class DataPackInstaller {
                 parent.mkdirs();
             }
             try (FileWriter out = new FileWriter(marker)) {
-                out.write("The community data patch is disabled while this file exists.\n");
+                out.write("The community data patch is switched off while this file exists (for example to play a mod offline).\n");
             }
             NetworkTrace.write(ctx, "[datapack] community patch disabled");
             return true;
@@ -344,8 +338,17 @@ final class DataPackInstaller {
 
         File root = userDataDir();
         int removed = 0;
+        // GeneralsX @bugfix Flux Build 13/12/2026 The list names the patch this installer wrote, but the file there may
+        // since have been replaced by community patch 1.0.1, which this download did not install: that one stays.
+        // Blocking (hashes the patch once); onDeleteDataPacks calls this off the UI thread.
+        final boolean keepPatch = GoLauncherState.hasPcRoomPatch(ctx);
+        final File patch = communityPatchFile();
         for (String relative : installed) {
             File victim = new File(root, relative);
+            if (keepPatch && victim.getAbsolutePath().equals(patch.getAbsolutePath())) {
+                NetworkTrace.write(ctx, "[datapack] kept community patch 1.0.1");
+                continue;
+            }
             if (victim.isFile() && victim.delete()) {
                 removed++;
             }
@@ -452,6 +455,12 @@ final class DataPackInstaller {
     static final Object INSTALL_LOCK = new Object();
 
     static Result install(Context ctx, Progress progress) {
+        // GeneralsX @bugfix Flux Build 13/12/2026 This package is older than GeneralsOnline Community Patch 1.0.1, the
+        // file PC rooms are hashed with, and installing it replaced that file. Never over 1.0.1 (GoLauncherState).
+        if (GoLauncherState.hasPcRoomPatch(ctx)) {
+            NetworkTrace.write(ctx, "[datapack] old package not installed: community patch 1.0.1 is in place");
+            return Result.failure("community patch 1.0.1 is installed and is kept");
+        }
         synchronized (INSTALL_LOCK) {
             return installLocked(ctx, progress);
         }

@@ -64,10 +64,31 @@ inline const wchar_t* getExtension(const wchar_t* path)
 }
 
 // GeneralsX @build Flux Build 05/12/2026 GO port: helpers from TheSuperHackers' newer PathUtil.h that GeneralsOnline calls.
+inline Char getNativePathSeparator()
+{
+#ifdef _WIN32
+	return '\\';
+#else
+	return '/';
+#endif
+}
+
 // Returns true for either separator. Game data paths carry '\\' on every platform.
 template <typename T> Bool isPathSeparator(T ch)
 {
 	return ch == '/' || ch == '\\';
+}
+
+// Copies a game-data path using native separators. Output needs strlen(path) + 1 bytes.
+inline void normalizePathSeparators(char* output, const char* path)
+{
+	const char separator = getNativePathSeparator();
+	while (*path)
+	{
+		*output++ = isPathSeparator(*path) ? separator : *path;
+		++path;
+	}
+	*output = 0;
 }
 
 // Returns a pointer to the last path separator of the given path.

@@ -34,8 +34,11 @@ namespace GenOnlineRealtime
 
 constexpr char RECORD_SEPARATOR = '\x1E';
 
-// The hub rejects larger records, so the client applies the same limit to records it receives.
-constexpr size_t MAX_RECORD_BYTES = 64 * 1024;
+// GeneralsX @bugfix Flux Build 11/12/2026 2.0 "connection lost" right after entering the lobby. The hub's 64 KB limit
+// is on records it receives; the lobby list it sends back (WatchLobbyList) went past 64 KB on a busy evening, and the
+// client treated that as a protocol error and signed the player out. GO's client v2026.12 split the two limits
+// (MAX_RECEIVED_RECORD_BYTES, 128 KB). Flux keeps more room, 1 MB: the limit only guards memory against a broken stream.
+constexpr size_t MAX_RECEIVED_RECORD_BYTES = 1024 * 1024;
 
 constexpr int PING_INTERVAL_MS = 15000;
 constexpr int SERVER_TIMEOUT_MS = 30000;
@@ -192,17 +195,17 @@ inline std::string SerializePing()
 class RecordSplitter
 {
 public:
-	// Returns false when the pending record grows past MAX_RECORD_BYTES.
+	// Returns false when the pending record grows past MAX_RECEIVED_RECORD_BYTES.
 	bool Append(const char* data, size_t length)
 	{
 		m_buffer.append(data, length);
 		size_t lastSeparator = m_buffer.rfind(RECORD_SEPARATOR);
 		size_t tailStart = lastSeparator == std::string::npos ? 0 : lastSeparator + 1;
-		return m_buffer.size() - tailStart <= MAX_RECORD_BYTES;
+		return m_buffer.size() - tailStart <= MAX_RECEIVED_RECORD_BYTES;
 	}
 
 	// Returns the next complete record without its separator. The caller treats a record larger
-	// than MAX_RECORD_BYTES as a protocol error.
+	// than MAX_RECEIVED_RECORD_BYTES as a protocol error.
 	bool Next(std::string& record)
 	{
 		size_t separator = m_buffer.find(RECORD_SEPARATOR);

@@ -35,7 +35,12 @@
 #include "Common/crc.h"
 #include "Common/GXCrcStream.h"
 #include "Common/Snapshot.h"
+// GeneralsX @bugfix Flux Build 12/12/2026 2.0 personal: as GeneralsOnline's own XferCRC (genonline-client 042e732f0c) --
+// the words are byte-swapped only with RETAIL_COMPATIBLE_CRC. GENONLINE builds have it 0, so the PC client hashes the
+// words raw and reports DFA98234 for retail + GO pack + Community Patch 1.0.1; this port swapped them always (92FB2073).
+#if RETAIL_COMPATIBLE_CRC
 #include "Utility/endian_compat.h"
+#endif
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -96,7 +101,11 @@ void XferCRC::endBlock()
 void XferCRC::addCRC( UnsignedInt val )
 {
 
+#if RETAIL_COMPATIBLE_CRC
 	const UnsignedInt word = htobe(val);
+#else
+	const UnsignedInt word = val;
+#endif
 	m_crc = (m_crc << 1) + word + ((m_crc >> 31) & 0x01);
 
 	if (m_gxCapture)
@@ -172,7 +181,11 @@ void XferCRC::skip( Int dataSize )
 UnsignedInt XferCRC::getCRC()
 {
 
+#if RETAIL_COMPATIBLE_CRC
 	return htobe(m_crc);
+#else
+	return m_crc;
+#endif
 
 }
 

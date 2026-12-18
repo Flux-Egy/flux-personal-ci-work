@@ -61,7 +61,12 @@ enum
 	GADGET_SIZE			= 16,
 	HORIZONTAL_SLIDER_THUMB_WIDTH = 13,
 	HORIZONTAL_SLIDER_THUMB_HEIGHT = 16,
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 Feedback and sanction notes are longer than one chat line, and a field still keeps the length its layout asks for.
+	ENTRY_TEXT_LEN	= 1024,
+#else
 	ENTRY_TEXT_LEN	= 256,
+#endif
 	STATIC_TEXT_LEN = 256,
 
 };
@@ -308,6 +313,7 @@ typedef struct _EntryData
 	Bool completionEnabled;					// If TRUE Tab sends GEM_TAB_COMPLETE to the owner
 	DisplayString *completionHint;	// Grey suffix drawn after the text
 	const Image *prefixImage;				// Icon drawn before the text at the height of the text
+	DisplayString *prefixText;			// Fixed text drawn before the text, nullptr when there is none
 	Int scrollOffset;								// Pixels of text hidden past the left edge of the field
 	Int layoutTextLeft;							// Screen X the last draw gave the first character
 	Int layoutTextWidth;						// Pixels of text the last draw had room for

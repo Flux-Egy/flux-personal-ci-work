@@ -201,9 +201,9 @@ Bool LocalFile::open( const Char *filename, Int access, size_t bufferSize )
 	}
 
 #if defined(GENONLINE) && defined(_WIN32)
-	// GenOnline @feature arcticdolphin 21/11/2026 The replay is locked while the game writes it
-	if (m_access & EXCLUSIVE)
-		m_file = _fsopen(filename, mode, _SH_DENYRW);
+	// GenOnline @bugfix arcticdolphin 12/12/2026 A program that reads the last replay, such as a backup or a virus scan, does not stop the game from opening it
+	if (m_access & DENYWRITE)
+		m_file = _fsopen(filename, mode, _SH_DENYWR);
 	else
 #endif
 	m_file = fopen(filename, mode);
@@ -385,8 +385,9 @@ Int LocalFile::readChar()
 
 	Int ret = read( &character, sizeof(character) );
 
+	// GenOnline @fix bobtista 14/10/2026 Return the byte as unsigned so 0xFF is not mistaken for EOF.
 	if (ret == sizeof(character))
-		return (Int)character;
+		return (Int)(UnsignedByte)character;
 
 	return EOF;
 }
@@ -397,12 +398,21 @@ Int LocalFile::readChar()
 
 Int LocalFile::readWideChar()
 {
+#ifdef _WIN32
 	WideChar character = L'\0';
 
 	Int ret = read( &character, sizeof(character) );
 
 	if (ret == sizeof(character))
+		return (Int)(intptr_t)character;
+#else
+	UnsignedShort character = 0;
+
+	Int ret = read( &character, sizeof(character) );
+
+	if (ret == sizeof(character))
 		return (Int)character;
+#endif
 
 	return WEOF;
 }
@@ -456,7 +466,14 @@ Int LocalFile::writeFormat( const WideChar* format, ... )
 	formatted.format_va(format, args);
 	va_end(args);
 
+#ifdef _WIN32
 	return write(formatted.str(), formatted.getLength() * sizeof(WideChar));
+#else
+	std::vector<UnsignedShort> diskBuffer(static_cast<size_t>(formatted.getLength()));
+	for (Int i = 0; i < formatted.getLength(); ++i)
+		diskBuffer[static_cast<size_t>(i)] = static_cast<UnsignedShort>(formatted.getCharAt(i));
+	return write(diskBuffer.data(), diskBuffer.size() * sizeof(UnsignedShort));
+#endif
 }
 
 //=================================================================
@@ -467,6 +484,7 @@ Int LocalFile::writeFormat( const WideChar* format, ... )
 // NOTE: Original code returns pointer value (bizarre!), but needed for compatibility
 Int LocalFile::writeChar( const Char* character )
 {
+	// GenOnline @fix bobtista 14/10/2026 Return the character written instead of its address.
 	if ( write( character, sizeof(Char) ) == sizeof(Char) ) {
 		return static_cast<Int>(reinterpret_cast<uintptr_t>(character));
 	}
@@ -482,9 +500,17 @@ Int LocalFile::writeChar( const Char* character )
 // NOTE: Original code returns pointer value (bizarre!), but needed for compatibility
 Int LocalFile::writeChar( const WideChar* character )
 {
+	// GenOnline @fix bobtista 14/10/2026 Return the character written instead of its address.
+#ifdef _WIN32
 	if ( write( character, sizeof(WideChar) ) == sizeof(WideChar) ) {
 		return static_cast<Int>(reinterpret_cast<uintptr_t>(character));
 	}
+#else
+	UnsignedShort diskCharacter = (UnsignedShort)(*character);
+	if ( write( &diskCharacter, sizeof(diskCharacter) ) == sizeof(diskCharacter) ) {
+		return (Int)diskCharacter;
+	}
+#endif
 
 	return WEOF;
 }

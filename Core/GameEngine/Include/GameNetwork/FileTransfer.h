@@ -49,11 +49,21 @@ Bool CanSendMapFile( AsciiString path );
 AsciiString GetExtensionFromFile( AsciiString fname );
 AsciiString GetBaseFileFromFile( AsciiString fname );
 AsciiString GetPreviewFromMap( AsciiString path );
-AsciiString GetINIFromMap( AsciiString path );
-AsciiString GetStrFileFromMap( AsciiString path );
-AsciiString GetSoloINIFromMap( AsciiString path );
-AsciiString GetAssetUsageFromMap( AsciiString path );
-AsciiString GetReadmeFromMap( AsciiString path );
+AsciiString GetINIFromMap( const AsciiString &path );
+AsciiString GetStrFileFromMap( const AsciiString &path );
+AsciiString GetSoloINIFromMap( const AsciiString &path );
+AsciiString GetAssetUsageFromMap( const AsciiString &path );
+AsciiString GetReadmeFromMap( const AsciiString &path );
+#if defined(GENONLINE)
+AsciiString GetArchiveFromMap( const AsciiString &path );
+#endif
 
 // The meat of file (map) transfers
 Bool DoAnyMapTransfers(GameInfo *game);
+
+// GeneralsX @bugfix Flux Build 11/12/2026 2.0 map transfer: Flux up to 1.4.5 sent every game packet as a reliable
+// GameNetworkingSockets message, and the map transfer worked there. The 2.0 GO service runs matches in datagram mode,
+// where GNS may drop the burst of map pieces on a weak link and only the game layer repairs the loss, so the transfer
+// stalled. While a map transfer of an online game runs, game packets go reliable again; the match itself stays in
+// datagram mode.
+Bool IsMapTransferOnReliableLink();

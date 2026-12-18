@@ -122,6 +122,9 @@
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetworkInterface.h"
+#if defined(GENONLINE)
+#include "GameNetwork/GenOnline/GenOnlineMapArchive.h"
+#endif
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #if defined(GENONLINE)
 // GeneralsX @feature Flux Build 05/12/2026 GO port: GeneralsOnline's game hooks (online game info, synced start, CRC mismatch, leaving) and stats events.
@@ -972,7 +975,8 @@ static void populateRandomStartPosition( GameInfo *game )
 				{
 					Coord3D p1 = c1->second;
 					Coord3D p2 = c2->second;
-					startSpotDistance[i][j] = sqrt( sqr(p1.x-p2.x) + sqr(p1.y-p2.y) );
+					// GeneralsX @bugfix Flux Build 12/12/2026 GO 12.3 sim port (startNewGame): WWMath::Sqrt as GeneralsOnline 12.3.
+					startSpotDistance[i][j] = WWMath::Sqrt( sqr(p1.x-p2.x) + sqr(p1.y-p2.y) );
 				}
 			}
 			else
@@ -1110,6 +1114,10 @@ static void populateRandomStartPosition( GameInfo *game )
 
 		//choose a starting position
 		Int team = slot->getTeamNumber();
+		// GenOnline @bugfix arcticdolphin 24/11/2026 A team outside the team table counts as no team so a bad lobby value cannot write past teamPosIdx.
+		// GeneralsX @bugfix Flux Build 12/12/2026 GO 12.3 sim port (startNewGame): GeneralsOnline 12.3's guard.
+		if (team < 0 || team >= MAX_SLOTS)
+			team = -1;
 		if( !hasStartSpotBeenPicked )
 		{	// We're the first real spot.  Pick randomly.
 			while (posIdx == -1)
@@ -1710,7 +1718,10 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 			d.setInt(TheKey_multiplayerStartIndex, slot->getStartPos());
 //			d.setBool(TheKey_multiplayerIsLocal, slot->isLocalPlayer());
 //			d.setBool(TheKey_multiplayerIsLocal, slot->getIP() == game->getLocalIP());
-			d.setBool(TheKey_multiplayerIsLocal, slot->isHuman() && (slot->getName().compare(TheGameInfo->getSlot(TheGameInfo->getLocalSlotNum())->getName().str()) == 0));
+			// GeneralsX @bugfix Flux Build 12/12/2026 GO 12.3 sim port (startNewGame): the local player is the human in the local slot, as
+			// GeneralsOnline 12.3 decides it; matching by name broke on equal names and needed a local slot (a replay can have -1).
+			const Bool isLocalPlayer = slot->isHuman() && i == TheGameInfo->getLocalSlotNum();
+			d.setBool(TheKey_multiplayerIsLocal, isLocalPlayer);
 
 /*
 			if (slot->getIP() == game->getLocalIP())
@@ -1731,9 +1742,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 				}
 			}
 
-			AsciiString slotNameAscii;
-			slotNameAscii.translate(slot->getName());
-			if (slot->isHuman() && TheGameInfo->getSlotNum(slotNameAscii) == TheGameInfo->getLocalSlotNum()) {
+			if (isLocalPlayer)
+			{
 				localSlot = i;
 			}
 			TheSidesList->addSide(&d);
@@ -2392,6 +2402,13 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 		DEBUG_LOG(("Failed to find initial camera position waypoint %s", startingCamName.str()));
 	}
 
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 A skirmish or LAN match takes the camera height its setup chose, as an online match takes the height of its lobby.
+	if (m_gameMode == GAME_SKIRMISH || m_gameMode == GAME_LAN)
+	{
+		TheTacticalView->setDefaultView(DEG_TO_RADF(TheGlobalData->m_cameraPitch), DEG_TO_RADF(TheGlobalData->m_cameraYaw), 1.0f, false);
+	}
+#endif
 	// Set up the camera height based on the map height & globalData.
 	TheTacticalView->initHeightForMap();
 	TheTacticalView->setAngleToDefault();
@@ -2833,6 +2850,11 @@ void GameLogic::loadMapINI( AsciiString mapName )
 	*extension = 0;
 
 
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 15/12/2026 The archive of the map is mounted before its map.ini names files of it.
+	GenOnlineMapArchive::Mount(filename);
+
+#endif
 	char fullFledgeFilename[_MAX_PATH];
 	snprintf(fullFledgeFilename, ARRAY_SIZE(fullFledgeFilename), "%s\\map.ini", filename);
 	if (TheFileSystem->doesFileExist(fullFledgeFilename)) {
@@ -2882,7 +2904,7 @@ void GameLogic::processDestroyList()
 {
 	//USE_PERF_TIMER(processDestroyList)
 
-#if RTS_ZEROHOUR && RETAIL_COMPATIBLE_CRC
+#if RTS_ZEROHOUR && RETAIL_COMPATIBLE_PATHFINDING
 	// TheSuperHackers @info Set m_classifyFenceZeroInit to true for the first object. It's set to false when this function exits.
 	// Pathfinder::classifyFence may be called indirectly from Object::~Object.
 	TheAI->pathfinder()->m_classifyFenceZeroInit = !m_objectsToDestroy.empty();
@@ -2947,7 +2969,7 @@ void GameLogic::processDestroyList()
 
 		Object::friend_deleteInstance(currentObject);//actual delete
 
-#if RTS_ZEROHOUR && RETAIL_COMPATIBLE_CRC
+#if RTS_ZEROHOUR && RETAIL_COMPATIBLE_PATHFINDING
 		TheAI->pathfinder()->m_classifyFenceZeroInit = false;
 #endif
 	}
@@ -4391,13 +4413,7 @@ void GameLogic::update()
 		Total_Load_3D_Assets=0;
 	#endif
 
-#ifdef RTS_PROFILE_LEGACY
-    Profile::StartRange("map_load");
-#endif
 		startNewGame( FALSE );
-#ifdef RTS_PROFILE_LEGACY
-    Profile::StopRange("map_load");
-#endif
 		m_startNewGame = FALSE;
 #if defined(GENONLINE)
 		// GeneralsX @feature Flux Build 05/12/2026 GO port: players are fully set up now, nothing happens for the shell map (GO's live data).
@@ -4457,8 +4473,18 @@ void GameLogic::update()
 	// would be getting the CRC anyway, so replays can get the CRCs from the exact instant in time as the original.
 	Bool isMPGameOrReplay = (TheRecorder && TheRecorder->isMultiplayer() && getGameMode() != GAME_SHELL && getGameMode() != GAME_NONE);
 	Bool isSoloGameOrReplay = (TheRecorder && !TheRecorder->isMultiplayer() && getGameMode() != GAME_SHELL && getGameMode() != GAME_NONE);
-	// GeneralsX @bugfix Flux Build 05/12/2026 GO port: as GeneralsOnline, a CRC interval of 0 means no CRC instead of a division by zero.
-	Bool generateForMP = (isMPGameOrReplay && TheGameInfo->getCRCInterval() > 0 && (m_frame % TheGameInfo->getCRCInterval()) == 0);
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The game info can be gone on the last frames of a multiplayer game, which then make no CRC.
+	Bool generateForMP = (isMPGameOrReplay && TheGameInfo != nullptr && TheGameInfo->getCRCInterval() > 0 && (m_frame % TheGameInfo->getCRCInterval()) == 0);
+#else
+	Bool generateForMP = (isMPGameOrReplay && (m_frame % TheGameInfo->getCRCInterval()) == 0);
+#endif
+#if RETAIL_COMPATIBLE_CRC
+	// TheSuperHackers @info The local player of a network game only goes in game on logic frame 1.
+	// Retail clients therefore never sent the CRC of logic frame 0, and their replays do not contain it.
+	if (generateForMP && m_frame == 0 && (TheRecorder->getGameMode() == GAME_LAN || TheRecorder->getGameMode() == GAME_INTERNET))
+		generateForMP = FALSE;
+#endif
 #ifdef DEBUG_CRC
 	Bool generateForSolo = isSoloGameOrReplay && ((m_frame && (m_frame%100 == 0)) ||
 		(getFrame() >= TheCRCFirstFrameToLog && getFrame() < TheCRCLastFrameToLog && ((m_frame % REPLAY_CRC_INTERVAL) == 0)));

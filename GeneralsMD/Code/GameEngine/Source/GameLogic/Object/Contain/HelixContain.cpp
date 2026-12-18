@@ -39,6 +39,7 @@
 #include "Common/ThingFactory.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
+#include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/HelixContain.h"
 #include "GameLogic/Object.h"
@@ -246,17 +247,16 @@ void HelixContain::addToContainList( Object *obj )
 {
   if ( obj->isKindOf( KINDOF_PORTABLE_STRUCTURE ) && m_portableStructureID == INVALID_ID)
   {
-    Object *portable = getPortableStructure();
-    if ( portable )
-      TheGameLogic->destroyObject( portable );
-
     m_portableStructureID = obj->getID();
     obj->friend_setContainedBy( getObject() );//fool portable into thinking my object is his container
 
-
+    DEBUG_ASSERTCRASH(getObject() == nullptr || !getObject()->isDestroyed(),
+      ("HelixContain::addToContainList - Adding to a destroyed container"));
   }
   else
-		TransportContain::addToContainList( obj );
+  {
+    TransportContain::addToContainList( obj );
+  }
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -264,17 +264,22 @@ void HelixContain::addToContain( Object *obj )
 {
   if ( obj->isKindOf( KINDOF_PORTABLE_STRUCTURE ) && m_portableStructureID == INVALID_ID)
   {
-    Object *portable = getPortableStructure();
-    if ( portable )
-      TheGameLogic->destroyObject( portable );
-
     m_portableStructureID = obj->getID();
     obj->friend_setContainedBy( getObject() );//fool portable into thinking my object is his container
 
+#if !(RETAIL_COMPATIBLE_CRC || PRESERVE_NO_XP_FROM_HELIX_ATTACHMENT_KILLS)
+    // TheSuperHackers @bugfix arcticdolphin 13/09/2026 Portable structures bypass onContaining(), so route their kill experience to the Helix here.
+    if ( obj->getExperienceTracker() )
+      obj->getExperienceTracker()->setExperienceSink( getObject()->getID() );
+#endif
 
+    DEBUG_ASSERTCRASH(getObject() == nullptr || !getObject()->isDestroyed(),
+      ("HelixContain::addToContain - Adding to a destroyed container"));
   }
   else
-		TransportContain::addToContain( obj );
+  {
+    TransportContain::addToContain( obj );
+  }
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -282,23 +287,16 @@ void HelixContain::removeFromContain( Object *obj, Bool exposeStealthUnits )
 {
   if ( obj->isKindOf( KINDOF_PORTABLE_STRUCTURE ) && obj->getID() == m_portableStructureID )
 	{
-    Object *portable = getPortableStructure();
-    if ( portable )
-    {
-      // GeneralsX @bugfix Android port 20/09/2026 Stripping the client's
-      // #if RETAIL_COMPATIBLE_CRC / #else / #endif here took the braces and the
-      // body with it, leaving a brace-less `if` guarding only the assignment
-      // below and no call at all. So the portable structure kept a dangling
-      // m_containedBy, and m_containedByFrame was never cleared -- and
-      // m_containedByFrame is hashed by Object::crc (Object.cpp:4328), so the
-      // two sides disagreed about the checksum from the moment a Helix dropped
-      // its portable structure. The client takes the #else arm, since
-      // RETAIL_COMPATIBLE_CRC is 0 on both sides.
-      portable->friend_setContainedBy(nullptr);
+#if !RETAIL_COMPATIBLE_CRC
+    obj->friend_setContainedBy(nullptr);
+#endif
 
-      m_portableStructureID = INVALID_ID;
-      //portable->kill();
-    }
+#if !(RETAIL_COMPATIBLE_CRC || PRESERVE_NO_XP_FROM_HELIX_ATTACHMENT_KILLS)
+    if ( obj->getExperienceTracker() )
+      obj->getExperienceTracker()->setExperienceSink( INVALID_ID );
+#endif
+
+    m_portableStructureID = INVALID_ID;
   }
   else
   {
@@ -334,12 +332,8 @@ const Object *HelixContain::friend_getRider() const
 //-------------------------------------------------------------------------------------------------
 Bool HelixContain::isEnclosingContainerFor( const Object *obj ) const
 {
-  if ( m_portableStructureID == obj->getID() )
-  {
-    const Object *portableAsRider = TheGameLogic->findObjectByID( m_portableStructureID );
-    if ( portableAsRider == obj )
-      return FALSE;
-  }
+  if ( m_portableStructureID != INVALID_ID && m_portableStructureID == obj->getID() )
+    return FALSE;
 
 
   return TransportContain::isEnclosingContainerFor( obj );

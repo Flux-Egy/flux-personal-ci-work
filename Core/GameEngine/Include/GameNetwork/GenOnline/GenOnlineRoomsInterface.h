@@ -271,6 +271,9 @@ public:
 
 	int GetCurrentRoomIndex() const { return m_CurrentRoomIndex; }
 	std::optional<int> GetEffectiveRoomID() const { return m_EffectiveRoomID; }
+	// The room of the last channel list, or null when the list no longer holds it.
+	const GenOnlineRealtime::ChannelInfo* GetRealtimeChannel(int roomID) const;
+	const std::vector<GenOnlineRealtime::ChannelInfo>& GetRealtimeChannels() const { return m_vecRealtimeChannels; }
 
 	// The realtime hub sends the rooms with Ready and the members as events.
 	void SetRealtimeRooms(const std::vector<GenOnlineRealtime::ChannelInfo>& rooms);
@@ -283,6 +286,8 @@ public:
 	void OnRealtimeRoomMessage(const GenOnlineRealtime::ChatMessage& message);
 	void OnRealtimeChannelHistory(const GenOnlineRealtime::ChannelHistoryEvent& event);
 	void OnRealtimeMessageDelete(const GenOnlineRealtime::MessageDeleteEvent& event);
+	// With chat.replace_with_translation the shown line of the message reads its English text.
+	void OnRealtimeMessageTranslation(const GenOnlineRealtime::MessageTranslationEvent& event);
 	// A message in a channel the session is not in mentioned the user. The notice goes to the chat the player looks at.
 	void OnRealtimeMentionCreate(const GenOnlineRealtime::MentionCreateEvent& event);
 	void OnRealtimeNameChanged(const std::string& strOldName, const std::string& strNewName);

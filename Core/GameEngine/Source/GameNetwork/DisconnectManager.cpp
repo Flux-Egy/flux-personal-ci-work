@@ -34,6 +34,11 @@
 #include "GameNetwork/networkutil.h"
 #include "GameNetwork/GameSpy/PingThread.h"
 #include "GameNetwork/GameSpy/GSConfig.h"
+#if defined(GENONLINE)
+#include "../GenOnlineInclude.h"
+#include "GameNetwork/GenOnline/GenOnlineMatchEvents.h"
+#include "GameNetwork/GenOnline/LeaveOrder.h"
+#endif
 
 #if defined(GENONLINE)
 #if !RETAIL_COMPATIBLE_NETWORKING
@@ -578,6 +583,7 @@ void DisconnectManager::processDisconnectPlayer(NetCommandMsg *msg, ConnectionMa
 	// a router being removed may have timed out on the sender first, so the next router in line can remove it
 	if ((Int)msg->getPlayerID() != getActingPacketRouterSlot(conMgr, slot)) {
 		DEBUG_LOG(("DisconnectManager::processDisconnectPlayer - player %d is not the acting packet router, removal of player %d held", msg->getPlayerID(), slot));
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[DISCONNECT] removal of slot %d from slot %d held until that slot is the acting packet router", slot, msg->getPlayerID());
 		// the removal of a router ahead of the sender can still be on its way, so this one waits for it
 		if (slot < MAX_SLOTS) {
 			m_heldRemovalFrom[slot] = (Int)msg->getPlayerID();
@@ -784,6 +790,10 @@ void DisconnectManager::processDisconnectScreenOff(NetCommandMsg *msg, Connectio
 void DisconnectManager::applyDisconnectVote(Int slot, UnsignedInt frame, Int fromSlot, ConnectionManager *conMgr) {
 	m_playerVotes[slot][fromSlot].vote = TRUE;
 	m_playerVotes[slot][fromSlot].frame = frame;
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 14/12/2026 The service hears every vote this client counted.
+	GenOnlineNoteDisconnectVote(fromSlot, slot, frame);
+#endif
 	Int numVotes = countVotesForPlayer(slot);
 	DEBUG_LOG(("DisconnectManager::applyDisconnectVote - added a vote to disconnect slot %d, from slot %d, for frame %d, current votes are %d", slot, fromSlot, frame, numVotes));
 	fprintf(stderr, "[GX-DISC] vote to disconnect slot %d from slot %d (frame %u, %d vote(s))\n", slot, fromSlot, frame, numVotes);
@@ -811,6 +821,10 @@ void DisconnectManager::allCommandsReady(UnsignedInt frame, ConnectionManager *c
 #endif
 		if (m_disconnectState != DISCONNECTSTATETYPE_SCREENOFF) {
 			DEBUG_LOG(("DisconnectManager::allCommandsReady - setting screen state to off."));
+#if defined(GENONLINE)
+			// GenOnline @tweak arcticdolphin 09/12/2026 Support logs name the stalled frames and removed slots.
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[DISCONNECT] screen off at frame %u after %lld ms", frame, (long long)(timeGetTime() - m_timeOfDisconnectScreenOn));
+#endif
 #if defined(GENONLINE)
 #if !RETAIL_COMPATIBLE_NETWORKING
 			// no removal: a stall on the next frame brings the screen back soon
@@ -967,6 +981,10 @@ void DisconnectManager::turnOnScreen(ConnectionManager *conMgr) {
 		s_gxDiscLogged[i] = FALSE;
 	fprintf(stderr, "[GX-DISC] disconnect screen on at frame %u: a player's commands for the frame are late\n",
 		TheGameLogic->getFrame());
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 09/12/2026 Support logs name the stalled frames and removed slots.
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[DISCONNECT] screen on at frame %u", TheGameLogic->getFrame());
+#endif
 }
 
 void DisconnectManager::disconnectPlayer(Int slot, ConnectionManager *conMgr) {
@@ -979,10 +997,29 @@ void DisconnectManager::disconnectPlayer(Int slot, ConnectionManager *conMgr) {
 	if (slot >= 0 && slot < MAX_SLOTS)
 		fprintf(stderr, "[GX-DISC] disconnecting slot %d (%s) at frame %u (local slot %d)\n", slot,
 			gxDiscName(conMgr, slot).str(), TheGameLogic->getFrame(), conMgr->getLocalPlayerID());
+#if defined(GENONLINE)
+	// GenOnline @tweak arcticdolphin 09/12/2026 Support logs name the stalled frames and removed slots.
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[DISCONNECT] removing slot %d on frame %u", slot, TheGameLogic->getFrame());
+#endif
 	DEBUG_ASSERTCRASH((slot >= 0) && (slot < MAX_SLOTS), ("Attempting to disconnect an invalid slot number"));
 	if ((slot < 0) || (slot >= (MAX_SLOTS))) {
 		return;
 	}
+
+#if defined(GENONLINE)
+	// GenOnline @feature arcticdolphin 14/12/2026 The service hears who was removed and why, which only the local log held.
+	{
+		const Int seenSlot = translatedSlotPosition(slot, conMgr->getLocalPlayerID());
+		const Bool seen = seenSlot != -1;
+		Bool ownLeave = FALSE;
+		Bool leaveNotice = FALSE;
+#if !RETAIL_COMPATIBLE_NETWORKING
+		ownLeave = seen && m_ownLeaveReceived[seenSlot];
+		leaveNotice = seen && m_playerLeft[seenSlot];
+#endif
+		GenOnlineNotePlayerRemoved(slot, GenOnlineRemovalReason(ownLeave, seen && isPlayerVotedOut(seenSlot, conMgr), leaveNotice, seen && hasPlayerTimedOut(seenSlot)));
+	}
+#endif
 
 	if (TheGameInfo)
 	{
@@ -1130,6 +1167,10 @@ Bool DisconnectManager::isLeftPlayerConnected(ConnectionManager *conMgr) {
 	for (Int i = 0; i < MAX_SLOTS; ++i) {
 		Int transSlot = translatedSlotPosition(i, conMgr->getLocalPlayerID());
 		if ((transSlot != -1) && (m_playerLeft[transSlot] == TRUE) && (conMgr->isPlayerConnected(i) == TRUE)) {
+			// GenOnline @bugfix arcticdolphin 15/12/2026 A player whose own leave order arrived leaves on that frame like any other command, so the game runs on to it.
+			if (LeaveOrderPending(conMgr->getLeaveOrderFrame(i), TheGameLogic->getFrame())) {
+				continue;
+			}
 			return TRUE;
 		}
 	}

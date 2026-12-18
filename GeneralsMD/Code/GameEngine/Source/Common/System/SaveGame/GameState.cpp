@@ -57,6 +57,8 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/TerrainVisual.h"
+#include "Common/FramePacer.h"
+#include "Common/GXRenderLimit.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/GhostObject.h"
 #include "GameLogic/PartitionManager.h"
@@ -71,6 +73,17 @@ GameState *TheGameState = nullptr;
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
 static const Char *SAVE_FILE_EOF       = "SG_EOF";
 static const Char *SAVE_GAME_EXTENSION = ".sav";
+
+// GeneralsX @bugfix Flux Build 12/12/2026 2.0 community (owner): a skirmish save keeps the game speed the player had.
+// The save format has no place for it, and a loaded game used to run at whatever render limit the menus had left,
+// sometimes faster than chosen, sometimes back at normal. The speed goes in a small file beside the save
+// ("<name>.sav.gxspeed", never matched by the ".sav" save list), so the save format and old saves are untouched.
+static AsciiString gxSpeedFilePath( const AsciiString &savePath )
+{
+	AsciiString p = savePath;
+	p.concat( ".gxspeed" );
+	return p;
+}
 static const Char *ZERO_NAME_ONLY      = "00000000";
 static const Int MAX_SAVE_FILE_NUMBER  =  99999999;
 
@@ -635,6 +648,24 @@ SaveCode GameState::saveGame( AsciiString filename, UnicodeString desc,
 	// close the file
 	xferSave.close();
 
+	{
+		// GeneralsX @bugfix Flux Build 12/12/2026 2.0 community: keep the skirmish game speed beside the save (see gxSpeedFilePath).
+		const AsciiString speedPath = gxSpeedFilePath( filepath );
+		const Int logicFps = TheFramePacer != nullptr ? TheFramePacer->getLogicTimeScaleFps() : 0;
+		if( TheGameLogic != nullptr && TheGameLogic->getGameMode() == GAME_SKIRMISH && TheGlobalData->m_useFpsLimit && logicFps >= 1 && logicFps <= 1000 )
+		{
+			if( FILE *f = fopen( speedPath.str(), "wb" ) )
+			{
+				fprintf( f, "%d\n", (int)logicFps );
+				fclose( f );
+			}
+		}
+		else
+		{
+			remove( speedPath.str() );	// an older skirmish speed must not follow a save written over by another kind of game
+		}
+	}
+
 	// print message to the user for game successfully saved
 	UnicodeString msg = TheGameText->fetch( "GUI:GameSaveComplete" );
 	TheInGameUI->message( msg );
@@ -796,6 +827,27 @@ SaveCode GameState::loadGame( AvailableGameInfo gameInfo )
 		gameInfo->saveFileType = SAVE_FILE_TYPE_NORMAL;
 		gameInfo->missionMapName.clear();
 
+	}
+
+	// GeneralsX @bugfix Flux Build 12/12/2026 2.0 community: give a skirmish save the game speed it was saved with.
+	if( TheGameLogic != nullptr && TheGameLogic->getGameMode() == GAME_SKIRMISH && TheFramePacer != nullptr )
+	{
+		int savedFps = 0;
+		if( FILE *f = fopen( gxSpeedFilePath( filepath ).str(), "rb" ) )
+		{
+			if( fscanf( f, "%d", &savedFps ) != 1 )
+				savedFps = 0;
+			fclose( f );
+		}
+		if( savedFps >= 1 && savedFps <= 1000 )
+		{
+			TheWritableGlobalData->m_useFpsLimit = true;
+			TheFramePacer->setLogicTimeScaleFps( savedFps );
+			TheFramePacer->enableLogicTimeScale( TRUE );
+			TheFramePacer->setFramesPerSecondLimit( (std::max)( gxRenderLimit(), savedFps ) );
+			fprintf( stderr, "[GX-FPS] skirmish save loaded: logic speed %d fps restored from the speed file\n", savedFps );
+			fflush( stderr );
+		}
 	}
 
 	return SC_OK;

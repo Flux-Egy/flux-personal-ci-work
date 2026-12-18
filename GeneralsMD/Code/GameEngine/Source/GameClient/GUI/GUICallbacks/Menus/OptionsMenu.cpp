@@ -786,6 +786,16 @@ static void saveOptions()
 		TheAudio->friend_getAudioSettings()->m_preferredMoneyTransactionVolume = val / 100.0f;
 	}
 
+	//-------------------------------------------------------------------------------------------------
+	// Play audio in background
+	{
+		Bool enabled = pref->getPlayAudioInBackground();
+		AsciiString prefString;
+		prefString = enabled ? "yes" : "no";
+		(*pref)["PlayAudioInBackground"] = prefString;
+		TheAudio->friend_getAudioSettings()->m_playAudioInBackground = enabled;
+	}
+
  	//-------------------------------------------------------------------------------------------------
  	// slider Gamma
  	val = GadgetSliderGetPosition(sliderGamma);
@@ -904,6 +914,7 @@ static void saveOptions()
 		TheWritableGlobalData->m_gameWindowTransitionSpeedMultiplier = speed;
 	}
 
+#if defined(GENONLINE)
 	//-------------------------------------------------------------------------------------------------
 	// Set JPEG screenshot quality
 	{
@@ -913,6 +924,7 @@ static void saveOptions()
 		(*pref)["JpegQuality"] = prefString;
 		TheWritableGlobalData->m_jpegQuality = quality;
 	}
+#endif
 
 #if defined(GENONLINE)
 	// The observer stats font size lives in settings.client.json so the overlay is set up again with it.
@@ -980,7 +992,9 @@ static void saveOptions()
 
 				TheInGameUI->recreateControlBar();
 				TheInGameUI->refreshCustomUiResources();
+#if defined(GENONLINE)
 				TheInGameUI->calcUnitInfoScaleFactor();
+#endif
 
 				// TheSuperHackers @info Only update the camera limits and set the zoom to max to not interfere with the scripted camera on the shellmap
 				// The tactical view gets reset at game start, this is here so the shell map looks correct once the resolution is adjusted
@@ -1318,7 +1332,9 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	for (; i < OptionPreferences::AntiAliasingMode_Count; ++i)
 	{
 		temp.format("GUI:AntiAliasing%d", i);
-		str = TheGameText->fetch( temp );
+		// GenOnline @bugfix arcticdolphin 11/12/2026 The retail text files only name the first three modes.
+		static const wchar_t *const aliasingNames[] = { L"Off", L"Low", L"High", L"Very high" };
+		str = TheGameText->FETCH_OR_SUBSTITUTE( temp.str(), aliasingNames[ i < ARRAY_SIZE(aliasingNames) ? i : ARRAY_SIZE(aliasingNames) - 1 ] );
 		index = GadgetComboBoxAddEntry(comboBoxAntiAliasing, str, color);
 	}
 	Int val = atoi(selectedAliasingMode.str());
@@ -1561,6 +1577,11 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 #endif
 	{
 		// disable controls that you can't change the options for in game
+#if defined(GENONLINE)
+		// GenOnline @tweak arcticdolphin 11/12/2026 Logged in on the menus the LAN adapter and the detail change as offline, only a game locks them.
+		const Bool inMatch = TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL;
+		if (inMatch)
+#endif
 		if (comboBoxLANIP)
 			comboBoxLANIP->winEnable(FALSE);
 
@@ -1570,7 +1591,11 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 		if (buttonFirewallRefresh)
 			buttonFirewallRefresh->winEnable(FALSE);
 
+#if defined(GENONLINE)
+		if (comboBoxDetail && inMatch)
+#else
 		if (comboBoxDetail)
+#endif
 			comboBoxDetail->winEnable(FALSE);
 
 		if (comboBoxResolution)

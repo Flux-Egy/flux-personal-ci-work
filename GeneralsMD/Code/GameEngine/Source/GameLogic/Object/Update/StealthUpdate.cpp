@@ -71,7 +71,12 @@ StealthUpdateModuleData::StealthUpdateModuleData()
     m_stealthSpeed		= 0.0f;
     m_friendlyOpacityMin = 0.5f;
     m_friendlyOpacityMax = 1.0f;
+#if defined(GENONLINE)
+    // GenOnline @bugfix arcticdolphin 09/12/2026 The default is given in base frames.
+    m_pulseFrames = ConvertBaseFramesToFrames(30);
+#else
     m_pulseFrames = 30;
+#endif
     m_teamDisguised		= false;
     m_revealDistanceFromTarget = 0.0f;
     m_orderIdleEnemiesToAttackMeUponReveal = false;
@@ -294,7 +299,12 @@ Bool StealthUpdate::allowedToStealth( Object *stealthOwner ) const
 	if( flags & STEALTH_ONLY_WITH_BLACK_MARKET && m_nextBlackMarketCheckFrame < now )
 	{
 		//randomize timer a little incase we have a whole bunch on the same frame.
+#if defined(GENONLINE)
+		// GenOnline @bugfix arcticdolphin 09/12/2026 The jitter is given in base frames.
+		m_nextBlackMarketCheckFrame += data->m_blackMarketCheckFrames + ConvertBaseFramesToFrames(GameLogicRandomValue( 0, 10 ));
+#else
 		m_nextBlackMarketCheckFrame += data->m_blackMarketCheckFrames + GameLogicRandomValue( 0, 10 );
+#endif
 
 		//If we can't find an active black market, then we can't stealth.
 		Bool blackMarket = FALSE;
@@ -310,17 +320,25 @@ Bool StealthUpdate::allowedToStealth( Object *stealthOwner ) const
 		return FALSE;
 	}
 
-	if( flags & STEALTH_NOT_WHILE_TAKING_DAMAGE && self->getBodyModule()->getLastDamageTimestamp() >= now - 1 )
+	const UnsignedInt *lastDamageTimestamp = self->getBodyModule()->getLastDamageTimestamp();
+#if defined(GENONLINE)
+	// GenOnline @bugfix arcticdolphin 15/12/2026 The damage window is one base frame, so stealth returns at the retail time after a hit.
+	if( flags & STEALTH_NOT_WHILE_TAKING_DAMAGE && lastDamageTimestamp && *lastDamageTimestamp >= now - ConvertBaseFramesToFrames(1) )
+#else
+	if( flags & STEALTH_NOT_WHILE_TAKING_DAMAGE && lastDamageTimestamp && *lastDamageTimestamp >= now - 1 )
+#endif
 	{
 #if PRESERVE_STRUCTURE_STEALTH_DURING_REPAIR
 		//Only if it's not healing damage.
 		if( self->getBodyModule()->getLastDamageInfo()->in.m_damageType != DAMAGE_HEALING )
 #endif
 		{
-			//Can't stealth if we just took damage in the last frame or two.
-			if( self->getBodyModule()->getLastDamageTimestamp() != 0xffffffff )
+#if RETAIL_COMPATIBLE_CRC
+			//But it's initialized to 0xffffffff so we don't think we took damage on the first frame.
+			if( *lastDamageTimestamp != 0xffffffff )
+#endif
 			{
-				//But it's initialized to 0xffffffff so we don't think we took damage on the first frame.
+				//Can't stealth if we just took damage in the last frame or two.
 				return FALSE;
 			}
 		}
@@ -346,11 +364,11 @@ Bool StealthUpdate::allowedToStealth( Object *stealthOwner ) const
 
 		//Now do weapon specific checks.
 		Weapon *weapon;
-	#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-        UnsignedInt lastFrame = TheGameLogic->getFrame() - GENERALS_ONLINE_HIGH_FPS_FRAME_MULTIPLIER;
-    #else
-        UnsignedInt lastFrame = TheGameLogic->getFrame() - 1;
-    #endif
+#if defined(GENONLINE)
+        UnsignedInt lastFrame = TheGameLogic->getFrame() - LOGICFRAMES_PER_BASEFRAME;
+#else
+		UnsignedInt lastFrame = TheGameLogic->getFrame() - 1;
+#endif
 
 		if( flags & STEALTH_NOT_WHILE_FIRING_PRIMARY )
 		{
@@ -674,7 +692,7 @@ UpdateSleepTime StealthUpdate::update()
 				m_disguiseHalfpointReached = true;
 			}
 			//Opacity ranges from full to none at midpoint and full again at the end
-			Real opacity = fabs( 1.0f - (factor * 2.0f) );
+			Real opacity = WWMath::Fabs( 1.0f - (factor * 2.0f) );
 			Real overrideOpacity = opacity < 1.0f ? 0.0f : 1.0f;
 			draw->setEffectiveOpacity( opacity, overrideOpacity );
 			if( !m_disguiseTransitionFrames && !m_transitioningToDisguise )
@@ -690,8 +708,8 @@ UpdateSleepTime StealthUpdate::update()
 		{
 			draw->setEffectiveOpacity( 0.5f + ( Sin( m_pulsePhase ) * 0.5f ) );
 			// between one half and full opacity
-#if defined(GENERALS_ONLINE) && defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-			m_pulsePhase += (m_pulsePhaseRate / GENERALS_ONLINE_HIGH_FPS_FRAME_MULTIPLIER);
+#if defined(GENONLINE)
+			m_pulsePhase += (m_pulsePhaseRate / LOGICFRAMES_PER_BASEFRAME);
 #else
 			m_pulsePhase += m_pulsePhaseRate;
 #endif
@@ -1009,7 +1027,7 @@ void StealthUpdate::changeVisualDisguise()
 			draw->setPosition( self->getPosition() );
 			draw->setOrientation( self->getOrientation() );
 			draw->setModelConditionFlags( flags );
-			draw->updateDrawable();
+			draw->updateDrawable(); // GeneralsX @build Flux Build 12/12/2026 GO 12.3 sim port: this build's Drawable has no frame-ratio argument (client only)
 			self->getPhysics()->resetDynamicPhysics();
 			if( selected )
 			{
@@ -1067,7 +1085,7 @@ void StealthUpdate::changeVisualDisguise()
 			draw->setPosition( self->getPosition() );
 			draw->setOrientation( self->getOrientation() );
 			draw->setModelConditionFlags( flags );
-			draw->updateDrawable();
+			draw->updateDrawable(); // GeneralsX @build Flux Build 12/12/2026 GO 12.3 sim port: this build's Drawable has no frame-ratio argument (client only)
 			self->getPhysics()->resetDynamicPhysics();
 			if (TheGlobalData->m_timeOfDay == TIME_OF_DAY_NIGHT)
 				draw->setIndicatorColor( self->getNightIndicatorColor() );

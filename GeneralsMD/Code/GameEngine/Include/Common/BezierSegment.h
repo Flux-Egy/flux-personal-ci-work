@@ -37,8 +37,59 @@
 #error "Missing a math library"
 #endif
 #include "Common/STLTypedefs.h"
+#include "Lib/BaseDefines.h"
 
 #define USUAL_TOLERANCE 1.0f
+
+// GeneralsX @bugfix Flux Build 12/12/2026 GO 12.3 sim port: GeneralsOnline 12.3 evaluates the bezier basis with
+// these explicit left-to-right sums under USE_DETERMINISTIC_MATH. Android builds with GLM, whose mat4*vec4 and dot()
+// add pairwise ((a+b)+(c+d)), which can round differently; the GLM overloads below do the same sums in the PC order.
+class BezierMath
+{
+public:
+#ifndef SAGE_USE_GLM
+	static void D3DXVec4Transform(D3DXVECTOR4* out, const D3DXVECTOR4* v, const D3DXMATRIX* m)
+	{
+#if USE_DETERMINISTIC_MATH
+		const float x = v->x, y = v->y, z = v->z, w = v->w;
+		out->x = ((x * m->m[0][0] + y * m->m[1][0]) + z * m->m[2][0]) + w * m->m[3][0];
+		out->y = ((x * m->m[0][1] + y * m->m[1][1]) + z * m->m[2][1]) + w * m->m[3][1];
+		out->z = ((x * m->m[0][2] + y * m->m[1][2]) + z * m->m[2][2]) + w * m->m[3][2];
+		out->w = ((x * m->m[0][3] + y * m->m[1][3]) + z * m->m[2][3]) + w * m->m[3][3];
+#else
+		::D3DXVec4Transform(out, v, m);
+#endif
+	}
+
+	static float D3DXVec4Dot(const D3DXVECTOR4* a, const D3DXVECTOR4* b)
+	{
+#if USE_DETERMINISTIC_MATH
+		return ((a->x * b->x + a->y * b->y) + a->z * b->z) + a->w * b->w;
+#else
+		return ::D3DXVec4Dot(a, b);
+#endif
+	}
+#else // SAGE_USE_GLM
+	// The bezier basis is built with the same 16 numbers in the same order as the D3DXMATRIX, so (*m)[i][j]
+	// (column i, row j) holds the value D3DX keeps in m[i][j].
+	static void D3DXVec4Transform(glm::vec4* out, const glm::vec4* v, const glm::mat4* m)
+	{
+		const glm::mat4& M = *m;
+		const float x = v->x, y = v->y, z = v->z, w = v->w;
+		glm::vec4 r;
+		r.x = ((x * M[0][0] + y * M[1][0]) + z * M[2][0]) + w * M[3][0];
+		r.y = ((x * M[0][1] + y * M[1][1]) + z * M[2][1]) + w * M[3][1];
+		r.z = ((x * M[0][2] + y * M[1][2]) + z * M[2][2]) + w * M[3][2];
+		r.w = ((x * M[0][3] + y * M[1][3]) + z * M[2][3]) + w * M[3][3];
+		*out = r;
+	}
+
+	static float D3DXVec4Dot(const glm::vec4* a, const glm::vec4* b)
+	{
+		return ((a->x * b->x + a->y * b->y) + a->z * b->z) + a->w * b->w;
+	}
+#endif
+};
 
 class BezierSegment
 {

@@ -66,6 +66,9 @@
 #include "GameClient/GameText.h"
 #include "GameClient/ParticleSys.h"
 #include "GameClient/GUICallbacks.h"
+#if defined(GENONLINE)
+#include "GameClient/Mouse.h"
+#endif
 #include "GameClient/Shell.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/SelectionInfo.h"
@@ -97,8 +100,21 @@
 #if defined(GENONLINE)
 #include "../GenOnlineInit.h"
 #include "GameClient/GenOnlineInGamePanel.h"
+#include "GameNetwork/Online/IOnlineGameHooks.h"
 #endif
 #include "ww3d.h"
+#include <Utility/erase_adapter.h>
+
+//-------------------------------------------------------------------------------------------------
+struct DrawableIsNotLocallyControlled
+{
+	Bool operator()(const Drawable* draw) const
+	{
+		return !(draw->getObject() && draw->getObject()->isLocallyControlled());
+	}
+};
+
+#include <Utility/algorithm_adapter.h>
 
 #if defined(RTS_DEBUG)
 /*non-static*/ Real TheSkateDistOverride = 0.0f;
@@ -322,7 +338,7 @@ bool changeLogicTimeScale(FpsValueChange change)
 	// Ceil the value at the max render fps value plus a bit so that the next fps
 	// value decrease would undercut the max render fps at the correct step value.
 	// Example: render fps 72 -> logic value ceiled to 75 -> decreased to 70.
-	logicTimeScaleFps = min(logicTimeScaleFps, maxRenderFps + maxRenderRemainder);
+	logicTimeScaleFps = std::min(maxRenderFps + maxRenderRemainder, logicTimeScaleFps);
 	logicTimeScaleFps = LogicTimeScaleFpsPreset::changeFpsValue(logicTimeScaleFps, change);
 
 	// Set value before potentially disabling it.
@@ -1043,6 +1059,163 @@ static void viewCommandCenter()
 		// @todo. Find their starting position and look at that instead?
 	}
 }
+
+#if defined(GENONLINE)
+//----------------- Map pings ----------------------------------------------
+
+// GenOnline @feature arcticdolphin 16/12/2026 Map pings. Resolves the world position under the given screen pixel,
+// accepting both the tactical view and the radar so allies can be pointed at off screen spots.
+static Bool pingPixelToWorld( const ICoord2D& pixel, Coord3D *world )
+{
+	if (rts::localPlayerHasRadar() && TheRadar->screenPixelToWorld( &pixel, world ))
+		return TRUE;
+
+	return TheTacticalView->screenToTerrain( &pixel, world );
+}
+
+static Bool canPing()
+{
+	Player *localPlayer = ThePlayerList->getLocalPlayer();
+	return TheGameLogic->isInGame()
+		&& !TheGameLogic->isInShellGame()
+		&& !TheGameLogic->isInReplayGame()
+		&& localPlayer != nullptr
+		&& localPlayer->isPlayerActive();
+}
+
+static Bool isTextInputActive()
+{
+	if (IsInGameChatActive())
+		return TRUE;
+
+	GameWindow *focus = TheWindowManager ? TheWindowManager->winGetFocus() : nullptr;
+	return focus != nullptr && BitIsSet(focus->winGetStyle(), GWS_ENTRY_FIELD);
+}
+
+static void sendPing( UiPingType type, const Coord3D& world )
+{
+	// the same limit as room chat, which every receiver applies too
+	static PingRateLimit s_sent;
+	if (!s_sent.tryTake(TheGameLogic->getFrame(), PING_RATE_WINDOW_SECONDS * LOGICFRAMES_PER_SECOND))
+	{
+		TheInGameUI->messageNoFormat(TheGameText->FETCH_OR_SUBSTITUTE("GUI:GOPingRateLimited", L"Please wait before pinging again."));
+		return;
+	}
+
+	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_PING_LOCATION );
+	msg->appendLocationArgument( world );
+	msg->appendIntegerArgument( type );
+
+}
+
+#if defined(_WIN32)
+// The ping wheel is held on Caps Lock, and Windows toggles Caps Lock on every press. In a match every press of the key outside a
+// text field belongs to the ping wheel, whether or not a wheel opens, and its toggle is undone with one more press once the key
+// is up again. The state of Caps Lock is noted while no such press is open, and the undo press is not taken for a new one.
+static Bool s_capsLockWasOn = FALSE;
+// a press of the ping wheel key whose toggle is not undone yet
+static Bool s_capsPressOwned = FALSE;
+// the key down and up the undo press sends, which come back through the message stream and are skipped there
+static Int s_capsSyntheticEvents = 0;
+static DWORD s_capsSyntheticDeadline = 0;
+// the undo press counts as on its way for this long, so a press the game never sees back cannot swallow a real one for long
+static const DWORD CAPS_LOCK_RESTORE_MS = 1000;
+
+static Bool isRestoringCapsLock()
+{
+	if (s_capsSyntheticEvents > 0 && (Int)(GetTickCount() - s_capsSyntheticDeadline) >= 0)
+		s_capsSyntheticEvents = 0;
+	return s_capsSyntheticEvents > 0;
+}
+
+// Returns TRUE for a key event of the undo press, which the ping wheel skips.
+static Bool takeSyntheticCapsEvent()
+{
+	if (!isRestoringCapsLock())
+		return FALSE;
+	--s_capsSyntheticEvents;
+	return TRUE;
+}
+
+static void restoreCapsLock()
+{
+	s_capsPressOwned = FALSE;
+	if (((GetKeyState(VK_CAPITAL) & 0x0001) != 0) == s_capsLockWasOn)
+		return;
+
+	INPUT press[2] = {};
+	press[0].type = INPUT_KEYBOARD;
+	press[0].ki.wVk = VK_CAPITAL;
+	press[1] = press[0];
+	press[1].ki.dwFlags = KEYEVENTF_KEYUP;
+	s_capsSyntheticEvents = 2;
+	s_capsSyntheticDeadline = GetTickCount() + CAPS_LOCK_RESTORE_MS;
+	SendInput(2, press, sizeof(INPUT));
+}
+
+// Runs every frame. A press whose key is up again is undone here when its key up never reached the ping wheel, and only while
+// the game has the keyboard, since the undo press goes to the window in front.
+static void noteCapsLock()
+{
+	if (isRestoringCapsLock() || (GetAsyncKeyState(VK_CAPITAL) & 0x8000) != 0)
+		return;
+
+	if (s_capsPressOwned)
+	{
+		if (TheGameEngine != nullptr && TheGameEngine->isActive())
+			restoreCapsLock();
+		return;
+	}
+	s_capsLockWasOn = (GetKeyState(VK_CAPITAL) & 0x0001) != 0;
+}
+
+static Bool ownsCapsLockPress()
+{
+	return TheGameLogic != nullptr && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame() && !isTextInputActive();
+}
+#endif
+
+static void beginPingWheel()
+{
+#if defined(_WIN32)
+	if (takeSyntheticCapsEvent())
+		return;
+	// the toggle of this press is undone when the key comes up, also when no wheel opens
+	if (ownsCapsLockPress())
+		s_capsPressOwned = TRUE;
+#endif
+	// a held key repeats, and the wheel that is open already keeps its spot and its time
+	if (TheInGameUI->isPingWheelOpen())
+		return;
+
+	if (!canPing() || isTextInputActive())
+		return;
+
+	const ICoord2D& mousePos = TheMouse->getMouseStatus()->pos;
+
+	Coord3D world;
+	if (!pingPixelToWorld( mousePos, &world ))
+		return;
+
+	TheInGameUI->openPingWheel( &world, &mousePos );
+}
+
+static void endPingWheel()
+{
+#if defined(_WIN32)
+	if (takeSyntheticCapsEvent())
+		return;
+#endif
+	UiPingType type = UI_PING_ENEMY_MISSING;
+	Coord3D world;
+	if (TheInGameUI->closePingWheel( &type, &world ) && canPing())
+		sendPing( type, world );
+#if defined(_WIN32)
+	if (s_capsPressOwned)
+		restoreCapsLock();
+#endif
+}
+#endif
 
 
 
@@ -2597,7 +2770,6 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 
 }
 
-
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 //====================================================================================
@@ -2615,6 +2787,13 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 	{
 		return DESTROY_MESSAGE;
 	}
+
+#if defined(GENONLINE) && defined(_WIN32)
+	if (t == GameMessage::MSG_FRAME_TICK)
+		noteCapsLock();
+#endif
+
+	switch (t)
 
 #if defined(RTS_DEBUG)
 	ExtentModType extentModType = EXTENTMOD_INVALID;
@@ -3483,6 +3662,11 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			{
 				break;
 			}
+			// GenOnline @bugfix arcticdolphin 16/12/2026 The communicator opens only for a signed in player, so the key does nothing in the menus before Generals Online is open.
+			if (GetOnlineGameHooks() == nullptr || !GetOnlineGameHooks()->isLoggedIn())
+			{
+				break;
+			}
 			if (GenOnlineInGamePanelIsAvailable())
 			{
 				GenOnlineInGamePanelToggle(GENONLINE_PANEL_COMMUNICATOR);
@@ -3984,6 +4168,18 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			TheInGameUI->setPreferSelectionMode( false );
 			break;
 
+#if defined(GENONLINE)
+		//-----------------------------------------------------------------------------------------
+		case GameMessage::MSG_META_BEGIN_PING_WHEEL:
+			beginPingWheel();
+			break;
+
+		//-----------------------------------------------------------------------------------------
+		case GameMessage::MSG_META_END_PING_WHEEL:
+			endPingWheel();
+			break;
+#endif
+
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_END_WAYPOINTS:
 //			DEBUG_ASSERTCRASH( TheInGameUI->isInWaypointMode(), ("Clearing m_waypointMode but it's already clear!") );
@@ -4037,17 +4233,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		{
 			// weed out unit responses for things we don't own.
 			DrawableList listOfUnits = *TheInGameUI->getAllSelectedDrawables();
-			for (DrawableListIt it = listOfUnits.begin(); it != listOfUnits.end(); /* empty */) {
-				Drawable *draw = *it;
-				if (draw->getObject() && draw->getObject()->isLocallyControlled()) {
-					// This thing can emit a unit response.
-					++it;
-					continue;
-				} else {
-					// remove it.
-					it = listOfUnits.erase(it);
-				}
-			}
+			std::erase_if(listOfUnits, DrawableIsNotLocallyControlled());
 			if (!listOfUnits.empty()) {
 				pickAndPlayUnitVoiceResponse( &listOfUnits, GameMessage::MSG_CREATE_SELECTED_GROUP );
 			}

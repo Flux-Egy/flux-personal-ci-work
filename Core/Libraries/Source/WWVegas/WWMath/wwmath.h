@@ -30,29 +30,34 @@
  *                                                                                             *
  *                    $Revision:: 64                                                          $*
  *                                                                                             *
- *---------------------------------------------------------------------------------------------*
- * Functions:                                                                                  *
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #pragma once
 
-#include "always.h"
+#include "WWLib/always.h"
+#include <Utility/bit_adapter.h>
 #include <math.h>
 #include <float.h>
 #include <assert.h>
-#include <string.h>
+#include "Lib/BaseDefines.h"
+
+#if USE_DETERMINISTIC_MATH
+#include <gmath.h>
+#include <Utility/algorithm_adapter.h>
+#endif
 
 /*
 ** Some global constants.
 */
 #define WWMATH_EPSILON		0.0001f
 #define WWMATH_EPSILON2		WWMATH_EPSILON * WWMATH_EPSILON
-#define WWMATH_PI					3.141592654f
-#define WWMATH_TWO_PI			6.283185308f
+#define WWMATH_HALF_PI		1.570796327f
+#define WWMATH_PI			3.141592654f
+#define WWMATH_TWO_PI		6.283185308f
 #define WWMATH_FLOAT_MAX	(FLT_MAX)
 #define WWMATH_FLOAT_MIN	(FLT_MIN)
-#define WWMATH_SQRT2			1.414213562f
-#define WWMATH_SQRT3			1.732050808f
+#define WWMATH_SQRT2		1.414213562f
+#define WWMATH_SQRT3		1.732050808f
 #define WWMATH_OOSQRT2		0.707106781f
 #define WWMATH_OOSQRT3		0.577350269f
 
@@ -75,7 +80,6 @@
 #define DEG_TO_RADF(x)	(((float)x)*WWMATH_PI/180.0f)
 #endif
 
-
 const int ARC_TABLE_SIZE=1024;
 const int SIN_TABLE_SIZE=1024;
 extern float _FastAcosTable[ARC_TABLE_SIZE];
@@ -88,240 +92,796 @@ extern float _FastInvSinTable[SIN_TABLE_SIZE];
 ** Include the various other header files in the WWMATH library
 ** in order to get matrices, quaternions, etc.
 */
+// TheSuperHackers @todo The Legacy functions can be removed when retail compatibility is abandoned.
 class WWMath
 {
 public:
 
 // Initialization and Shutdown.  Other math sub-systems which require initialization and
 // shutdown processing will be handled in these functions
-static void			Init();
-static void			Shutdown();
+static void				Init();
+static void				Shutdown();
 
-// These are meant to be a collection of small math utility functions to be optimized at some point.
-static WWINLINE float Fabs(float val)
+// The float overloads of Sqrt, Acos, Asin, Atan, Atan2, Cos, Sin, Tan and Fabs keep a float argument
+// from being promoted to the double overload. With deterministic math they call the single-precision
+// GameMath functions (gm_*f), which are guaranteed to be cross-platform bit-identical, whereas the
+// double-precision ones (gm_*) can diverge by 1 ULP due to FPU precision differences (x87 vs NEON).
+static WWINLINE double Pow(double x, double y);
+static WWINLINE float  Powf(float x, float y);
+static WWINLINE float  Sqrt(float x);
+static WWINLINE double Sqrt(double x);
+static WWINLINE float  Sqrtf(float x);
+static WWINLINE float  Inv_Sqrt_Legacy(float a);
+static WWINLINE double Inv_Sqrt(double x);
+static WWINLINE float  Inv_Sqrtf(float x);
+
+static WWINLINE float  Fast_Acos(float val);
+static WWINLINE float  Fast_Asin(float val);
+static WWINLINE float  Acos(float x);
+static WWINLINE double Acos(double x);
+static WWINLINE float  Acosf(float x);
+static WWINLINE float  Asin(float x);
+static WWINLINE double Asin(double x);
+static WWINLINE float  Asinf(float x);
+static WWINLINE float  Atan(float x);
+static WWINLINE double Atan(double x);
+static WWINLINE float  Atanf(float x);
+static WWINLINE float  Atan2(float x, float y);
+static WWINLINE double Atan2(double x, double y);
+static WWINLINE float  Atan2f(float x, float y);
+
+static WWINLINE float  Fast_Cos(float val);
+static WWINLINE float  Fast_Inv_Cos(float val);
+static WWINLINE float  Fast_Sin(float val);
+static WWINLINE float  Fast_Inv_Sin(float val);
+static WWINLINE float  Cos(float val);
+static WWINLINE double Cos(double val);
+static WWINLINE float  Cosf(float val);
+static WWINLINE float  Cosf_Legacy(float val);
+static WWINLINE float  Sin(float val);
+static WWINLINE double Sin(double val);
+static WWINLINE float  Sinf(float val);
+static WWINLINE float  Sinf_Legacy(float val);
+static WWINLINE float  Tan(float x);
+static WWINLINE double Tan(double x);
+static WWINLINE float  Tanf(float x);
+
+static WWINLINE double Cosh(double x);
+static WWINLINE float  Coshf(float x);
+static WWINLINE double Sinh(double x);
+static WWINLINE float  Sinhf(float x);
+static WWINLINE double Tanh(double x);
+static WWINLINE float  Tanhf(float x);
+
+static WWINLINE float  Fabs(float x);
+static WWINLINE double Fabs(double x);
+static WWINLINE float  Fabsf(float x);
+static WWINLINE float  Fabsf_Legacy(float val);
+
+static WWINLINE double Ceil(double x);
+static WWINLINE float  Ceilf(float x);
+static WWINLINE double Floor(double x);
+static WWINLINE float  Floorf(float x);
+static WWINLINE double Round(double x) { return Floor(x + 0.5); }
+static WWINLINE float  Roundf(float x) { return Floorf(x + 0.5f); }
+
+static WWINLINE double Exp(double x);
+static WWINLINE float  Expf(float x);
+static WWINLINE double Log10(double x);
+static WWINLINE float  Log10f(float x);
+static WWINLINE double Log(double x);
+static WWINLINE float  Logf(float x);
+
+static WWINLINE bool	Fast_Is_Float_Positive(const float & val);
+static WWINLINE bool	Is_Power_Of_2(const unsigned int val);
+
+static float			Random_Float();
+
+static WWINLINE float	Random_Float(float min,float max);
+static WWINLINE float	Clamp(float val, float min = 0.0f, float max = 1.0f);
+static WWINLINE double	Clamp(double val, double min = 0.0f, double max = 1.0f);
+static WWINLINE int		Clamp_Int(int val, int min_val, int max_val);
+static WWINLINE float	Wrap(float val, float min = 0.0f, float max = 1.0f);
+static WWINLINE double	Wrap(double val, double min = 0.0f, double max = 1.0f);
+static WWINLINE float	Min(float a, float b);
+static WWINLINE float	Max(float a, float b);
+
+// Linearly interpolates between a and b using parameter t in [0, 1].
+// t = 0 returns a, t = 1 returns b, values in between return a proportionate blend.
+static WWINLINE float	Lerp(float a, float b, float t);
+static WWINLINE double	Lerp(double a, double b, float t);
+
+// Computes the interpolation parameter t such that v = Lerp(a, b, t).
+// Returns where v lies between a and b as a ratio, typically in [0, 1].
+static WWINLINE float	Inverse_Lerp(float a, float b, float v);
+static WWINLINE double	Inverse_Lerp(double a, double b, float v);
+
+static WWINLINE bool	Is_Valid_Float(float x);
+static WWINLINE bool	Is_Valid_Double(double x);
+
+static WWINLINE int		Float_To_Int_Chop(float f);
+static WWINLINE int		Float_To_Int_Floor(float f);
+static WWINLINE long	Float_To_Long(float f);
+static WWINLINE long	Float_To_Long(double f);
+static WWINLINE int		Float_As_Int(const float f) { return std::bit_cast<int>(f); }
+static WWINLINE unsigned char	Unit_Float_To_Byte(float f) { return (unsigned char)(f*255.0f); }
+static WWINLINE float	Byte_To_Unit_Float(unsigned char byte) { return ((float)byte) / 255.0f; }
+
+static WWINLINE float	Normalize_Angle(float angle); // Normalizes the angle to the range -PI..PI
+
+static WWINLINE float	Div_Safe(float dividend, float divisor, float epsilon = WWMATH_EPSILON);
+static WWINLINE double	Div_Safe(double dividend, double divisor, double epsilon = WWMATH_EPSILON);
+
+// GeneralsX @tweak Flux Build 12/12/2026 GO 12.3 sim port: this header is GeneralsOnline client v2026.12.3's. Two
+// helpers of the port's earlier WWMath stay for code outside the simulation: Sign (WW3D2 textdraw) and SqrtOrigin
+// (WWLib Point.h), with their earlier results.
+static WWINLINE float	Sign(float val) { return (val > 0.0f) ? 1.0f : ((val < 0.0f) ? -1.0f : 0.0f); }
+#if USE_DETERMINISTIC_MATH
+static WWINLINE double	SqrtOrigin(double x) { return (double)gm_sqrtf((float)x); }
+static WWINLINE float	SqrtOrigin(float x) { return gm_sqrtf(x); }
+#else
+static WWINLINE double	SqrtOrigin(double x) { return sqrt(x); }
+static WWINLINE float	SqrtOrigin(float x) { return sqrtf(x); }
+#endif
+
+};
+
+WWINLINE double WWMath::Pow(double x, double y)
 {
-	int value=*(int*)&val;
-	value&=0x7fffffff;
-	return *(float*)&value;
+#if USE_DETERMINISTIC_MATH
+	return (double)gm_powf((float)x, (float)y); // gm_pow diverges on x87, gm_powf is bit-identical
+#else
+	return pow(x, y);
+#endif
 }
 
-static WWINLINE int Float_To_Int_Chop(const float& f);
-static WWINLINE int Float_To_Int_Floor(const float& f);
-
-#if defined(_MSC_VER) && defined(_M_IX86)
-static WWINLINE float Cos(float val);
-static WWINLINE float Sin(float val);
-static WWINLINE float Sqrt(float val);
-static WWINLINE float Inv_Sqrt(float a);	// Some 30% faster inverse square root than regular C++ compiled, from Intel's math library
-static WWINLINE long	 Float_To_Long(float f);
-#else
-static WWINLINE float Cos(float val);
-static WWINLINE float Sin(float val);
-static WWINLINE float Sqrt(float val);
-static WWINLINE float Inv_Sqrt(float a);
-static WWINLINE long	Float_To_Long(float f);
-#endif
-
-
-static WWINLINE float Fast_Sin(float val);
-static WWINLINE float Fast_Inv_Sin(float val);
-static WWINLINE float Fast_Cos(float val);
-static WWINLINE float Fast_Inv_Cos(float val);
-
-static WWINLINE float Fast_Acos(float val);
-static WWINLINE float Acos(float val);
-static WWINLINE float Fast_Asin(float val);
-static WWINLINE float Asin(float val);
-
-
-// GeneralsX @feature fbraz 03/05/2026 Phase 4 conditional dispatch for deterministic math
-// When USE_DETERMINISTIC_MATH is defined, these wrappers route to GameMath (fdlibm).
-// Otherwise they use platform-native CRT or x87 (fast but platform-specific).
-// Upstream reference: Okladnoj, PR #2670
-// https://github.com/TheSuperHackers/GeneralsGameCode/pull/2670
-//
-// GeneralsX @feature Android port 20/10/2026 GameMath plumbing is now complete
-// (cmake/gamemath.cmake fetches the standalone TheSuperHackers/GameMath library and defines
-// USE_DETERMINISTIC_MATH). The shipped default for this port is still the measured
-// VC6/x87 contract -- evaluate in double, narrow once -- matching the deployed GeneralsOnline
-// PC client bit-for-bit (docs/WORKDIR/lessons/LESSON-cross-play-desync-method.md).
-// SAGE_USE_DETERMINISTIC_MATH switches the fdlibm path on; see
-// docs/WORKDIR/planning/PLAN-024_UPSTREAM_DETERMINISTIC_MATH.md for when to flip it.
-#if defined(USE_DETERMINISTIC_MATH)
-#include "gmath.h"
-#endif
-
-static WWINLINE float		Atan(float x)
+WWINLINE float WWMath::Powf(float x, float y)
 {
-#if defined(USE_DETERMINISTIC_MATH)
+#if USE_DETERMINISTIC_MATH
+	return gm_powf(x, y);
+#else
+	return powf(x, y);
+#endif
+}
+
+WWINLINE float WWMath::Sqrt(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_sqrtf(x);
+#else
+	return sqrtf(x);
+#endif
+}
+
+WWINLINE double WWMath::Sqrt(double x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_sqrt(x);
+#else
+	return sqrt(x);
+#endif
+}
+
+WWINLINE float WWMath::Sqrtf(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_sqrtf(x);
+#else
+	return sqrtf(x);
+#endif
+}
+
+WWINLINE float WWMath::Inv_Sqrt_Legacy(float a)
+{
+#if USE_DETERMINISTIC_MATH
+	return 1.0f / gm_sqrtf(a);
+
+#elif defined(_MSC_VER) && defined(_M_IX86)
+	// Some 30% faster inverse square root than regular C++ compiled, from Intel's math library
+	float retval;
+
+	__asm {
+		mov		eax, 0be6eb508h
+		mov		DWORD PTR [esp-12],03fc00000h ;  1.5 on the stack
+		sub		eax, DWORD PTR [a]; a
+		sub		DWORD PTR [a], 800000h ; a/2 a=Y0
+		shr		eax, 1     ; firs approx in eax=R0
+		mov		DWORD PTR [esp-8], eax
+
+		fld		DWORD PTR [esp-8] ;r
+		fmul	st, st            ;r*r
+		fld		DWORD PTR [esp-8] ;r
+		fxch	st(1)
+		fmul	DWORD PTR [a];a ;r*r*y0
+		fld		DWORD PTR [esp-12];load 1.5
+		fld		st(0)
+		fsub	st,st(2)			   ;r1 = 1.5 - y1
+		;x1 = st(3)
+		;y1 = st(2)
+		;1.5 = st(1)
+		;r1 = st(0)
+
+		fld		st(1)
+		fxch	st(1)
+		fmul	st(3),st			; y2=y1*r1*...
+		fmul	st(3),st			; y2=y1*r1*r1
+		fmulp	st(4),st            ; x2=x1*r1
+		fsub	st,st(2)               ; r2=1.5-y2
+		;x2=st(3)
+		;y2=st(2)
+		;1.5=st(1)
+		;r2 = st(0)
+
+		fmul	st(2),st			;y3=y2*r2*...
+		fmul	st(3),st			;x3=x2*r2
+		fmulp	st(2),st			;y3=y2*r2*r2
+		fxch	st(1)
+		fsubp	st(1),st			;r3= 1.5 - y3
+		;x3 = st(1)
+		;r3 = st(0)
+		fmulp	st(1), st
+
+		fstp retval
+	}
+
+	return retval;
+
+#else
+	return 1.0f / (float)sqrt((double)a);
+#endif
+}
+
+WWINLINE double WWMath::Inv_Sqrt(double x)
+{
+	return 1.0 / Sqrt(x);
+}
+
+WWINLINE float WWMath::Inv_Sqrtf(float x)
+{
+	return 1.0f / Sqrtf(x);
+}
+
+WWINLINE float WWMath::Fast_Acos(float val)
+{
+	// Near -1 and +1, the table becomes too inaccurate
+	if (Fabsf_Legacy(val) > 0.975f) {
+		return Acos(val);
+	}
+
+	val*=float(ARC_TABLE_SIZE/2);
+
+	int idx0=Float_To_Int_Floor(val);
+	int idx1=idx0+1;
+	float frac=val-(float)idx0;
+
+	idx0+=ARC_TABLE_SIZE/2;
+	idx1+=ARC_TABLE_SIZE/2;
+
+	// we dont even get close to the edge of the table...
+	assert((idx0 >= 0) && (idx0 < ARC_TABLE_SIZE));
+	assert((idx1 >= 0) && (idx1 < ARC_TABLE_SIZE));
+
+	// compute and return the interpolated value
+	return (1.0f - frac) * _FastAcosTable[idx0] + frac * _FastAcosTable[idx1];
+}
+
+WWINLINE float WWMath::Fast_Asin(float val)
+{
+	// Near -1 and +1, the table becomes too inaccurate
+	if (Fabsf_Legacy(val) > 0.975f) {
+		return Asin(val);
+	}
+
+	val*=float(ARC_TABLE_SIZE/2);
+
+	int idx0=Float_To_Int_Floor(val);
+	int idx1=idx0+1;
+	float frac=val-(float)idx0;
+
+	idx0+=ARC_TABLE_SIZE/2;
+	idx1+=ARC_TABLE_SIZE/2;
+
+	// we dont even get close to the edge of the table...
+	assert((idx0 >= 0) && (idx0 < ARC_TABLE_SIZE));
+	assert((idx1 >= 0) && (idx1 < ARC_TABLE_SIZE));
+
+	// compute and return the interpolated value
+	return (1.0f - frac) * _FastAsinTable[idx0] + frac * _FastAsinTable[idx1];
+}
+
+WWINLINE float WWMath::Acos(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_acosf(x);
+#else
+	return (float)acos((double)x);
+#endif
+}
+
+WWINLINE double WWMath::Acos(double x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_acos(x);
+#else
+	return acos(x);
+#endif
+}
+
+WWINLINE float WWMath::Acosf(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_acosf(x);
+#else
+	return acosf(x);
+#endif
+}
+
+WWINLINE float WWMath::Asin(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_asinf(x);
+#else
+	return (float)asin((double)x);
+#endif
+}
+
+WWINLINE double WWMath::Asin(double x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_asin(x);
+#else
+	return asin(x);
+#endif
+}
+
+WWINLINE float WWMath::Asinf(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_asinf(x);
+#else
+	return asinf(x);
+#endif
+}
+
+WWINLINE float WWMath::Atan(float x)
+{
+#if USE_DETERMINISTIC_MATH
 	return gm_atanf(x);
 #else
-	return static_cast<float>(atan(x));
+	return (float)atan((double)x);
 #endif
 }
 
-static WWINLINE float		Atan2(float y, float x)
+WWINLINE double WWMath::Atan(double x)
 {
-#if defined(USE_DETERMINISTIC_MATH)
-	return gm_atan2f(y, x);
+#if USE_DETERMINISTIC_MATH
+	return (double) gm_atanf((float)x); // gm_atan diverges on x87, gm_atanf is bit-identical
 #else
-	return static_cast<float>(atan2(y, x));
+	return atan(x);
 #endif
 }
 
-// Phase 4: Trig function routing (deterministic vs. platform-native)
-// These wrappers are called from Trig.cpp and BaseType geometry methods
-static WWINLINE float SinTrig(float x)
+WWINLINE float WWMath::Atanf(float x)
 {
-#if defined(USE_DETERMINISTIC_MATH)
-	return gm_sinf(x);
+#if USE_DETERMINISTIC_MATH
+	return gm_atanf(x);
 #else
-	return Sin(x);
+	return atanf(x);
 #endif
 }
 
-static WWINLINE float CosTrig(float x)
+WWINLINE float WWMath::Atan2(float x, float y)
 {
-#if defined(USE_DETERMINISTIC_MATH)
-	return gm_cosf(x);
+#if USE_DETERMINISTIC_MATH
+	return gm_atan2f(x, y);
 #else
-	return Cos(x);
+	return (float)atan2((double)x, (double)y);
 #endif
 }
 
-// GeneralsX @bugfix Android port 22/09/2026 tanf -> (float)tan((double)x), the reference
-// client's tanf on 32-bit MSVC; see the note on WWMath::Sin/Cos.
-static WWINLINE float TanTrig(float x)
+WWINLINE double WWMath::Atan2(double x, double y)
 {
-#if defined(USE_DETERMINISTIC_MATH)
+#if USE_DETERMINISTIC_MATH
+	return (double) gm_atan2f((float)x, (float)y); // gm_atan2 diverges on x87, gm_atan2f is bit-identical
+#else
+	return atan2(x, y);
+#endif
+}
+
+WWINLINE float WWMath::Atan2f(float x, float y)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_atan2f(x, y);
+#else
+	return atan2f(x, y);
+#endif
+}
+
+WWINLINE float WWMath::Fast_Cos(float val)
+{
+	val+=(WWMATH_PI * 0.5f);
+	val*=float(SIN_TABLE_SIZE) / (2.0f * WWMATH_PI);
+
+	int idx0=Float_To_Int_Floor(val);
+	int idx1=idx0+1;
+	float frac=val-(float)idx0;
+
+	idx0 = ((unsigned)idx0) & (SIN_TABLE_SIZE-1);
+	idx1 = ((unsigned)idx1) & (SIN_TABLE_SIZE-1);
+
+	return (1.0f - frac) * _FastSinTable[idx0] + frac * _FastSinTable[idx1];
+}
+
+WWINLINE float WWMath::Fast_Inv_Cos(float val)
+{
+#if 0 // TODO: more testing, not reliable!
+	float index = val + (WWMATH_PI * 0.5f);
+	index *= float(SIN_TABLE_SIZE) / (2.0f * WWMATH_PI);
+
+	int idx0=Float_To_Int_Chop(index);
+	int idx1=idx0+1;
+	float frac=val-(float)idx0;
+
+	idx0 = ((unsigned)idx0) & (SIN_TABLE_SIZE-1);
+	idx1 = ((unsigned)idx1) & (SIN_TABLE_SIZE-1);
+
+	// The table becomes inaccurate near 0 and 2pi so fall back to doing a divide.
+	if ((idx0 <= 2) || (idx0 >= SIN_TABLE_SIZE-3)) {
+		return 1.0f / Fast_Cos(val);
+	} else {
+		return (1.0f - frac) * _FastInvSinTable[idx0] + frac * _FastInvSinTable[idx1];
+	}
+#else
+	return 1.0f / Fast_Cos(val);
+#endif
+}
+
+WWINLINE float WWMath::Fast_Sin(float val)
+{
+	val*=float(SIN_TABLE_SIZE) / (2.0f * WWMATH_PI);
+
+	int idx0=Float_To_Int_Floor(val);
+	int idx1=idx0+1;
+	float frac=val-(float)idx0;
+
+	idx0 = ((unsigned)idx0) & (SIN_TABLE_SIZE-1);
+	idx1 = ((unsigned)idx1) & (SIN_TABLE_SIZE-1);
+
+	return (1.0f - frac) * _FastSinTable[idx0] + frac * _FastSinTable[idx1];
+}
+
+WWINLINE float WWMath::Fast_Inv_Sin(float val)
+{
+#if 0 // TODO: more testing, not reliable!
+	float index = val * float(SIN_TABLE_SIZE) / (2.0f * WWMATH_PI);
+
+	int idx0=Float_To_Int_Floor(index);
+	int idx1=idx0+1;
+	float frac=val-(float)idx0;
+
+	idx0 = ((unsigned)idx0) & (SIN_TABLE_SIZE-1);
+	idx1 = ((unsigned)idx1) & (SIN_TABLE_SIZE-1);
+
+	// The table becomes inaccurate near 0 and 2pi so fall back to doing a divide.
+	const int BUFFER = 16;
+	if ((idx0 <= BUFFER) || (idx0 >= SIN_TABLE_SIZE-BUFFER-1)) {
+		return 1.0f / Fast_Sin(val);
+	} else {
+		return (1.0f - frac) * _FastInvSinTable[idx0] + frac * _FastInvSinTable[idx1];
+	}
+#else
+	return 1.0f / Fast_Sin(val);
+#endif
+}
+
+WWINLINE float WWMath::Cos(float val)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_cosf(val);
+#else
+	return (float)cos((double)val);
+#endif
+}
+
+WWINLINE double WWMath::Cos(double val)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_cos(val);
+#else
+	return cos(val);
+#endif
+}
+
+WWINLINE float WWMath::Cosf(float val)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_cosf(val);
+#else
+	return cosf(val);
+#endif
+}
+
+WWINLINE float WWMath::Cosf_Legacy(float val)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_cosf(val);
+
+#elif defined(_MSC_VER) && defined(_M_IX86)
+	float retval;
+	__asm {
+		fld [val]
+		fcos
+		fstp [retval]
+	}
+	return retval;
+
+#else
+	return cosf(val);
+#endif
+}
+
+WWINLINE float WWMath::Sin(float val)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_sinf(val);
+#else
+	return (float)sin((double)val);
+#endif
+}
+
+WWINLINE double WWMath::Sin(double val)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_sin(val);
+#else
+	return sin(val);
+#endif
+}
+
+WWINLINE float WWMath::Sinf(float val)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_sinf(val);
+#else
+	return sinf(val);
+#endif
+}
+
+WWINLINE float WWMath::Sinf_Legacy(float val)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_sinf(val);
+
+#elif defined(_MSC_VER) && defined(_M_IX86)
+	float retval;
+	__asm {
+		fld [val]
+		fsin
+		fstp [retval]
+	}
+	return retval;
+
+#else
+	return sinf(val);
+#endif
+}
+
+WWINLINE float WWMath::Tan(float x)
+{
+#if USE_DETERMINISTIC_MATH
 	return gm_tanf(x);
 #else
 	return (float)tan((double)x);
 #endif
 }
 
-static WWINLINE float ACosTrig(float x)
+WWINLINE double WWMath::Tan(double x)
 {
-#if defined(USE_DETERMINISTIC_MATH)
-	return gm_acosf(x);
+#if USE_DETERMINISTIC_MATH
+	return gm_tan(x);
 #else
-	return Acos(x);
+	return tan(x);
 #endif
 }
 
-static WWINLINE float ASinTrig(float x)
+WWINLINE float WWMath::Tanf(float x)
 {
-#if defined(USE_DETERMINISTIC_MATH)
-	return gm_asinf(x);
+#if USE_DETERMINISTIC_MATH
+	return gm_tanf(x);
 #else
-	return Asin(x);
+	return tanf(x);
 #endif
 }
 
-// Phase 4: Origin gateways for geometry and simulation call sites.
-// GeneralsX @feature fbraz 03/05/2026 Each wrapper preserves the exact type (float vs
-// double) of the vanilla CRT call it replaces. In deterministic builds the Origin wrappers
-// narrow double arguments to float before the fdlibm single-precision entry point, so the
-// evaluation cannot drift through platform-specific double-precision libm paths.
-#if defined(USE_DETERMINISTIC_MATH)
-	static WWINLINE double	SqrtOrigin(double x) { return (double)gm_sqrtf((float)x); }
-	static WWINLINE float	SqrtOrigin(float x) { return gm_sqrtf(x); }
-	static WWINLINE float	SqrtfOrigin(float x) { return gm_sqrtf(x); }
-	static WWINLINE double	Atan2Origin(double y, double x) { return (double)gm_atan2f((float)y, (float)x); }
-	static WWINLINE float	Atan2Origin(float y, float x) { return gm_atan2f(y, x); }
-	static WWINLINE double	PowOrigin(double x, double y) { return (double)gm_powf((float)x, (float)y); }
-	static WWINLINE float	PowOrigin(float x, float y) { return gm_powf(x, y); }
-#else
-	static WWINLINE double	SqrtOrigin(double x) { return sqrt(x); }
-	static WWINLINE float	SqrtOrigin(float x) { return sqrtf(x); }
-	static WWINLINE float	SqrtfOrigin(float x) { return sqrtf(x); }
-	static WWINLINE double	Atan2Origin(double y, double x) { return atan2(y, x); }
-	static WWINLINE float	Atan2Origin(float y, float x) { return atan2f(y, x); }
-	static WWINLINE double	PowOrigin(double x, double y) { return pow(x, y); }
-	static WWINLINE float	PowOrigin(float x, float y) { return powf(x, y); }
-#endif
-static WWINLINE float		Sign(float val);
-#if defined(USE_DETERMINISTIC_MATH)
-static WWINLINE float		Ceil(float val) { return gm_ceilf(val); }
-static WWINLINE float		Floor(float val) { return gm_floorf(val); }
-static WWINLINE float		Round(float val) { return gm_floorf(val + 0.5f); }
-#else
-static WWINLINE float		Ceil(float val) { return ceilf(val); }
-static WWINLINE float		Floor(float val) { return floorf(val); }
-static WWINLINE float		Round(float val) { return floorf(val + 0.5f); }
-#endif
-static WWINLINE bool			Fast_Is_Float_Positive(const float & val);
-static WWINLINE bool			Is_Power_Of_2(const unsigned int val);
-
-// GeneralsX @feature fbraz 03/05/2026 NaN-safe division for results that feed integer
-// casts or comparison-based simulation flow. ARM64 casts (Int)NaN to 0 while x86 casts it
-// to INT_MIN (0x80000000), so any unguarded divide-by-zero that crosses those boundaries
-// desynchronises a cross-platform lockstep game immediately. In non-deterministic builds
-// these are plain divisions: the shipped default keeps the exact arithmetic the PC
-// client's source performs today.
-static WWINLINE float			Div_FixNaN(float dividend, float divisor, float fallback = 0.0f);
-static WWINLINE double			Div_FixNaN(double dividend, double divisor, double fallback = 0.0);
-
-static float		Random_Float();
-
-static WWINLINE float		Random_Float(float min,float max);
-static WWINLINE float		Clamp(float val, float min = 0.0f, float max = 1.0f);
-static WWINLINE double		Clamp(double val, double min = 0.0f, double max = 1.0f);
-static WWINLINE int			Clamp_Int(int val, int min_val, int max_val);
-static WWINLINE float		Wrap(float val, float min = 0.0f, float max = 1.0f);
-static WWINLINE double		Wrap(double val, double min = 0.0f, double max = 1.0f);
-static WWINLINE float		Min(float a, float b);
-static WWINLINE float		Max(float a, float b);
-
-static WWINLINE int			Float_As_Int(const float f) { return *((int*)&f); }
-
-// Linearly interpolates between a and b using parameter t in [0, 1].
-// t = 0 returns a, t = 1 returns b, values in between return a proportionate blend.
-static WWINLINE float		Lerp(float a, float b, float t);
-static WWINLINE double	Lerp(double a, double b, float t);
-
-// Computes the interpolation parameter t such that v = Lerp(a, b, t).
-// Returns where v lies between a and b as a ratio, typically in [0, 1].
-static WWINLINE float		Inverse_Lerp(float a, float b, float v);
-static WWINLINE double	Inverse_Lerp(double a, double b, float v);
-static WWINLINE double	Inverse_Lerp(double a, double b, double v);
-
-static WWINLINE long			Float_To_Long(double f);
-
-static WWINLINE unsigned char Unit_Float_To_Byte(float f) { return (unsigned char)(f*255.0f); }
-static WWINLINE float			Byte_To_Unit_Float(unsigned char byte) { return ((float)byte) / 255.0f; }
-
-static WWINLINE bool			Is_Valid_Float(float x);
-static WWINLINE bool			Is_Valid_Double(double x);
-
-static WWINLINE float Normalize_Angle(float angle); // Normalizes the angle to the range -PI..PI
-
-};
-
-WWINLINE float WWMath::Sign(float val)
+WWINLINE double WWMath::Cosh(double x)
 {
-	if (val > 0.0f) {
-		return +1.0f;
-	}
-	if (val < 0.0f) {
-		return -1.0f;
-	}
-	return 0.0f;
+#if USE_DETERMINISTIC_MATH
+	return gm_cosh(x);
+#else
+	return cosh(x);
+#endif
+}
+
+WWINLINE float WWMath::Coshf(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_coshf(x);
+#else
+	return coshf(x);
+#endif
+}
+
+WWINLINE double WWMath::Sinh(double x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_sinh(x);
+#else
+	return sinh(x);
+#endif
+}
+
+WWINLINE float WWMath::Sinhf(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_sinhf(x);
+#else
+	return sinhf(x);
+#endif
+}
+
+WWINLINE double WWMath::Tanh(double x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_tanh(x);
+#else
+	return tanh(x);
+#endif
+}
+
+WWINLINE float WWMath::Tanhf(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_tanhf(x);
+#else
+	return tanhf(x);
+#endif
+}
+
+WWINLINE float WWMath::Fabs(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_fabsf(x);
+#else
+	return (float)fabs((double)x);
+#endif
+}
+
+WWINLINE double WWMath::Fabs(double x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_fabs(x);
+#else
+	return fabs(x);
+#endif
+}
+
+WWINLINE float WWMath::Fabsf(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_fabsf(x);
+#else
+	return fabsf(x);
+#endif
+}
+
+WWINLINE float WWMath::Fabsf_Legacy(float val)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_fabsf(val);
+
+#elif defined(_MSC_VER) && defined(_M_IX86)
+	int value=std::bit_cast<int>(val);
+	value&=0x7fffffff;
+	return std::bit_cast<float>(value);
+
+#else
+	return fabsf(val);
+#endif
+}
+
+WWINLINE double WWMath::Ceil(double x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_ceil(x);
+#else
+	return ceil(x);
+#endif
+}
+
+WWINLINE float WWMath::Ceilf(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_ceilf(x);
+#else
+	return ceilf(x);
+#endif
+}
+
+WWINLINE double WWMath::Floor(double x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_floor(x);
+#else
+	return floor(x);
+#endif
+}
+
+WWINLINE float WWMath::Floorf(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_floorf(x);
+#else
+	return floorf(x);
+#endif
+}
+
+WWINLINE double WWMath::Exp(double x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_exp(x);
+#else
+	return exp(x);
+#endif
+}
+
+WWINLINE float WWMath::Expf(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_expf(x);
+#else
+	return expf(x);
+#endif
+}
+
+WWINLINE double WWMath::Log10(double x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_log10(x);
+#else
+	return log10(x);
+#endif
+}
+
+WWINLINE float WWMath::Log10f(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_log10f(x);
+#else
+	return log10f(x);
+#endif
+}
+
+WWINLINE double WWMath::Log(double x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_log(x);
+#else
+	return log(x);
+#endif
+}
+
+WWINLINE float WWMath::Logf(float x)
+{
+#if USE_DETERMINISTIC_MATH
+	return gm_logf(x);
+#else
+	return logf(x);
+#endif
 }
 
 WWINLINE bool WWMath::Fast_Is_Float_Positive(const float & val)
 {
-#if defined(_MSC_VER) && defined(_M_IX86)
-	return !((*(int *)(&val)) & 0x80000000);
-#else
-	// GeneralsX @bugfix Android port 23/09/2026 ARM's default NaN is positive, x86's
-	// negative; answer as the reference client does. See refFloatBits in BaseType.h.
-	unsigned bits;
-	memcpy(&bits, &val, sizeof(bits));
-	if (bits == 0x7FC00000u)
-		bits = 0xFFC00000u;
-	return !(bits & 0x80000000u);
-#endif
+	return !(std::bit_cast<int>(val) & 0x80000000);
 }
 
 WWINLINE bool WWMath::Is_Power_Of_2(const unsigned int val)
@@ -408,31 +968,17 @@ WWINLINE double WWMath::Lerp(double a, double b, float t)
 
 WWINLINE float WWMath::Inverse_Lerp(float a, float b, float v)
 {
-	// GeneralsX @bugfix Bender 01/04/2026 Avoid division by zero on degenerate interpolation ranges.
-	if (a == b) {
-		return 0.0f;
-	}
 	return (v - a) / (b - a);
 }
 
 WWINLINE double WWMath::Inverse_Lerp(double a, double b, float v)
 {
-	return Inverse_Lerp(a, b, (double)v);
-}
-
-WWINLINE double WWMath::Inverse_Lerp(double a, double b, double v)
-{
-	// GeneralsX @bugfix Bender 01/04/2026 Avoid division by zero on degenerate interpolation ranges.
-	if (a == b) {
-		return 0.0;
-	}
 	return (v - a) / (b - a);
 }
 
 WWINLINE bool WWMath::Is_Valid_Float(float x)
 {
-	unsigned long * plong = (unsigned long *)(&x);
-	unsigned long exponent = ((*plong) & 0x7F800000) >> (32-9);
+	unsigned int exponent = (std::bit_cast<unsigned int>(x) & 0x7F800000) >> (32-9);
 
 	// if exponent is 0xFF, this is a NAN
 	if (exponent == 0xFF) {
@@ -443,8 +989,8 @@ WWINLINE bool WWMath::Is_Valid_Float(float x)
 
 WWINLINE bool WWMath::Is_Valid_Double(double x)
 {
-	unsigned long * plong = (unsigned long *)(&x) + 1;
-	unsigned long exponent = ((*plong) & 0x7FF00000) >> (32-12);
+	unsigned int high = (unsigned int)(std::bit_cast<uint64_t>(x) >> 32);
+	unsigned int exponent = (high & 0x7FF00000) >> (32-12);
 
 	// if exponent is 0x7FF, this is a NAN
 	if (exponent == 0x7FF) {
@@ -453,312 +999,45 @@ WWINLINE bool WWMath::Is_Valid_Double(double x)
 	return true;
 }
 
-// ----------------------------------------------------------------------------
-// Float to long
-// ----------------------------------------------------------------------------
-
-#if defined(_MSC_VER) && defined(_M_IX86)
 WWINLINE long WWMath::Float_To_Long(float f)
 {
-	long i;
+#if USE_DETERMINISTIC_MATH
+	return gm_lrintf(f);
 
+#elif defined(_MSC_VER) && defined(_M_IX86)
+	long i;
 	__asm {
 		fld [f]
 		fistp [i]
 	}
-
 	return i;
-}
+
 #else
-// GeneralsX @bugfix Android port 22/09/2026 Round, as the reference client does.
-// The _M_IX86 branch is fld/fistp, which rounds by the x87 rounding mode, and the game
-// runs with setFPMode() selecting _RC_NEAR. A C cast truncates instead, so 2.7 became 3
-// on the PC and 2 here. lrintf rounds to nearest-even under the default mode, which is
-// what fistp does under _RC_NEAR.
-WWINLINE long WWMath::Float_To_Long(float f)
-{
-	return (long) lrintf(f);
-}
+	return (long)f;
 #endif
+}
 
 WWINLINE long WWMath::Float_To_Long(double f)
 {
-#if defined(_MSC_VER) && defined(_M_IX86)
+#if USE_DETERMINISTIC_MATH
+	return gm_lrint(f);
+
+#elif defined(_MSC_VER) && defined(_M_IX86)
 	long retval;
 	__asm {
 		fld	qword ptr [f]
 		fistp dword ptr [retval]
 	}
 	return retval;
+
 #else
-	// GeneralsX @bugfix Android port 22/09/2026 Round-to-nearest like fistp; see the float overload.
-	return (long) lrint(f);
+	return (long)f;
 #endif
 }
 
-// ----------------------------------------------------------------------------
-// Cos
-// ----------------------------------------------------------------------------
-
-#if defined(USE_DETERMINISTIC_MATH)
-// GeneralsX @feature fbraz 03/05/2026 Deterministic builds evaluate every common entry
-// point through fdlibm so that no engine path can slip a platform library underneath the
-// simulation. See the wrapper block at the top of this file.
-WWINLINE float WWMath::Cos(float val)
+WWINLINE int WWMath::Float_To_Int_Chop(float f)
 {
-	return gm_cosf(val);
-}
-#elif defined(_MSC_VER) && defined(_M_IX86)
-WWINLINE float WWMath::Cos(float val)
-{
-	float retval;
-	__asm {
-		fld [val]
-		fcos
-		fstp [retval]
-	}
-	return retval;
-}
-#else
-// GeneralsX @bugfix Android port 22/09/2026 Evaluate like fcos, not like bionic's cosf.
-// The _M_IX86 branch is fld/fcos/fstp: the transcendental is computed at the x87's full
-// internal precision (precision control does not apply to FSIN/FCOS) and rounded to float
-// once. Computing in double and rounding once gives the same float; cosf is a separate
-// single-precision algorithm that differs in the last bit on about one argument in a
-// hundred. Trig.cpp made the same change for Sin/Cos after measuring it over 62801 angles.
-WWINLINE float WWMath::Cos(float val)
-{
-	return (float)cos((double)val);
-}
-#endif
-
-// ----------------------------------------------------------------------------
-// Sin
-// ----------------------------------------------------------------------------
-
-#if defined(USE_DETERMINISTIC_MATH)
-// GeneralsX @feature fbraz 03/05/2026 Deterministic builds; see WWMath::Cos above.
-WWINLINE float WWMath::Sin(float val)
-{
-	return gm_sinf(val);
-}
-#elif defined(_MSC_VER) && defined(_M_IX86)
-WWINLINE float WWMath::Sin(float val)
-{
-	float retval;
-	__asm {
-		fld [val]
-		fsin
-		fstp [retval]
-	}
-	return retval;
-}
-#else
-// GeneralsX @bugfix Android port 22/09/2026 Evaluate like fsin; see WWMath::Cos above.
-WWINLINE float WWMath::Sin(float val)
-{
-	return (float)sin((double)val);
-}
-#endif
-
-// ----------------------------------------------------------------------------
-// Fast, table based sin
-// ----------------------------------------------------------------------------
-
-WWINLINE float WWMath::Fast_Sin(float val)
-{
-	val*=float(SIN_TABLE_SIZE) / (2.0f * WWMATH_PI);
-
-	int idx0=Float_To_Int_Floor(val);
-	int idx1=idx0+1;
-	float frac=val-(float)idx0;
-
-	idx0 = ((unsigned)idx0) & (SIN_TABLE_SIZE-1);
-	idx1 = ((unsigned)idx1) & (SIN_TABLE_SIZE-1);
-
-	return (1.0f - frac) * _FastSinTable[idx0] + frac * _FastSinTable[idx1];
-}
-
-// ----------------------------------------------------------------------------
-// Fast, table based 1.0f/sin
-// ----------------------------------------------------------------------------
-
-WWINLINE float WWMath::Fast_Inv_Sin(float val)
-{
-#if 0 // TODO: more testing, not reliable!
-	float index = val * float(SIN_TABLE_SIZE) / (2.0f * WWMATH_PI);
-
-	int idx0=Float_To_Int_Floor(index);
-	int idx1=idx0+1;
-	float frac=val-(float)idx0;
-
-	idx0 = ((unsigned)idx0) & (SIN_TABLE_SIZE-1);
-	idx1 = ((unsigned)idx1) & (SIN_TABLE_SIZE-1);
-
-	// The table becomes inaccurate near 0 and 2pi so fall back to doing a divide.
-	const int BUFFER = 16;
-	if ((idx0 <= BUFFER) || (idx0 >= SIN_TABLE_SIZE-BUFFER-1)) {
-		return 1.0f / WWMath::Fast_Sin(val);
-	} else {
-		return (1.0f - frac) * _FastInvSinTable[idx0] + frac * _FastInvSinTable[idx1];
-	}
-#else
-	return 1.0f / WWMath::Fast_Sin(val);
-#endif
-}
-
-
-// ----------------------------------------------------------------------------
-// Fast, table based cos
-// ----------------------------------------------------------------------------
-
-WWINLINE float WWMath::Fast_Cos(float val)
-{
-	val+=(WWMATH_PI * 0.5f);
-	val*=float(SIN_TABLE_SIZE) / (2.0f * WWMATH_PI);
-
-	int idx0=Float_To_Int_Floor(val);
-	int idx1=idx0+1;
-	float frac=val-(float)idx0;
-
-	idx0 = ((unsigned)idx0) & (SIN_TABLE_SIZE-1);
-	idx1 = ((unsigned)idx1) & (SIN_TABLE_SIZE-1);
-
-	return (1.0f - frac) * _FastSinTable[idx0] + frac * _FastSinTable[idx1];
-}
-
-// ----------------------------------------------------------------------------
-// Fast, table based 1.0f/cos
-// ----------------------------------------------------------------------------
-
-WWINLINE float WWMath::Fast_Inv_Cos(float val)
-{
-#if 0 // TODO: more testing, not reliable!
-	float index = val + (WWMATH_PI * 0.5f);
-	index *= float(SIN_TABLE_SIZE) / (2.0f * WWMATH_PI);
-
-	int idx0=Float_To_Int_Chop(index);
-	int idx1=idx0+1;
-	float frac=val-(float)idx0;
-
-	idx0 = ((unsigned)idx0) & (SIN_TABLE_SIZE-1);
-	idx1 = ((unsigned)idx1) & (SIN_TABLE_SIZE-1);
-
-	// The table becomes inaccurate near 0 and 2pi so fall back to doing a divide.
-	if ((idx0 <= 2) || (idx0 >= SIN_TABLE_SIZE-3)) {
-		return 1.0f / WWMath::Fast_Cos(val);
-	} else {
-		return (1.0f - frac) * _FastInvSinTable[idx0] + frac * _FastInvSinTable[idx1];
-	}
-#else
-	return 1.0f / WWMath::Fast_Cos(val);
-#endif
-}
-
-// ----------------------------------------------------------------------------
-// Fast, table based arc cos
-// ----------------------------------------------------------------------------
-
-WWINLINE float WWMath::Fast_Acos(float val)
-{
-	// Near -1 and +1, the table becomes too inaccurate
-	if (WWMath::Fabs(val) > 0.975f) {
-		return WWMath::Acos(val);
-	}
-
-	val*=float(ARC_TABLE_SIZE/2);
-
-	int idx0=Float_To_Int_Floor(val);
-	int idx1=idx0+1;
-	float frac=val-(float)idx0;
-
-	idx0+=ARC_TABLE_SIZE/2;
-	idx1+=ARC_TABLE_SIZE/2;
-
-	// we dont even get close to the edge of the table...
-	assert((idx0 >= 0) && (idx0 < ARC_TABLE_SIZE));
-	assert((idx1 >= 0) && (idx1 < ARC_TABLE_SIZE));
-
-	// compute and return the interpolated value
-	return (1.0f - frac) * _FastAcosTable[idx0] + frac * _FastAcosTable[idx1];
-}
-
-// ----------------------------------------------------------------------------
-// Arc cos
-// ----------------------------------------------------------------------------
-
-WWINLINE float WWMath::Acos(float val)
-{
-	return (float)acos(val);
-}
-
-// ----------------------------------------------------------------------------
-// Fast, table based arc sin
-// ----------------------------------------------------------------------------
-
-WWINLINE float WWMath::Fast_Asin(float val)
-{
-	// Near -1 and +1, the table becomes too inaccurate
-	if (WWMath::Fabs(val) > 0.975f) {
-		return WWMath::Asin(val);
-	}
-
-	val*=float(ARC_TABLE_SIZE/2);
-
-	int idx0=Float_To_Int_Floor(val);
-	int idx1=idx0+1;
-	float frac=val-(float)idx0;
-
-	idx0+=ARC_TABLE_SIZE/2;
-	idx1+=ARC_TABLE_SIZE/2;
-
-	// we dont even get close to the edge of the table...
-	assert((idx0 >= 0) && (idx0 < ARC_TABLE_SIZE));
-	assert((idx1 >= 0) && (idx1 < ARC_TABLE_SIZE));
-
-	// compute and return the interpolated value
-	return (1.0f - frac) * _FastAsinTable[idx0] + frac * _FastAsinTable[idx1];
-}
-
-// ----------------------------------------------------------------------------
-// Arc sin
-// ----------------------------------------------------------------------------
-
-WWINLINE float WWMath::Asin(float val)
-{
-	return (float)asin(val);
-}
-
-// ----------------------------------------------------------------------------
-// Sqrt
-// ----------------------------------------------------------------------------
-
-#if defined(_MSC_VER) && defined(_M_IX86)
-WWINLINE float WWMath::Sqrt(float val)
-{
-	float retval;
-	__asm {
-		fld [val]
-		fsqrt
-		fstp [retval]
-	}
-	return retval;
-}
-#else
-WWINLINE float WWMath::Sqrt(float val)
-{
-	return (float)sqrt(val);
-}
-#endif
-
-WWINLINE int WWMath::Float_To_Int_Chop(const float& f)
-{
-    int a	= *reinterpret_cast<const int*>(&f);
-#if !(defined(_MSC_VER) && defined(_M_IX86))
-	// GeneralsX @bugfix Android port 23/09/2026 x86's default NaN sign; see Fast_Is_Float_Positive.
-	if (a == 0x7FC00000)
-		a = (int)0xFFC00000u;
-#endif				// take bit pattern of float into a register
+    int a	= std::bit_cast<int>(f);				// take bit pattern of float into a register
     int sign	= (a>>31);												// sign = 0xFFFFFFFF if original value is negative, 0 if positive
     int mantissa	= (a&((1<<23)-1))|(1<<23);						// extract mantissa and add the hidden bit
     int exponent	= ((a&0x7fffffff)>>23)-127;					// extract the exponent
@@ -766,14 +1045,9 @@ WWINLINE int WWMath::Float_To_Int_Chop(const float& f)
     return ((r ^ (sign)) - sign ) &~ (exponent>>31);			// add original sign. If exponent was negative, make return value 0.
 }
 
-WWINLINE int WWMath::Float_To_Int_Floor (const float& f)
+WWINLINE int WWMath::Float_To_Int_Floor(float f)
 {
-	int a			= *reinterpret_cast<const int*>(&f);
-#if !(defined(_MSC_VER) && defined(_M_IX86))
-	// GeneralsX @bugfix Android port 23/09/2026 x86's default NaN sign; see Fast_Is_Float_Positive.
-	if (a == 0x7FC00000)
-		a = (int)0xFFC00000u;
-#endif			// take bit pattern of float into a register
+	int a			= std::bit_cast<int>(f);			// take bit pattern of float into a register
 	int sign		= (a>>31);												// sign = 0xFFFFFFFF if original value is negative, 0 if positive
 	a&=0x7fffffff;															// we don't need the sign any more
 
@@ -787,127 +1061,25 @@ WWINLINE int WWMath::Float_To_Int_Floor (const float& f)
 	return r;
 }
 
-// ----------------------------------------------------------------------------
-// Inverse square root
-// ----------------------------------------------------------------------------
-
-#if defined(_MSC_VER) && defined(_M_IX86)
-WWINLINE float WWMath::Inv_Sqrt(float a)
-{
-	float retval;
-
-	__asm {
-		mov		eax, 0be6eb508h
-		mov		DWORD PTR [esp-12],03fc00000h ;  1.5 on the stack
-		sub		eax, DWORD PTR [a]; a
-		sub		DWORD PTR [a], 800000h ; a/2 a=Y0
-		shr		eax, 1     ; firs approx in eax=R0
-		mov		DWORD PTR [esp-8], eax
-
-		fld		DWORD PTR [esp-8] ;r
-		fmul	st, st            ;r*r
-		fld		DWORD PTR [esp-8] ;r
-		fxch	st(1)
-		fmul	DWORD PTR [a];a ;r*r*y0
-		fld		DWORD PTR [esp-12];load 1.5
-		fld		st(0)
-		fsub	st,st(2)			   ;r1 = 1.5 - y1
-		;x1 = st(3)
-		;y1 = st(2)
-		;1.5 = st(1)
-		;r1 = st(0)
-
-		fld		st(1)
-		fxch	st(1)
-		fmul	st(3),st			; y2=y1*r1*...
-		fmul	st(3),st			; y2=y1*r1*r1
-		fmulp	st(4),st            ; x2=x1*r1
-		fsub	st,st(2)               ; r2=1.5-y2
-		;x2=st(3)
-		;y2=st(2)
-		;1.5=st(1)
-		;r2 = st(0)
-
-		fmul	st(2),st			;y3=y2*r2*...
-		fmul	st(3),st			;x3=x2*r2
-		fmulp	st(2),st			;y3=y2*r2*r2
-		fxch	st(1)
-		fsubp	st(1),st			;r3= 1.5 - y3
-		;x3 = st(1)
-		;r3 = st(0)
-		fmulp	st(1), st
-
-		fstp retval
-	}
-
-	return retval;
-}
-#else
-// GeneralsX @bugfix Android port 22/09/2026 Reproduce the reference client's Inv_Sqrt bit for bit.
-//
-// The PC client is 32-bit MSVC, so it takes the _M_IX86 branch above: a magic-constant
-// first guess refined by three Newton-Raphson steps on the x87 stack. That is an
-// approximation, not 1/sqrt, and every Vector3::Normalize() in the simulation goes
-// through it -- terrain normals for STICK_TO_TERRAIN_SLOPE objects, and every direction
-// the locomotor, physics and AI normalise while units move. This branch used the exact
-// 1.0f / sqrt(), so the two machines normalised the same vector to different floats.
-//
-// Found from a PC-recorded replay that diverged at every checkpoint: the lockstep
-// checksum could only be reconciled by both AmericaCheckpoint objects (the only
-// quarter-turned STICK_TO_TERRAIN_SLOPE objects on the map) carrying m22 = 0.99999994
-// on the PC where we had 1.0. Their third column is the terrain normal, flat ground gives
-// the cross product (0,0,1024), and this routine turns 1/sqrt(1048576) into a value that
-// makes 1024 * it round to exactly 0x3F7FFFFF -- the number the checksum demanded.
-//
-// The reference runs under setFPMode(): _PC_24 precision and _RC_NEAR rounding, so every
-// fmul and fsub in the asm is rounded to a float. Plain float arithmetic in the same order
-// reproduces it exactly, provided nothing contracts it into FMA (-ffp-contract=off is set
-// for every Android translation unit) or reassociates it (no -ffast-math anywhere).
-WWINLINE float WWMath::Inv_Sqrt(float a)
-{
-	unsigned int bitsA;
-	memcpy(&bitsA, &a, sizeof(bitsA));
-
-	const unsigned int bitsR0 = (0xBE6EB508u - bitsA) >> 1;   // sub eax,[a] ; shr eax,1
-	const unsigned int bitsY0 = bitsA - 0x800000u;           // a/2, by the exponent
-	float x1, y0;
-	memcpy(&x1, &bitsR0, sizeof(x1));
-	memcpy(&y0, &bitsY0, sizeof(y0));
-
-	const float y1 = (x1 * x1) * y0;
-	const float r1 = 1.5f - y1;
-	const float y2 = (y1 * r1) * r1;
-	const float x2 = x1 * r1;
-	const float r2 = 1.5f - y2;
-	const float y3 = (y2 * r2) * r2;
-	const float x3 = x2 * r2;
-	const float r3 = 1.5f - y3;
-	return x3 * r3;
-}
-#endif
-
-WWINLINE float WWMath::Div_FixNaN(float dividend, float divisor, float fallback)
-{
-#if defined(USE_DETERMINISTIC_MATH)
-	return (divisor == 0.0f) ? fallback : dividend / divisor;
-#else
-	return dividend / divisor;
-#endif
-}
-
-// GeneralsX @feature fbraz 03/05/2026 The double overload evaluates in float inside the
-// deterministic branch (the Origin-wrapper convention): a double-precision call site still
-// answers identically on ARM64 and x86 instead of drifting through double libm paths.
-WWINLINE double WWMath::Div_FixNaN(double dividend, double divisor, double fallback)
-{
-#if defined(USE_DETERMINISTIC_MATH)
-	return (double) ((divisor == 0.0) ? (float) fallback : (float) dividend / (float) divisor);
-#else
-	return dividend / divisor;
-#endif
-}
-
 WWINLINE float WWMath::Normalize_Angle(float angle)
 {
-	return angle - (WWMATH_TWO_PI * Floor((angle + WWMATH_PI) / WWMATH_TWO_PI));
+	return angle - (WWMATH_TWO_PI * Floorf((angle + WWMATH_PI) / WWMATH_TWO_PI));
+}
+
+WWINLINE float WWMath::Div_Safe(float dividend, float divisor, float epsilon)
+{
+#if USE_DETERMINISTIC_MATH
+	return dividend / std::max(epsilon, divisor);
+#else
+	return dividend / divisor;
+#endif
+}
+
+WWINLINE double WWMath::Div_Safe(double dividend, double divisor, double epsilon)
+{
+#if USE_DETERMINISTIC_MATH
+	return dividend / std::max(epsilon, divisor);
+#else
+	return dividend / divisor;
+#endif
 }

@@ -189,6 +189,10 @@ static const LookupListRec GameMessageMetaTypeNames[] =
 	{ "END_WAYPOINTS",														GameMessage::MSG_META_END_WAYPOINTS },
 	{ "BEGIN_PREFER_SELECTION",										GameMessage::MSG_META_BEGIN_PREFER_SELECTION },
 	{ "END_PREFER_SELECTION",											GameMessage::MSG_META_END_PREFER_SELECTION },
+#if defined(GENONLINE)
+	{ "BEGIN_PING_WHEEL",											GameMessage::MSG_META_BEGIN_PING_WHEEL },
+	{ "END_PING_WHEEL",												GameMessage::MSG_META_END_PING_WHEEL },
+#endif
 
 	{ "TAKE_SCREENSHOT",													GameMessage::MSG_META_TAKE_SCREENSHOT },
 	{ "ALL_CHEER",																GameMessage::MSG_META_ALL_CHEER },
@@ -399,15 +403,11 @@ static const FieldParse TheMetaMapFieldParseTable[] =
 // PUBLIC FUNCTIONS ///////////////////////////////////////////////////////////////////////////////
 
 //-------------------------------------------------------------------------------------------------
-MetaEventTranslator::MetaEventTranslator() :
-	m_lastKeyDown(MK_NONE),
-	m_lastModState(0)
+MetaEventTranslator::MetaEventTranslator()
 {
 	for (Int i = 0; i < NUM_MOUSE_BUTTONS; ++i) {
 		m_nextUpShouldCreateDoubleClick[i] = FALSE;
 	}
-
-
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -556,74 +556,90 @@ void MetaEventTranslator::onMouseEvent(const GameMessage *msg)
 }
 
 //-------------------------------------------------------------------------------------------------
-// GeneralsX @refactor fbraz3 06/05/2026 — adopt upstream's structural split (#2758)
-// into a single onKeyEvent() helper while keeping GeneralsX's pre-existing
-// input semantics: a "mods-only-changed" branch using m_lastModState and a
-// m_lastKeyDown-tracking normal key-transition branch. We do not adopt
-// upstream's m_keyDownInfos / KeyDownInfo bit-array (introduced for the
-// "ignore order of modifier release" fix in #2577) because that fix is not
-// part of GeneralsX's behavior, and the bit-array member is not declared
-// in MetaEvent.h.
 void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposition &disp)
 {
 	const Int systemKey = msg->getArgument(0)->integer;
-	const Int systemKeyState = msg->getArgument(1)->integer;
+	const KeyState systemKeyState = (KeyState)msg->getArgument(1)->integer;
 
-	const MappableKeyType key = (MappableKeyType)systemKey;
+	const MappableKeyType keyType = getActionKeyType(systemKey);
+	const MappableKeyModState keyModState = getKeyModState(systemKeyState);
 
-	// for our purposes here, we don't care to distinguish between right and left keys,
-	// so just fudge a little to simplify things.
-	Int newModState = 0;
+	const Bool modStateRemoved = (keyType == MK_NONE) && (msg->getType() == GameMessage::MSG_RAW_KEY_UP);
 
-	if (systemKeyState & KEY_STATE_CONTROL)
+	if (modStateRemoved)
 	{
-		newModState |= CTRL;
+		onKeyModStateRemoved(disp, keyModState);
 	}
-
-	if (systemKeyState & KEY_STATE_SHIFT)
+	else
 	{
-		newModState |= SHIFT;
+		onKeyPressed(disp, systemKeyState, keyType, keyModState);
 	}
+}
 
-	if (systemKeyState & KEY_STATE_ALT)
+//-------------------------------------------------------------------------------------------------
+void MetaEventTranslator::onKeyModStateRemoved(GameMessageDisposition &disp, MappableKeyModState keyModState)
+{
+	// TheSuperHackers @fix The key handler now ignores the order in which modifier keys are released.
+	// This avoids frustrating experiences where a wrong button release order would skip an important key event.
+
+	for (Int keyDownIndex = 0; keyDownIndex < ARRAY_SIZE(m_keyDownInfos); ++keyDownIndex)
 	{
-		newModState |= ALT;
+		const MappableKeyType keyDown = (MappableKeyType)keyDownIndex;
+		KeyDownInfo &keyDownInfo = m_keyDownInfos[keyDownIndex];
+
+		if (!keyDownInfo.isKeyDown())
+			continue;
+
+		for (UnsignedInt modStateIndex = 0; modStateIndex < KeyDownInfo::getMaxKeyModStateCount(); ++modStateIndex)
+		{
+			const MappableKeyModState keyDownModState = keyDownInfo.getKeyModState(modStateIndex);
+
+			if (keyDownModState == NONE)
+				continue;
+
+			if (BitsAreSet(keyModState, keyDownModState))
+				continue;
+
+			// Forget that this key and mod state are pressed.
+			keyDownInfo.clearKeyModState(modStateIndex);
+
+			for (const MetaMapRec *map = TheMetaMap->getFirstMetaMapRec(); map; map = map->m_next)
+			{
+				if (!isMessageUsable(map->m_usableIn))
+					continue;
+
+				const Bool isMatchingKeyCombo = map->m_key == keyDown && map->m_modState == keyDownModState;
+				const Bool isTransitionUp = map->m_transition == UP;
+
+				if (!(isMatchingKeyCombo && isTransitionUp))
+					continue;
+
+				TheMessageStream->appendMessage(map->m_meta);
+				disp = DESTROY_MESSAGE;
+			}
+		}
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void MetaEventTranslator::onKeyPressed(GameMessageDisposition &disp, KeyState systemKeyState, MappableKeyType keyType, MappableKeyModState keyModState)
+{
+	// TheSuperHackers @info The regular key handler only triggers events when the mapped key is pressed,
+	// not when the modifier (CTRL, ALT, SHIFT) is pressed, unless the key is MK_NONE.
 
 	for (const MetaMapRec *map = TheMetaMap->getFirstMetaMapRec(); map; map = map->m_next)
 	{
 		if (!isMessageUsable(map->m_usableIn))
 			continue;
 
-		// check for the special case of mods-only-changed.
-		if (
-				map->m_key == MK_NONE &&
-				newModState != m_lastModState &&
-				(
-					(map->m_transition == UP && map->m_modState == m_lastModState) ||
-					(map->m_transition == DOWN && map->m_modState == newModState)
-				)
-			)
-		{
-			//DEBUG_LOG(("Frame %d: MetaEventTranslator::translateGameMessage() Mods-only change: %s", TheGameLogic->getFrame(), findGameMessageNameByType(map->m_meta)));
-			/*GameMessage *metaMsg =*/ TheMessageStream->appendMessage(map->m_meta);
-			disp = DESTROY_MESSAGE;
-			break;
-		}
+		const Bool isMatchingKeyCombo = map->m_key == keyType && map->m_modState == keyModState;
+		const Bool isMatchingTransitionUp = map->m_transition == UP && (systemKeyState & KEY_STATE_UP) != 0;
+		const Bool isMatchingTransitionDown = map->m_transition == DOWN && (systemKeyState & KEY_STATE_DOWN) != 0;
+		//const Bool isMatchingTransitionDoubleDown = map->m_transition == DOUBLEDOWN && (systemKeyState & KEY_STATE_DOWN) && m_lastKeyDown == key;
 
-		// ok, now check for "normal" key transitions.
-		if (
-				map->m_key == key &&
-				map->m_modState == newModState &&
-				(
-					(map->m_transition == UP && (systemKeyState & KEY_STATE_UP)) ||
-					(map->m_transition == DOWN && (systemKeyState & KEY_STATE_DOWN)) //||
-					//(map->m_transition == DOUBLEDOWN && (systemKeyState & KEY_STATE_DOWN) && m_lastKeyDown == key)
-				)
-			)
+		if (isMatchingKeyCombo && (isMatchingTransitionUp || isMatchingTransitionDown /*|| isMatchingTransitionDoubleDown*/))
 		{
-
-			if (systemKeyState & KEY_STATE_AUTOREPEAT)
+			if( systemKeyState & KEY_STATE_AUTOREPEAT )
 			{
 				// if it's an autorepeat of a "known" key, don't generate the meta-event,
 				// but DO eat the keystroke so no one else can mess with it
@@ -631,58 +647,106 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 			}
 			else
 			{
+				// THIS IS A GREASY HACK... MESSAGE SHOULD BE HANDLED IN A TRANSLATOR, BUT DURING CINEMATICS THE TRANSLATOR IS DISABLED
+				if( map->m_meta ==  GameMessage::MSG_META_TOGGLE_FAST_FORWARD_REPLAY)
+				{
+			#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)//may be defined in GameCommon.h
+					if( TheGlobalData )
+			#else
+				if( TheGlobalData && TheGameLogic->isInReplayGame())
+			#endif
+					{
+						if ( TheWritableGlobalData )
+							TheWritableGlobalData->m_TiVOFastMode = 1 - TheGlobalData->m_TiVOFastMode;
 
-        // THIS IS A GREASY HACK... MESSAGE SHOULD BE HANDLED IN A TRANSLATOR, BUT DURING CINEMATICS THE TRANSLATOR IS DISABLED
-        if (map->m_meta == GameMessage::MSG_META_TOGGLE_FAST_FORWARD_REPLAY)
-	      {
-				#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)//may be defined in GameCommon.h
-			      if (TheGlobalData)
-				#else
-				  if (TheGlobalData && TheGameLogic->isInReplayGame())
-				#endif
-			      {
-	            if (TheWritableGlobalData)
-                TheWritableGlobalData->m_TiVOFastMode = 1 - TheGlobalData->m_TiVOFastMode;
-
-              if (TheInGameUI)
-								TheInGameUI->messageNoFormat( TheGlobalData->m_TiVOFastMode
-									? TheGameText->FETCH_OR_SUBSTITUTE("GUI:FF_ON", L"Fast Forward is on")
-									: TheGameText->FETCH_OR_SUBSTITUTE("GUI:FF_OFF", L"Fast Forward is off")
-								);
-			      }
-			      disp = KEEP_MESSAGE; // cause for goodness sake, this key gets used a lot by non-replay hotkeys
-			      break;
-	      }
-
+						if ( TheInGameUI )
+							TheInGameUI->messageNoFormat( TheGlobalData->m_TiVOFastMode
+								? TheGameText->FETCH_OR_SUBSTITUTE("GUI:FF_ON", L"Fast Forward is on")
+								: TheGameText->FETCH_OR_SUBSTITUTE("GUI:FF_OFF", L"Fast Forward is off")
+							);
+					}
+					disp = KEEP_MESSAGE; // cause for goodness sake, this key gets used a lot by non-replay hotkeys
+					break;
+				}
 
 				/*GameMessage *metaMsg =*/ TheMessageStream->appendMessage(map->m_meta);
 				//DEBUG_LOG(("Frame %d: MetaEventTranslator::translateGameMessage() normal: %s", TheGameLogic->getFrame(), findGameMessageNameByType(map->m_meta)));
 			}
+
 			disp = DESTROY_MESSAGE;
 			break;
 		}
 	}
 
-	if (msg->getType() == GameMessage::MSG_RAW_KEY_DOWN)
-  {
-		m_lastKeyDown = key;
-
-
+	if (systemKeyState & KEY_STATE_DOWN)
+	{
 #ifdef DUMP_ALL_KEYS_TO_LOG
-
-	          WideChar Wkey = TheKeyboard->getPrintableKey(key, 0);
-	          UnicodeString uKey;
-	          uKey.set(&Wkey);
-	          AsciiString aKey;
-	          aKey.translate(uKey);
-  	          DEBUG_LOG(("^%s ", aKey.str()));
+		WideChar Wkey = TheKeyboard->getPrintableKey(keyType, 0);
+		UnicodeString uKey;
+		uKey.set(&Wkey);
+		AsciiString aKey;
+		aKey.translate(uKey);
+		DEBUG_LOG(("^%s ", aKey.str()));
 #endif
 
-  }
+		if (keyModState != NONE)
+		{
+			// Remember that this key and mod state are pressed.
+			m_keyDownInfos[keyType].setKeyModState(keyModState);
+		}
+	}
+	else
+	{
+		if (keyModState != NONE)
+		{
+			DEBUG_ASSERTCRASH(keyType != MK_NONE, ("Key is expected to be not MK_NONE"));
 
+			// Forget that this key and mod state are pressed.
+			m_keyDownInfos[keyType].clearKeyModState(keyModState);
+		}
+	}
+}
 
+//-------------------------------------------------------------------------------------------------
+MappableKeyType MetaEventTranslator::getActionKeyType(Int systemKey)
+{
+	switch (systemKey)
+	{
+	case KEY_LCTRL:
+	case KEY_RCTRL:
+	case KEY_LSHIFT:
+	case KEY_RSHIFT:
+	case KEY_LALT:
+	case KEY_RALT:
+		return MK_NONE;
+	default:
+		return (MappableKeyType)systemKey;
+	}
+}
 
-  m_lastModState = newModState;
+//-------------------------------------------------------------------------------------------------
+MappableKeyModState MetaEventTranslator::getKeyModState(KeyState systemKeyState)
+{
+	// for our purposes here, we don't care to distinguish between right and left keys,
+	// so just fudge a little to simplify things.
+	Int keyModState = 0;
+
+	if( systemKeyState & KEY_STATE_CONTROL )
+	{
+		keyModState |= CTRL;
+	}
+
+	if( systemKeyState & KEY_STATE_SHIFT )
+	{
+		keyModState |= SHIFT;
+	}
+
+	if( systemKeyState & KEY_STATE_ALT )
+	{
+		keyModState |= ALT;
+	}
+
+	return (MappableKeyModState)keyModState;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -765,6 +829,19 @@ void MetaMap::generateMetaMap()
 	// TheSuperHackers @info A default mapping for MSG_META_SELECT_ALL_AIRCRAFT would be useful for Generals
 	// but is not recommended, because it will cause key mapping conflicts with original game languages.
 
+#if defined(GENONLINE)
+	for (const GenOnlineDefaultKey& key : GenOnlineDefaultKeys)
+	{
+		MetaMapRec* map = TheMetaMap->getMetaMapRec(key.meta);
+		if (map->m_key == MK_NONE)
+		{
+			map->m_key = key.key;
+			map->m_transition = key.transition;
+			map->m_modState = key.modState;
+			map->m_usableIn = key.usableIn;
+		}
+	}
+#endif
 	{
 		// Is useful for Generals and Zero Hour.
 		MetaMapRec *map = getMetaMapRec(GameMessage::MSG_META_INCREASE_MAX_RENDER_FPS);
@@ -906,20 +983,16 @@ void MetaMap::generateMetaMap()
 			map->m_usableIn = COMMANDUSABLE_GAME;
 		}
 	}
-
-#if defined(GENONLINE)
-	for (const GenOnlineDefaultKey& key : GenOnlineDefaultKeys)
 	{
-		MetaMapRec* map = TheMetaMap->getMetaMapRec(key.meta);
+		MetaMapRec *map = TheMetaMap->getMetaMapRec(GameMessage::MSG_META_TAKE_SCREENSHOT);
 		if (map->m_key == MK_NONE)
 		{
-			map->m_key = key.key;
+			map->m_key = MK_F12;
 			map->m_transition = DOWN;
-			map->m_modState = key.modState;
-			map->m_usableIn = key.usableIn;
+			map->m_modState = NONE;
+			map->m_usableIn = COMMANDUSABLE_EVERYWHERE;
 		}
 	}
-#endif
 
 #if defined(RTS_DEBUG)
 	{

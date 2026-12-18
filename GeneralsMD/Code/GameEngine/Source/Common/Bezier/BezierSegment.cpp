@@ -116,11 +116,11 @@ void BezierSegment::evaluateBezSegmentAtT(Real tValue, Coord3D *outResult) const
 	D3DXVECTOR4 zCoords(m_controlPoints[0].z, m_controlPoints[1].z, m_controlPoints[2].z, m_controlPoints[3].z);
 
 	D3DXVECTOR4 tResult;
-	D3DXVec4Transform(&tResult, &tVec, &BezierSegment::s_bezBasisMatrix);
+	BezierMath::D3DXVec4Transform(&tResult, &tVec, &BezierSegment::s_bezBasisMatrix);
 
-	outResult->x = D3DXVec4Dot(&xCoords, &tResult);
-	outResult->y = D3DXVec4Dot(&yCoords, &tResult);
-	outResult->z = D3DXVec4Dot(&zCoords, &tResult);
+	outResult->x = BezierMath::D3DXVec4Dot(&xCoords, &tResult);
+	outResult->y = BezierMath::D3DXVec4Dot(&yCoords, &tResult);
+	outResult->z = BezierMath::D3DXVec4Dot(&zCoords, &tResult);
 #else // SAGE_USE_GLM
 	glm::vec4 tVec(tValue * tValue * tValue, tValue * tValue, tValue, 1);
 
@@ -128,11 +128,13 @@ void BezierSegment::evaluateBezSegmentAtT(Real tValue, Coord3D *outResult) const
 	glm::vec4 yCoords(m_controlPoints[0].y, m_controlPoints[1].y, m_controlPoints[2].y, m_controlPoints[3].y);
 	glm::vec4 zCoords(m_controlPoints[0].z, m_controlPoints[1].z, m_controlPoints[2].z, m_controlPoints[3].z);
 
-	glm::vec4 tResult = BezierSegment::s_bezBasisMatrix * tVec;
-	
-	outResult->x = glm::dot(xCoords, tResult);
-	outResult->y = glm::dot(yCoords, tResult);
-	outResult->z = glm::dot(zCoords, tResult);
+	// GeneralsX @bugfix Flux Build 12/12/2026 GO 12.3 sim port: the PC client's summation order (BezierMath), not GLM's.
+	glm::vec4 tResult;
+	BezierMath::D3DXVec4Transform(&tResult, &tVec, &BezierSegment::s_bezBasisMatrix);
+
+	outResult->x = BezierMath::D3DXVec4Dot(&xCoords, &tResult);
+	outResult->y = BezierMath::D3DXVec4Dot(&yCoords, &tResult);
+	outResult->z = BezierMath::D3DXVec4Dot(&zCoords, &tResult);
 #endif
 }
 
@@ -180,19 +182,19 @@ Real BezierSegment::getApproximateLength(Real withinTolerance) const
 
 	Coord3D p0p1 = { m_controlPoints[1].x - m_controlPoints[0].x,
 									 m_controlPoints[1].y - m_controlPoints[0].y,
-									 m_controlPoints[1].z - m_controlPoints[0].z, };
+									 m_controlPoints[1].z - m_controlPoints[0].z };
 
 	Coord3D p1p2 = { m_controlPoints[2].x - m_controlPoints[1].x,
 									 m_controlPoints[2].y - m_controlPoints[1].y,
-									 m_controlPoints[2].z - m_controlPoints[1].z, };
+									 m_controlPoints[2].z - m_controlPoints[1].z };
 
 	Coord3D p2p3 = { m_controlPoints[3].x - m_controlPoints[2].x,
 									 m_controlPoints[3].y - m_controlPoints[2].y,
-									 m_controlPoints[3].z - m_controlPoints[2].z, };
+									 m_controlPoints[3].z - m_controlPoints[2].z };
 
 	Coord3D p0p3 = { m_controlPoints[3].x - m_controlPoints[0].x,
 									 m_controlPoints[3].y - m_controlPoints[0].y,
-									 m_controlPoints[3].z - m_controlPoints[0].z, };
+									 m_controlPoints[3].z - m_controlPoints[0].z };
 
 	Real length0 = p0p3.length();
 	Real length1 = p0p1.length() + p1p2.length() + p2p3.length();
@@ -213,15 +215,15 @@ void BezierSegment::splitSegmentAtT(Real tValue, BezierSegment &outSeg1, BezierS
 
 	Coord3D p0p1 = { m_controlPoints[1].x - m_controlPoints[0].x,
 									 m_controlPoints[1].y - m_controlPoints[0].y,
-									 m_controlPoints[1].z - m_controlPoints[0].z, };
+									 m_controlPoints[1].z - m_controlPoints[0].z };
 
 	Coord3D p1p2 = { m_controlPoints[2].x - m_controlPoints[1].x,
 									 m_controlPoints[2].y - m_controlPoints[1].y,
-									 m_controlPoints[2].z - m_controlPoints[1].z, };
+									 m_controlPoints[2].z - m_controlPoints[1].z };
 
 	Coord3D p2p3 = { m_controlPoints[3].x - m_controlPoints[2].x,
 									 m_controlPoints[3].y - m_controlPoints[2].y,
-									 m_controlPoints[3].z - m_controlPoints[2].z, };
+									 m_controlPoints[3].z - m_controlPoints[2].z };
 
 	p0p1.scale(tValue);
 	p1p2.scale(tValue);
@@ -233,11 +235,11 @@ void BezierSegment::splitSegmentAtT(Real tValue, BezierSegment &outSeg1, BezierS
 
 	Coord3D triLeft = { p1p2.x - p0p1.x,
 											p1p2.y - p0p1.y,
-											p1p2.z - p0p1.z, };
+											p1p2.z - p0p1.z };
 
 	Coord3D triRight = { p2p3.x - p1p2.x,
 											 p2p3.y - p1p2.y,
-											 p2p3.z - p1p2.z, };
+											 p2p3.z - p1p2.z };
 
 	triLeft.scale(tValue);
 	triRight.scale(tValue);

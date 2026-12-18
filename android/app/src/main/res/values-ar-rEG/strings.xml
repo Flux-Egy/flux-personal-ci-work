@@ -258,7 +258,7 @@
     <string name="online_datapacks_not_installed">لسه مش متسطّب.</string>
     <string name="online_button_datapacks_delete">امسح</string>
     <string name="online_switch_datapacks">استخدم الـ community patch</string>
-    <string name="online_switch_datapacks_desc">لو قفلته، الملفات هتفضل موجودة بس اللعبة هترجع تقرا بيانات النسخة الأصلية، فالماتشات أونلاين اللي بالـ patch هترفض الجهاز ده. بيشتغل من التشغيل الجاي.</string>
+    <string name="online_switch_datapacks_desc">شغال افتراضيًا. لو قفلته، الملفات هتفضل موجودة واللعبة هتقرا بيانات النسخة الأصلية، مثلًا عشان تلعب مود أوفلاين، والماتشات أونلاين اللي بالـ patch هترفض الجهاز ده. بيشتغل من التشغيل الجاي.</string>
     <string name="online_switch_datapacks_mods">استخدم الـ patch مع المودات كمان</string>
     <string name="online_switch_datapacks_mods_desc">عادي الـ patch مش بيتحط لو فولدر اللعبة فيه مود بيغيّر بيانات اللعبة (زي Contra وكده): الملفات هتتلخبط مع بعض. شغّل ده بس لمود معمول للـ GeneralsOnline patch.</string>
     <string name="online_datapacks_mod_found_skipped">لقينا مود: %1$s. الـ community patch مش هيتستخدم معاه.</string>
@@ -1301,4 +1301,28 @@
     <string name="go_update_progress">بنحدّث بيانات جنرالز أونلاين… %1$d%%</string>
     <string name="go_update_done">بيانات جنرالز أونلاين اتحدثت لـ %1$s</string>
     <string name="go_update_failed">ماقدرناش نحدّث بيانات جنرالز أونلاين (%1$s). اللعبة هتبدأ بالبيانات الحالية.</string>
+    <!-- GeneralsX @feature Flux Build 13/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
+    <string name="online_signin_in_game">تسجيل الدخول بقى من جوه اللعبة: دوس Online في قايمة اللعبة، سجّل في صفحة GeneralsOnline في المتصفح، وارجع للعبة. اللعبة هتفتكرك بعد كده.</string>
+    <string name="online_signin_status_saved">إنت مسجّل في GeneralsOnline على الجهاز ده، واللعبة شايلة الجلسة.</string>
+    <string name="online_signin_status_none">مش مسجّل دخول على الجهاز ده.</string>
+    <string name="online_signout_confirm_title">تخرج من GeneralsOnline؟</string>
+    <string name="online_signout_confirm">اللعبة هتطلب منك تسجّل تاني أول ما تدخل أونلاين.</string>
+    <string name="online_signout_failed">ماقدرناش نمسح الجلسة المحفوظة. اقفل اللعبة وجرّب تاني.</string>
+    <string name="setup_online_session_saved">مسجّل في GeneralsOnline، واللعبة شايلة الجلسة.</string>
+    <string name="setup_online_session_none">مش مسجّل دخول. التسجيل بيبقى من Online جوه اللعبة.</string>
+    <string name="online_datapacks_help_go">اللعب أونلاين محتاج نفس بيانات اللعبة اللي عند الباقيين: حزمة GeneralsOnline، وزرار حدّث بيخليها آخر نسخة، وباتش المجتمع 1.0.1 اللي رومات الكمبيوتر بتلعب بيه.</string>
+    <string name="online_pack_go">حزمة GeneralsOnline: %1$s</string>
+    <string name="online_pack_go_newer">حزمة GeneralsOnline: %1$s. فيه أحدث منها: %2$s.</string>
+    <string name="online_pack_patch_missing">باتش المجتمع: مش موجود على الموبايل. رومات الكمبيوتر بترفض بيانات اللعبة من غير باتش 1.0.1.</string>
+    <string name="online_pack_patch_reading">باتش المجتمع: بنقرا الملف…</string>
+    <string name="online_pack_patch_known">باتش المجتمع: %1$s، النسخة اللي رومات الكمبيوتر شغالة بيها.</string>
+    <string name="online_pack_patch_other">باتش المجتمع: ملف غير 1.0.1، فرومات الكمبيوتر هترفض بيانات اللعبة.</string>
+    <string name="online_update_go_available">فيه حزمة GeneralsOnline أحدث: %1$s. دوس حدّث عشان تنزّلها.</string>
+    <string name="online_update_press_to_check">دوس حدّث عشان تشوف لو فيه حزمة أحدث على سيرفر GeneralsOnline.</string>
+    <string name="online_update_go_failed">ماقدرناش نوصل لسيرفر GeneralsOnline (%1$s). ماتغيّرش حاجة.</string>
+    <string name="online_update_go_done">حزمة GeneralsOnline اتحدثت لـ %1$s.</string>
+    <string name="online_update_go_current">كله متحدّث. حزمة GeneralsOnline %1$s هي أحدث نسخة على السيرفر.</string>
+    <string name="online_update_patch_kept">باتش المجتمع فضل زي ما هو: الموبايل لسه مايقدرش يدوّر على باتش أحدث.</string>
+    <string name="online_datapacks_chip_patch_missing">باتش المجتمع 1.0.1 مش موجود</string>
+    <string name="online_datapacks_chip_patch_other">الباتش مش هيطابق رومات الكمبيوتر</string>
 </resources>

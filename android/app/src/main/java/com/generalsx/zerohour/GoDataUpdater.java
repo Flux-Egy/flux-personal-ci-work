@@ -53,12 +53,15 @@ final class GoDataUpdater {
     private GoDataUpdater() {}
 
     /** The GO release whose client code and pack this APK carries (GenOnline/cmake: FLUX_GENONLINE_RELEASE_TAG). */
-    static final String BUILTIN_RELEASE = "2026.12.2";
+    static final String BUILTIN_RELEASE = "2026.12.5";
     private static final String CDN = "https://cdn.generals.online/";
     private static final String CHANNEL_URL = CDN + "v1/channels/live/zerohour.json";
     private static final String PREFS = "go_data_pack";
     private static final String KEY_RELEASE = "release";
     private static final String KEY_SHA = "sha256";
+    // GeneralsX @feature Flux Build 13/12/2026 The release GO's live channel had at the last check, for the
+    // launcher's "up to date" / "newer pack" line (GeneralsOnlineActivity) and the home screen's Updates card.
+    private static final String KEY_LIVE_SEEN = "live_seen";
     private static final String PACK_NAME = "genonline_zerohour.big";
     private static final long MAX_PACK = 256L * 1024 * 1024;
 
@@ -73,6 +76,36 @@ final class GoDataUpdater {
         String r = p.getString(KEY_RELEASE, null);
         if (r == null || compare(r, BUILTIN_RELEASE) <= 0 || !packFile(ctx).isFile()) return null;
         return r;
+    }
+
+    /** The GO release the game uses now: a newer downloaded pack, or the one this APK carries. */
+    static String currentRelease(Context ctx) {
+        String have = downloadedRelease(ctx);
+        return have != null ? have : BUILTIN_RELEASE;
+    }
+
+    /** The release GO's live channel had at the last check, or null if it was never reached. */
+    static String liveSeen(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LIVE_SEEN, null);
+    }
+
+    /** The live release seen at the last check when it is newer than the pack in use, else null. */
+    static String newerLiveSeen(Context ctx) {
+        String live = liveSeen(ctx);
+        return live != null && compare(live, currentRelease(ctx)) > 0 ? live : null;
+    }
+
+    /** Reads GO's live channel (a few bytes, no download) and remembers its release. Blocking; throws when unreachable. */
+    static String checkLive(Context ctx) throws Exception {
+        return readChannel(ctx).optString("release", "");
+    }
+
+    private static JSONObject readChannel(Context ctx) throws Exception {
+        JSONObject channel = new JSONObject(new String(fetch(CHANNEL_URL, 64 * 1024), "UTF-8"));
+        String release = channel.optString("release", "");
+        if (!release.matches("[0-9]+(\\.[0-9]+)*")) throw new IOException("bad channel release '" + release + "'");
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LIVE_SEEN, release).apply();
+        return channel;
     }
 
     /** Whether the asset copy must leave GenOnline/genonline_zerohour.big alone (a newer GO pack is installed). */
@@ -147,12 +180,10 @@ final class GoDataUpdater {
 
     /** Returns the release installed now, or null when nothing changed. Throws on a failed download. */
     static String update(Context ctx, Progress progress) throws Exception {
-        JSONObject channel = new JSONObject(new String(fetch(CHANNEL_URL, 64 * 1024), "UTF-8"));
+        JSONObject channel = readChannel(ctx);
         String release = channel.optString("release", "");
         String manifestSha = channel.optString("manifest_sha256", "").trim().toLowerCase(java.util.Locale.ROOT);
-        if (!release.matches("[0-9]+(\\.[0-9]+)*")) throw new IOException("bad channel release '" + release + "'");
-        String have = downloadedRelease(ctx);
-        String current = have != null ? have : BUILTIN_RELEASE;
+        String current = currentRelease(ctx);
         NetworkTrace.write(ctx, "[go-data] live " + release + ", this phone " + current);
         if (compare(release, current) <= 0) return null;
 
@@ -210,7 +241,7 @@ final class GoDataUpdater {
         return release;
     }
 
-    private static HttpURLConnection open(String url) throws IOException {
+    static HttpURLConnection open(String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(8000);
         c.setReadTimeout(20000);
@@ -223,7 +254,7 @@ final class GoDataUpdater {
         return c;
     }
 
-    private static byte[] fetch(String url, int limit) throws IOException {
+    static byte[] fetch(String url, int limit) throws IOException {
         HttpURLConnection c = open(url);
         try (InputStream in = c.getInputStream()) {
             ByteArrayOutputStream b = new ByteArrayOutputStream();
@@ -239,7 +270,7 @@ final class GoDataUpdater {
         }
     }
 
-    private static String hex(byte[] d) {
+    static String hex(byte[] d) {
         StringBuilder s = new StringBuilder();
         for (byte x : d) s.append(String.format("%02x", x & 0xff));
         return s.toString();

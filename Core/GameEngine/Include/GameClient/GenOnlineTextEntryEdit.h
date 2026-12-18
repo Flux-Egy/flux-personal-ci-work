@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Lib/BaseType.h"
+#include "Common/UnicodeString.h"
 #include "GameClient/GameWindowManager.h"
 
 class GameWindow;
@@ -10,6 +11,9 @@ class GameWindow;
 
 // Inserts a character at the caret. Returns FALSE when the character is not text or the field is full.
 Bool GenOnlineTextEntryInsertChar( GameWindow *window, WideChar ch );
+
+// Inserts a line break at the caret for a field its owner draws over several lines, and returns FALSE when the field is full.
+Bool GenOnlineTextEntryInsertLineBreak( GameWindow *window );
 
 // Runs the caret keys. Returns TRUE when the key was consumed.
 Bool GenOnlineTextEntryKey( GameWindow *window, UnsignedInt key, UnsignedInt state );
@@ -41,7 +45,7 @@ Bool GenOnlineTextEntryGetSelection( GameWindow *window, Int &from, Int &to );
 // Drops the selection, for a field that loses the typing focus or takes text from its owner.
 void GenOnlineTextEntryClearSelection( GameWindow *window );
 
-// Handles a press on the field: puts the caret where it landed, or empties the field from the clear button.
+// Handles a press on the field: puts the caret where it landed, or empties or resets the field from its button.
 void GenOnlineTextEntryMouseDown( GameWindow *window, Int mouseX, Int mouseY );
 
 // Carries the selection to where the mouse was dragged. Returns TRUE when the drag belongs to this field.

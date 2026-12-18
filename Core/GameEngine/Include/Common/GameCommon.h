@@ -47,11 +47,13 @@
 
 #pragma once
 
+#include <cstdint>
+
 //#define _CAMPEA_DEMO
 
 // ----------------------------------------------------------------------------------------------
 #include "Lib/BaseType.h"
-#include "WWCommon.h"
+#include "WWLib/WWCommon.h"
 #include "Common/GameDefines.h"
 #if defined(GENONLINE)
 #include "GameNetwork/GenOnline/GenOnlineDefines.h"
@@ -68,13 +70,17 @@
 // GeneralsX @tweak Flux Build 08/11/2026 v1.4.2 constexpr int, not an unnamed enum: the same values, and in
 // arithmetic with a float the enum was promoted to int first, so the code is identical (no CRC change);
 // C++20 deprecates enum-float arithmetic (-Wdeprecated-enum-float-conversion).
+// GeneralsX @build Flux Build 12/12/2026 GO 12.3 sim port: GeneralsOnline 12.3 has these in an enum and defines
+// LOGICFRAMES_PER_BASEFRAME only under GENONLINE; the values are the same, and the base game keeps using it (it is 1 there).
 constexpr int BaseFps = 30; // The historic base frame rate for this game. This value must never change.
 constexpr int LOGICFRAMES_PER_SECOND = WWSyncPerSecond;
-#if defined(GENONLINE)
-// GeneralsX @feature Flux Build 05/12/2026 GO port: GO code scales retail frame counts by this; Flux keeps the 30 Hz logic, so it is 1.
+// INI data and retail frame counts are authored at the base frame rate.
 constexpr int LOGICFRAMES_PER_BASEFRAME = LOGICFRAMES_PER_SECOND / BaseFps;
-#endif
 constexpr int MSEC_PER_SECOND = 1000;
+#if defined(GENONLINE)
+// GenOnline @fix arcticdolphin 09/12/2026 Base frame stepping and frame conversion need a whole number of logic frames per base frame.
+static_assert(LOGICFRAMES_PER_SECOND % BaseFps == 0, "The logic rate must be a whole multiple of the base frame rate");
+#endif
 const Real LOGICFRAMES_PER_MSEC_REAL = (((Real)LOGICFRAMES_PER_SECOND) / ((Real)MSEC_PER_SECOND));
 const Real MSEC_PER_LOGICFRAME_REAL = (((Real)MSEC_PER_SECOND) / ((Real)LOGICFRAMES_PER_SECOND));
 const Real LOGICFRAMES_PER_SECONDS_REAL = (Real)LOGICFRAMES_PER_SECOND;
@@ -344,26 +350,31 @@ typedef UnsignedInt VeterancyLevelFlags;
 const VeterancyLevelFlags VETERANCY_LEVEL_FLAGS_ALL = 0xffffffff;
 const VeterancyLevelFlags VETERANCY_LEVEL_FLAGS_NONE = 0x00000000;
 
-// @fix Use 1U (32-bit) instead of 1UL. On ARM64 macOS, unsigned long is 64-bit,
-// so 1UL << (LEVEL_REGULAR - 1) = 1UL << (-1) shifts to bit 63, which is outside
-// the 32-bit VeterancyLevelFlags range. With 1U, it wraps to bit 31 (matching Windows x86).
+inline UnsignedInt getVeterancyLevelFlagBit(VeterancyLevel dt)
+{
+	// Match the original dx8/x86 behavior for LEVEL_REGULAR: the old
+	// 1 << (0 - 1) expression wrapped to bit 31 there, but is undefined
+	// on Clang and can reject regular units from die modules.
+	return dt == LEVEL_REGULAR ? 31 : static_cast<UnsignedInt>(dt - 1);
+}
+
 inline Bool getVeterancyLevelFlag(VeterancyLevelFlags flags, VeterancyLevel dt)
 {
-	return (flags & (1U << (dt - 1))) != 0;
+	return (flags & (1UL << getVeterancyLevelFlagBit(dt))) != 0;
 }
 
 inline VeterancyLevelFlags setVeterancyLevelFlag(VeterancyLevelFlags flags, VeterancyLevel dt)
 {
-	return (flags | (1U << (dt - 1)));
+	return (flags | (1UL << getVeterancyLevelFlagBit(dt)));
 }
 
 inline VeterancyLevelFlags clearVeterancyLevelFlag(VeterancyLevelFlags flags, VeterancyLevel dt)
 {
-	return (flags & ~(1U << (dt - 1)));
+	return (flags & ~(1UL << getVeterancyLevelFlagBit(dt)));
 }
 
 // ----------------------------------------------------------------------------------------------
-#define BOGUSPTR(p) ((((unsigned int)(p)) & 1) != 0)
+#define BOGUSPTR(p) (((reinterpret_cast<std::uintptr_t>(p)) & 1U) != 0)
 
 // ----------------------------------------------------------------------------------------------
 #define MAKE_DLINK_HEAD(OBJCLASS, LISTNAME)																						\

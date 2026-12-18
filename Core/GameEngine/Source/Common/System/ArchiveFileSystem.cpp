@@ -183,8 +183,38 @@ static Bool gxIsOnlineScreen(const AsciiString &path)
 			return TRUE;
 	return FALSE;
 }
+
+// GeneralsX @bugfix Flux Build 12/12/2026 2.0 personal: the in-game screens left to retail / HUD mods (see loadIntoDirectoryTree).
+// Diplomacy*.wnd (GO's match report) and everything under Window\Menus stay with the pack.
+static Bool gxIsGoPackInGameScreen(const AsciiString &path)
+{
+	AsciiString lower = path;
+	lower.toLower();
+	const std::string p = gxSlashPath(lower);
+	static const char *const kScreens[] = {
+		"window\\controlbar.wnd", "window\\controlbarpopupdescription.wnd", "window\\genpowersshortcutbarchina.wnd",
+		"window\\genpowersshortcutbargla.wnd", "window\\genpowersshortcutbarus.wnd", "window\\generalsexppoints.wnd",
+		"window\\imecandidatewindow.wnd", "window\\imestatuswindow.wnd", "window\\ingamechat.wnd",
+		"window\\ingamepopupmessage.wnd", "window\\motd.wnd", "window\\replaycontrol.wnd",
+	};
+	for (size_t i = 0; i < sizeof(kScreens) / sizeof(kScreens[0]); ++i)
+		if (p == kScreens[i])
+			return TRUE;
+	// GeneralsX @bugfix Flux Build 12/12/2026 2.0 personal: GO's PC mouse cursors (Art\\Textures\\GenOnline_Cursor*.tga,
+	// Data\\Cursors\\GenOnline_Cursor*.ani, MappedImages\\...ZZ_GenOnline_Cursor.INI, Data\\INI\\Mouse\\GenOnline_Cursor.ini)
+	// stay out too (GenOnline/data/README.md: Android keeps its own cursor). The pack the launcher downloaded on
+	// 12/12 defines MouseCursor Text, MoveShell, ResizeHorizontal and ResizeVertical, names this engine's Mouse.cpp
+	// has not got: INI::load threw "unrecognized type" on them and the game died at start ("Technical Difficulties").
+	if (p.find("genonline_cursor") != std::string::npos)
+		return TRUE;
+	return FALSE;
+}
 #endif
 
+// GeneralsX @tweak Flux Build 12/12/2026 2.0 personal NOTE: the INI numbers in the comment below (4272612339, 2180732466) are
+// from the old GeneralsOnline service, hashed byte-swapped (retail-compatible CRC). With XferCRC raw, as GeneralsOnline's
+// 2026.12.2 client, the current values are 0xDDF31B10 (retail alone), 0xDEEC32F5 (retail + GO pack) and 0xDFA98234 (+ patch
+// 1.0.1); see GenOnlineDefines.h.
 // GeneralsX @bugfix Flux Build 05/11/2026 Interface packs and the community patch. A '!' archive
 // with a Data\INI file counted as a data mod, and a data mod keeps the GeneralsOnline community
 // patch out -- so the Leikeze "Indicators" hotkey pack (CommandButton.ini and MappedImages, nothing
@@ -577,6 +607,18 @@ static Bool gxArchiveIsDataMod(const AsciiString &baseName, ArchiveFile *archive
 		if (anyIni ? (lower.startsWith("data\\ini\\") || lower.startsWith("data/ini/")) : gxIsGameplayIni(lower))
 			return TRUE;
 	}
+#if defined(GENONLINE)
+	// GeneralsX @bugfix Flux Build 11/12/2026 2.0 beta (owner test of 20002: hotkey and control bar packs counted as mods and
+	// kept the player offline) the buttons were compared with the community patch's, and GO builds keep that patch off,
+	// so no pack could match. CommandButton INI is outside the INI checksum (ControlBar.cpp loads it with no CRC xfer) and
+	// a button only issues the command message every client then runs, so a buttons-and-look pack stays an interface
+	// pack here; with the patch on, the comparison below still decides whether the patch can be mounted beside it.
+	if (buttons && patch.archive == nullptr)
+	{
+		fprintf(stderr, "[gxbig] %s: CommandButtons and interface only, kept as an interface pack (online allowed)\n", baseName.str());
+		return FALSE;
+	}
+#endif
 	return buttons && !gxButtonsMatchPatch(baseName, archive, patch);
 }
 
@@ -611,6 +653,10 @@ ArchiveFileSystem::~ArchiveFileSystem()
 		delete file;
 		iter++;
 	}
+#if defined(GENONLINE)
+	delete m_mapArchive;
+	delete m_retiredMapArchive;
+#endif
 }
 
 void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool overwrite, Bool sortedByName)
@@ -626,6 +672,15 @@ void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool ove
 	const AsciiString treeBaseName = getBaseFilename(archiveFile->getName());
 	const Bool skipOnlineScreens = s_gxLoadingManagedMod
 		|| (treeBaseName.isNotEmpty() && treeBaseName.getCharAt(0) == '!');
+	// GeneralsX @bugfix Flux Build 12/12/2026 2.0 personal: GO's own pack (the one in the APK, or the release the launcher
+	// downloaded) carries its copy of the in-game screens. Mounted over every archive it replaced the ControlBar.wnd of a
+	// HUD mod such as ControlBar Pro while the mod's art and scheme stayed: empty minimap frame, buttons out of their
+	// slots (12313, fixed in 12314 by leaving them out of the pack; the 2.0 base and the downloaded pack brought them
+	// back). They are left out here, whatever the pack holds; retail or the HUD mod supplies them (GO's copies differ
+	// from retail's only in highlight colours or by a pixel).
+	AsciiString lowerTreeBase = treeBaseName;
+	lowerTreeBase.toLower();
+	const Bool isGoPack = strncmp(lowerTreeBase.str(), "genonline_zerohour", 18) == 0;
 #endif
 
 	FilenameListIter it = filenameList.begin();
@@ -634,6 +689,11 @@ void ArchiveFileSystem::loadIntoDirectoryTree(ArchiveFile *archiveFile, Bool ove
 	{
 #if defined(GENONLINE)
 		if (skipOnlineScreens && gxIsOnlineScreen(*it))
+		{
+			it++;
+			continue;
+		}
+		if (isGoPack && gxIsGoPackInGameScreen(*it))
 		{
 			it++;
 			continue;
@@ -871,6 +931,10 @@ void ArchiveFileSystem::loadMods()
 	// GeneralsX @bugfix Android port 13/09/2026 Mount the GeneralsOnline community
 	// data patch, which is why this port could not join a single PC-hosted lobby.
 	//
+	// GeneralsX @tweak Flux Build 12/12/2026 2.0 personal NOTE: the INI numbers in the comment below (4272612339, 2180732466) are
+	// from the old GeneralsOnline service, hashed byte-swapped (retail-compatible CRC). With XferCRC raw, as GeneralsOnline's
+	// 2026.12.2 client, the current values are 0xDDF31B10 (retail alone), 0xDEEC32F5 (retail + GO pack) and 0xDFA98234 (+ patch
+	// 1.0.1); see GenOnlineDefines.h.
 	// The lobby gate compares INI checksums, and the two never matched: this port
 	// reports 4272612339, every PC lobby reports 2180732466. It was tempting to
 	// read that as "the PC players are modded" -- GeneralsOnline's own source even
@@ -919,24 +983,15 @@ void ArchiveFileSystem::loadMods()
 		// The PC client has a settings switch for this (DataPacks_UseCommunityPatch)
 		// and a command-line override; a marker file is this port's equivalent, and
 		// it sits beside the patch so turning the data off never means deleting it.
-#if defined(GENONLINE)
-		// GeneralsX @bugfix Flux Build 11/12/2026 2.0 beta: the PC GeneralsOnline release (2026.12.x manifest) ships
-		// retail INI plus its own pack (ZZ_GenOnline_Colors12.INI) and no community patch, so the old
-		// 500_900_CommunityPatch_CoreINI.big changed this phone's INI CRC and every PC room said "modified INI".
-		// Off unless the player turns it on (gx_community_patch_on.txt beside it, written by the launcher).
-		AsciiString enableMarkerPath = disableMarkerPath;
-		if (enableMarkerPath.isNotEmpty())
-		{
-			enableMarkerPath = userData;
-			enableMarkerPath.concat("gx_community_patch_on.txt");
-		}
-		const Bool disabled = enableMarkerPath.isEmpty() || !TheLocalFileSystem->doesFileExist(enableMarkerPath.str());
-		if (disabled)
-			fprintf(stderr, "[gxbig] community patch off for GeneralsOnline (PC rooms use retail INI + the GO pack)\n");
-#else
+		// GeneralsX @bugfix Flux Build 11/12/2026 2.0: the community patch is on by default again, as up to 1.5: a clean
+		// phone with the downloaded patch reports GENONLINE_STANDARD_INI_CRC, the INI checksum of PC GeneralsOnline with
+		// Community Patch 1.0.1. The launcher's switch writes the disable marker to turn it off (for a mod played
+		// offline, or a host running without the patch). The 2.0 beta opt-in marker (gx_community_patch_on.txt) is no
+		// longer read.
 		const Bool disabled = disableMarkerPath.isNotEmpty()
 			&& TheLocalFileSystem->doesFileExist(disableMarkerPath.str());
-#endif
+		if (disabled)
+			fprintf(stderr, "[gxbig] community patch switched off in the launcher (%s)\n", kCommunityPatchDisableMarker);
 
 		// GeneralsX @bugfix Android port 27/09/2026 Not with a mod. The patch is the whole Zero
 		// Hour INI set re-laid out as directories (Data\INI\CommandButton\*.ini, Object\...,
@@ -1088,6 +1143,9 @@ void ArchiveFileSystem::loadMods()
 
 Bool ArchiveFileSystem::doesFileExist(const Char *filename, FileInstance instance) const
 {
+#if defined(GENONLINE)
+	FastCriticalSectionClass::LockClass lock(m_directoryMutex);
+#endif
 	ArchivedDirectoryInfoResult result = const_cast<ArchiveFileSystem*>(this)->getArchivedDirectoryInfo(filename);
 
 	if (!result.valid())
@@ -1167,6 +1225,9 @@ Bool ArchiveFileSystem::getFileInfo(const AsciiString& filename, FileInfo *fileI
 
 ArchiveFile* ArchiveFileSystem::getArchiveFile(const AsciiString& filename, FileInstance instance) const
 {
+#if defined(GENONLINE)
+	FastCriticalSectionClass::LockClass lock(m_directoryMutex);
+#endif
 	ArchivedDirectoryInfoResult result = const_cast<ArchiveFileSystem*>(this)->getArchivedDirectoryInfo(filename.str());
 
 	if (!result.valid())
@@ -1190,13 +1251,95 @@ Bool ArchiveFileSystem::isGenOnlineMenuFile(const AsciiString& filename) const
 	name.toLower();
 	return strstr(name.str(), "genonline_") != nullptr;
 }
+
+void ArchiveFileSystem::removeUnmountedFiles(ArchivedDirectoryInfo& dirInfo, const std::vector<ArchiveFile*>& unmounted)
+{
+	ArchivedFileLocationMap::iterator file = dirInfo.m_files.begin();
+	while (file != dirInfo.m_files.end())
+	{
+		if (std::find(unmounted.begin(), unmounted.end(), file->second) != unmounted.end())
+		{
+			dirInfo.m_files.erase(file++);
+		}
+		else
+		{
+			++file;
+		}
+	}
+
+	for (ArchivedDirectoryInfoMap::iterator directory = dirInfo.m_directories.begin(); directory != dirInfo.m_directories.end(); ++directory)
+	{
+		removeUnmountedFiles(directory->second, unmounted);
+	}
+}
+
+Bool ArchiveFileSystem::findFileOnDisk(const AsciiString& filename, AsciiString* diskPath, UnsignedInt* offset, UnsignedInt* size) const
+{
+	ArchiveFile* archive = getArchiveFile(filename);
+	if (archive == nullptr)
+	{
+		return FALSE;
+	}
+	if (!archive->getFileLocation(filename, offset, size))
+	{
+		return FALSE;
+	}
+	*diskPath = archive->getName();
+	return TRUE;
+}
+
+void ArchiveFileSystem::mountMapArchive(ArchiveFile* archive)
+{
+	FastCriticalSectionClass::LockClass lock(m_directoryMutex);
+
+	delete m_retiredMapArchive;
+	m_retiredMapArchive = m_mapArchive;
+	m_mapArchive = nullptr;
+	if (m_retiredMapArchive != nullptr)
+	{
+		removeUnmountedFiles(m_rootDirectory, std::vector<ArchiveFile*>(1, m_retiredMapArchive));
+	}
+
+	if (archive != nullptr)
+	{
+		loadIntoDirectoryTree(archive, FALSE);
+		m_mapArchive = archive;
+	}
+}
 #endif
 
 void ArchiveFileSystem::getFileListInDirectory(const AsciiString& currentDirectory, const AsciiString& originalDirectory, const AsciiString& searchName, FilenameList &filenameList, Bool searchSubdirectories) const
 {
 	ArchiveFileMap::const_iterator it = m_archiveFileMap.begin();
 	while (it != m_archiveFileMap.end()) {
+#if defined(GENONLINE)
+		// GeneralsX @bugfix Flux Build 12/12/2026 2.0 personal: the archive lists everything it holds, while loadIntoDirectoryTree
+		// left GO's pack entries out of the tree that opens files (the PC cursors, the in-game screens). A directory load
+		// (INI::loadDirectory) then found "ZZ_GenOnline_Cursor.INI" in the list, could not open it and ended the start with
+		// "Technical Difficulties" (12/12 build 20003). The list leaves out the same entries.
+		AsciiString lowerBase = getBaseFilename(it->second->getName());
+		lowerBase.toLower();
+		if (strncmp(lowerBase.str(), "genonline_zerohour", 18) == 0)
+		{
+			FilenameList part;
+			it->second->getFileListInDirectory(currentDirectory, originalDirectory, searchName, part, searchSubdirectories);
+			for (FilenameListIter f = part.begin(); f != part.end(); ++f)
+			{
+				if (!gxIsGoPackInGameScreen(*f))
+					filenameList.insert(*f);
+			}
+			it++;
+			continue;
+		}
+#endif
 		it->second->getFileListInDirectory(currentDirectory, originalDirectory, searchName, filenameList, searchSubdirectories);
 		it++;
 	}
+#if defined(GENONLINE)
+	FastCriticalSectionClass::LockClass lock(m_directoryMutex);
+	if (m_mapArchive != nullptr)
+	{
+		m_mapArchive->getFileListInDirectory(currentDirectory, originalDirectory, searchName, filenameList, searchSubdirectories);
+	}
+#endif
 }

@@ -160,9 +160,16 @@ public:
 	void setObjectIDCounter( ObjectID nextObjID ) { m_nextObjID = nextObjID; }
 	ObjectID getObjectIDCounter() { return m_nextObjID; }
 #if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-	UnsignedInt getFrameLegacy(void);
 	UnsignedInt getFrameLegacyLast(void);
 	bool HasLegacyFrameAdvanced(void);
+#endif
+#if defined(GENONLINE)
+	// GeneralsX @bugfix Flux Build 13/12/2026 GO 12.3 sim port: getFrameLegacy() is GO 12.3's base frame, derived from the saved
+	// logic frame (not a counter), and exists in every engine, 30 Hz or 60 Hz. It was only declared under HIGH_FPS_SERVER.
+	UnsignedInt getFrameLegacy(void);
+	// GeneralsX @feature Flux Build 12/12/2026 GO 12.3 sim port: GeneralsOnline 12.3's base frame test (its ScriptEngine
+	// steps the script countdown timers on it). Unlike HasLegacyFrameAdvanced() it is true on frame 0, as on the PC.
+	bool IsBaseFrame(void);
 #endif
 
 	//-----------------------------------------------------------------------------------------------
@@ -390,6 +397,9 @@ private:
 	bool onPlaceBeacon(GameMessage *msg);
 	bool onRemoveBeacon(GameMessage *msg);
 	bool onSetBeaconText(GameMessage *msg, AIGroupPtr &currentlySelectedGroup);
+#if defined(GENONLINE)
+	bool onPingLocation(GameMessage *msg);
+#endif
 	bool onSelfDestruct(GameMessage *msg);
 	bool onSetReplayCamera(GameMessage *msg);
 	bool onCreateTeam(GameMessage *msg);
@@ -546,9 +556,13 @@ inline Bool GameLogic::isInLanGame() { return (m_gameMode == GAME_LAN); }
 inline Bool GameLogic::isInSkirmishGame() { return (m_gameMode == GAME_SKIRMISH); }
 inline Bool GameLogic::isInMultiplayerGame() { return (m_gameMode == GAME_LAN) || (m_gameMode == GAME_INTERNET) ; }
 #if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
-inline UnsignedInt GameLogic::getFrameLegacy(void) { return m_frameLegacy; }
 inline UnsignedInt GameLogic::getFrameLegacyLast(void) { return m_frameLegacyLast; }
 inline bool GameLogic::HasLegacyFrameAdvanced(void) { return m_frameLegacy != m_frameLegacyLast; }
+#endif
+#if defined(GENONLINE)
+// GeneralsX @bugfix Flux Build 13/12/2026 GO 12.3: the base frame derives from the saved logic frame, so it stays correct after loading a save.
+inline UnsignedInt GameLogic::getFrameLegacy(void) { return m_frame / LOGICFRAMES_PER_BASEFRAME; }
+inline bool GameLogic::IsBaseFrame(void) { return (m_frame % LOGICFRAMES_PER_BASEFRAME) == 0; }
 #endif
 inline Bool GameLogic::isInInteractiveGame() const { return isInInteractiveGame(m_gameMode); }
 inline Bool GameLogic::isInReplayGame() { return (m_gameMode == GAME_REPLAY); }

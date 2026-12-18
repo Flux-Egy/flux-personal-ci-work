@@ -1,4 +1,6 @@
 #include "GameNetwork/GenOnline/ProxyLogin.h"
+#include "GameNetwork/GenOnline/GenOnlineGameFolder.h"
+#include <algorithm>
 #include <random>
 #include "GameNetwork/GenOnline/ServiceEndpointPolicy.h"
 #include "GameNetwork/GenOnline/GenOnlineRealtimeBridge.h"
@@ -8,6 +10,7 @@
 #include "Common/LocalApiLive.h"
 #include "GameNetwork/GenOnline/GenOnlineModeration.h"
 #include "GameNetwork/GenOnline/Realtime/RealtimeBadges.h"
+#include "GameNetwork/GenOnline/Realtime/RealtimeChatTranslations.h"
 #include "GameNetwork/GenOnline/json.hpp"
 #include "GameNetwork/PeerTransport/PeerRouteLabel.h"
 #include "../GenOnlineInit.h"
@@ -223,7 +226,7 @@ void WebSocket::DisconnectPeer(int64_t lobbyID, int64_t userID)
 	pMesh->DisconnectUser(userID);
 }
 
-void WebSocket::CollectMeshConnectivity(std::vector<int64_t>& connected, std::vector<int64_t>& connecting)
+void WebSocket::CollectMeshConnectivity(std::vector<int64_t>& connected, std::vector<int64_t>& connecting, std::vector<int64_t>& keyed)
 {
 	NetworkMesh* pMesh = nullptr;
 	GenOnlineLobbyInterface* pLobbyInterface = GenOnlineServicesManager::GetInterface<GenOnlineLobbyInterface>();
@@ -253,6 +256,7 @@ void WebSocket::CollectMeshConnectivity(std::vector<int64_t>& connected, std::ve
 				connecting.push_back(userID);
 			}
 		}
+		keyed = pMesh->GetKeyedPeers();
 	}
 }
 
@@ -317,7 +321,7 @@ void WebSocket::RegisterPeerHandlers()
 			MeshCheckResponseRequest response;
 			response.mesh_check_id = event.mesh_check_id;
 			response.attempt = event.attempt;
-			CollectMeshConnectivity(response.connected, response.connecting);
+			CollectMeshConnectivity(response.connected, response.connecting, response.keyed);
 			FireHub(response);
 		});
 	m_pHubSession->On<MeshCheckResultEvent>([](const MeshCheckResultEvent& event)
@@ -483,7 +487,7 @@ void WebSocket::RecoverHubSession(const GenOnlineRealtime::SessionRecovery& reco
 	GenOnlineAuthInterface* pAuth = GenOnlineServicesManager::GetInterface<GenOnlineAuthInterface>();
 	if (pAuth == nullptr)
 	{
-		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::AUTH_FAILED);
+		GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::AUTH_FAILED);
 		return;
 	}
 	// The service closes with auth.revoked after a logout of this client, which already tears the session down.
@@ -548,7 +552,7 @@ void WebSocket::OnHubDisconnected(GenOnlineRealtime::DisconnectAction action, co
 		if (m_bHubSessionRecoveryTried)
 		{
 			EndReconnect();
-			GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::AUTH_FAILED);
+			GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::AUTH_FAILED);
 			break;
 		}
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Connection closed with %s, renewing the session", reason.c_str());
@@ -557,6 +561,14 @@ void WebSocket::OnHubDisconnected(GenOnlineRealtime::DisconnectAction action, co
 	case GenOnlineRealtime::DisconnectAction::StopSignedInElsewhere:
 	case GenOnlineRealtime::DisconnectAction::ReturnToLogin:
 	default:
+		// GeneralsX @bugfix Flux Build 11/12/2026 2.0 from GO's client v2026.12: a match needs the hub for its connection
+		// repairs, so the session ends only after the match (see ReconnectsDuringMatch).
+		if (TheGameLogic != nullptr && TheGameLogic->isInInternetGame() && GenOnlineRealtime::ReconnectsDuringMatch(action, reason))
+		{
+			NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] Connection ended during a match with %s, reconnecting", reason.c_str());
+			BeginReconnect();
+			break;
+		}
 		EndReconnect();
 		if (reason == "moderation.kicked")
 		{
@@ -564,7 +576,7 @@ void WebSocket::OnHubDisconnected(GenOnlineRealtime::DisconnectAction action, co
 			HandleModerationKick(std::string());
 			break;
 		}
-		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(reason == "moderation.banned" ? EGOTearDownReason::MODERATION_BAN : EGOTearDownReason::LOST_CONNECTION);
+		GenOnlineServicesManager::RequestFullTeardown(reason == "moderation.banned" ? EGOTearDownReason::MODERATION_BAN : EGOTearDownReason::LOST_CONNECTION);
 		break;
 	}
 }
@@ -790,7 +802,7 @@ void WebSocket::FailConnectionSetup()
 	}
 	else
 	{
-		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::LOST_CONNECTION);
+		GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::LOST_CONNECTION);
 	}
 }
 
@@ -854,7 +866,8 @@ void WebSocket::StartResolvedConnection()
 	}
 	const std::string authorization = "Authorization: Bearer " + auth->GetAuthToken();
 	m_pHeaders = curl_slist_append(nullptr, authorization.c_str());
-	if (m_pHeaders == nullptr)
+	curl_slist* headers = m_pHeaders == nullptr ? nullptr : curl_slist_append(m_pHeaders, GenOnlineRealtime::JOINS_SNAPSHOT_PARTS_HEADER);
+	if (headers == nullptr)
 	{
 		FailConnectionSetup();
 		return;
@@ -1191,7 +1204,7 @@ void WebSocket::UpdateReconnect()
 	{
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[Realtime] No connection after %lld ms of reconnecting, signing out", static_cast<long long>(currTime - m_firstLostAt));
 		EndReconnect();
-		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::LOST_CONNECTION);
+		GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::LOST_CONNECTION);
 		return;
 	}
 
@@ -1221,7 +1234,7 @@ void WebSocket::Tick()
 		m_fnWebsocketConnectedCallback = nullptr;
 		m_firstConnectStarted = -1;
 		EndReconnect();
-		GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::LOST_CONNECTION);
+		GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::LOST_CONNECTION);
 	}
 	UpdateReconnect();
 	PollConnectionSetup();
@@ -1296,7 +1309,7 @@ void WebSocket::Tick()
                         else // give up immediately
                         {
                             NetworkLog(ELogVerbosity::LOG_RELEASE, "Going to teardown (initial connect)");
-                            GenOnlineServicesManager::GetInstance()->SetPendingFullTeardown(EGOTearDownReason::LOST_CONNECTION);
+                            GenOnlineServicesManager::RequestFullTeardown(EGOTearDownReason::LOST_CONNECTION);
                             m_bConnected = false;
                         }
                     }
@@ -1608,17 +1621,44 @@ void GenOnlineRoomsInterface::SetRealtimeRooms(const std::vector<GenOnlineRealti
 {
 	m_vecRealtimeChannels = rooms;
 	m_vecRealtimeRooms.clear();
+	const char* localGame = GenOnlineGameFolder::RunningGameKey();
+	// A room of the other game stays out of the list with the rooms under it, and a parent comes before its rooms.
+	std::vector<int64_t> hiddenRooms;
 	for (const GenOnlineRealtime::ChannelInfo& room : rooms)
 	{
+		const bool otherGame = room.game.has_value() && *room.game != localGame;
+		const bool underHidden = !room.parent_id.isNull && std::find(hiddenRooms.begin(), hiddenRooms.end(), room.parent_id.value) != hiddenRooms.end();
+		if (otherGame || underHidden)
+		{
+			hiddenRooms.push_back(room.id);
+			continue;
+		}
 		// Channel ids start at 0, so a parent_id of 0 names a real parent room.
 		const int parentRoomID = room.parent_id.isNull || room.parent_id.value < 0 ? -1 : static_cast<int>(room.parent_id.value);
 		m_vecRealtimeRooms.emplace_back(static_cast<int>(room.id), room.name, parentRoomID);
 	}
 }
 
+const GenOnlineRealtime::ChannelInfo* GenOnlineRoomsInterface::GetRealtimeChannel(int roomID) const
+{
+	const int index = GenOnlineRealtime::ChannelIndex(m_vecRealtimeChannels, roomID);
+	return index < 0 ? nullptr : &m_vecRealtimeChannels[index];
+}
+
 void GenOnlineRoomsInterface::OnRealtimeChannelsUpdate(const std::vector<GenOnlineRealtime::ChannelInfo>& rooms)
 {
+	const GenOnlineRealtime::ChannelInfo* pBefore = m_EffectiveRoomID.has_value() ? GetRealtimeChannel(*m_EffectiveRoomID) : nullptr;
+	const std::optional<GenOnlineRealtime::ChannelInfo> before = pBefore != nullptr ? std::make_optional(*pBefore) : std::nullopt;
 	SetRealtimeRooms(rooms);
+	const GenOnlineRealtime::ChannelInfo* pAfter = m_EffectiveRoomID.has_value() ? GetRealtimeChannel(*m_EffectiveRoomID) : nullptr;
+	if (before.has_value() && pAfter != nullptr)
+	{
+		const std::string rulesText = GenOnlineRealtime::RoomRulesChangeText(*before, *pAfter);
+		if (!rulesText.empty())
+		{
+			GenOnlineRealtimeBridge::ShowRoomNotice(from_utf8(rulesText), false);
+		}
+	}
 	// Only a room menu holds a room list.
 	if (m_vecRooms.empty())
 	{
@@ -1833,6 +1873,18 @@ void GenOnlineRoomsInterface::OnRealtimeMessageDelete(const GenOnlineRealtime::M
 	}
 }
 
+void GenOnlineRoomsInterface::OnRealtimeMessageTranslation(const GenOnlineRealtime::MessageTranslationEvent& event)
+{
+	if (!GenOnlineServicesManager::Settings.Chat_ReplaceWithTranslation())
+	{
+		return;
+	}
+	if (std::optional<GenOnlineRealtime::ChannelChatLine> line = m_ChannelChat.Translated(event.channel_id, event.message_id, GenOnlineRealtime::ChatTranslationStore::Plain(event.translation)))
+	{
+		ShowRoomChatLine(*line);
+	}
+}
+
 static bool ShellChatShown()
 {
 	return TheShell != nullptr && TheShell->isShellActive() && (TheGenOnlineGame == nullptr || !TheGenOnlineGame->isGameInProgress());
@@ -1909,12 +1961,15 @@ void GenOnlineRoomsInterface::ShowRoomChatLine(const GenOnlineRealtime::ChannelC
 		GenOnlineApplyRoomChatColor(parts, color, GameSpyColor[GSCOLOR_CHAT_NORMAL], GOUIColor(GOUICOLOR_TEXT, GameMakeColor(255, 255, 255, 255)));
 	}
 	const UnicodeString unicodeStr = GenOnlineChatLine(parts);
-	// A deleted message keeps its line and shows a placeholder instead of the content.
-	if (message.IsDeleted())
+	// A deleted message keeps its line and shows a placeholder instead of the content, and a translated one its English text.
+	if (message.IsDeleted() || line.translated)
 	{
+		// The translated icon draws in the indent at the start of the line.
+		UnicodeString shownStr = line.translated ? GenOnlineTranslatedLineIndent() : UnicodeString::TheEmptyString;
+		shownStr.concat(unicodeStr);
 		if (m_OnChatMessageReplacedCallback != nullptr)
 		{
-			m_OnChatMessageReplacedCallback(unicodeStr, color, line.key);
+			m_OnChatMessageReplacedCallback(shownStr, color, line.key);
 		}
 		return;
 	}

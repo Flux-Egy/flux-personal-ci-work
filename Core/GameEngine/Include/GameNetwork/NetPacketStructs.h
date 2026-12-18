@@ -20,6 +20,8 @@
 
 #include "GameNetwork/NetworkDefs.h"
 #include <string.h> // GeneralsX @build Flux Build 05/12/2026 GO port: GO includes Utility/stringex.h (newer TheSuperHackers) for strnlen, which POSIX string.h has
+#include <cwchar>
+#include <Utility/algorithm_adapter.h>
 
 class AsciiString;
 class UnicodeString;
@@ -90,7 +92,7 @@ public:
 
 	NetPacketBuf offset(size_t size) const
 	{
-		const size_t safeSize = min(size, m_size);
+		const size_t safeSize = std::min(m_size, size);
 		return NetPacketBuf(m_data + safeSize, m_size - safeSize);
 	}
 
@@ -109,14 +111,14 @@ namespace network
 template<typename T>
 size_t readObject(T &value, NetPacketBuf src)
 {
-	const size_t readLen = min(sizeof(value), src.size());
+	const size_t readLen = std::min(src.size(), sizeof(value));
 	memcpy(&value, src.data(), readLen);
 	return readLen;
 }
 
 inline size_t readBytes(UnsignedByte *dest, size_t destLen, NetPacketBuf src)
 {
-	const size_t readLen = min(destLen, src.size());
+	const size_t readLen = std::min(src.size(), destLen);
 	memcpy(dest, src.data(), readLen);
 	return readLen;
 }
@@ -127,7 +129,7 @@ typedef uint16_t NetWireWideChar;
 
 inline size_t readStringWithoutNull(UnicodeString &str, size_t maxStrLen, NetPacketBuf src)
 {
-	const size_t strLen = min(maxStrLen, src.size() / sizeof(NetWireWideChar));
+	const size_t strLen = std::min(maxStrLen, src.size() / sizeof(NetWireWideChar));
 	const size_t cpyLen = strLen * sizeof(NetWireWideChar);
 
 	if (strLen > 0)
@@ -141,13 +143,13 @@ inline size_t readStringWithoutNull(UnicodeString &str, size_t maxStrLen, NetPac
 		}
 		strBuf[strLen] = 0;
 	}
-	return cpyLen;
+	return strLen * 2u;
 }
 
 inline size_t readStringWithNull(AsciiString &str, size_t maxStrLen, NetPacketBuf src)
 {
 	const size_t realStrLen = strnlen(reinterpret_cast<const char*>(src.data()), src.size());
-	const size_t usedStrLen = min(realStrLen, maxStrLen);
+	const size_t usedStrLen = std::min(maxStrLen, realStrLen);
 	const size_t realCpyLen = realStrLen * sizeof(char);
 	const size_t usedCpyLen = usedStrLen * sizeof(char);
 
@@ -180,17 +182,28 @@ inline size_t writeBytes(UnsignedByte *dest, const UnsignedByte *src, size_t len
 	return len;
 }
 
+// The wire carries UTF-16 code units, so a character outside the 16-bit range of a 4-byte wchar_t is sent as U+FFFD.
+inline UnsignedShort toWireCodeUnit(WideChar c)
+{
+#if WCHAR_MAX > 0xFFFF
+	return (UnsignedShort)(c > 0xFFFF ? 0xFFFD : c);
+#else
+	return (UnsignedShort)c;
+#endif
+}
+
 inline size_t writeStringWithoutNull(UnsignedByte *dest, const UnicodeString &value, size_t maxLen)
 {
 	// GeneralsX @bugfix Flux Build v1.2.9 29/10/2026 fixed 2-byte UTF-16 wire characters, see readStringWithoutNull.
 	const size_t copyLen = std::min<size_t>(value.getLength(), maxLen);
 	const WideChar *src = value.str();
-	for (size_t c = 0; c < copyLen; ++c)
+	for (size_t i = 0; i < copyLen; ++i)
 	{
-		const NetWireWideChar wc = static_cast<NetWireWideChar>(src[c]);
-		memcpy(dest + c * sizeof(NetWireWideChar), &wc, sizeof(NetWireWideChar));
+		const UnsignedShort codeUnit = toWireCodeUnit(src[i]);
+		dest[i * 2] = (UnsignedByte)(codeUnit & 0xFF);
+		dest[i * 2 + 1] = (UnsignedByte)((codeUnit >> 8) & 0xFF);
 	}
-	return copyLen * sizeof(NetWireWideChar);
+	return copyLen * 2u;
 }
 
 inline size_t writeStringWithNull(UnsignedByte *dest, const AsciiString &value)

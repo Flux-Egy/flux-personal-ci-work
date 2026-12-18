@@ -153,7 +153,7 @@ public:
 
 	ParticleUplinkCannonUpdate( Thing *thing, const ModuleData* moduleData );
 #if defined(GENONLINE)
-	// GeneralsX @build Flux Build 05/12/2026 GO port: read-only getters GO's LocalApi stats exporter uses (from genonline-client v2026.11.0-rc.4)
+
 	/// The beam schedule from the launch on, for read-only tools: frames until the beam is born, frames it fires, frames it takes to grow or fade.
 	void getBeamScheduleForStats( UnsignedInt &beamTravelFrames, UnsignedInt &totalFiringFrames, UnsignedInt &widthGrowFrames ) const
 	{

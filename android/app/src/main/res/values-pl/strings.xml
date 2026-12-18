@@ -1364,4 +1364,28 @@
     <string name="go_update_progress">Aktualizacja danych Generals Online… %1$d%%</string>
     <string name="go_update_done">Dane Generals Online zaktualizowane do %1$s</string>
     <string name="go_update_failed">Nie udało się zaktualizować danych (%1$s). Start z obecnymi danymi.</string>
+    <!-- GeneralsX @feature Flux Build 18/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
+    <string name="online_signin_in_game">Logowanie odbywa się w grze: stuknij Online w menu gry, zaloguj się na stronie GeneralsOnline w przeglądarce i wróć do gry. Od tego momentu gra będzie Cię pamiętać.</string>
+    <string name="online_signin_status_saved">Zalogowano do GeneralsOnline na tym urządzeniu. Gra zapisuje sesję.</string>
+    <string name="online_signin_status_none">Nie zalogowano na tym urządzeniu.</string>
+    <string name="online_signout_confirm_title">Wylogować się z GeneralsOnline?</string>
+    <string name="online_signout_confirm">Gra poprosi o ponowne zalogowanie przy następnym połączeniu online.</string>
+    <string name="online_signout_failed">Nie udało się usunąć zapisanej sesji. Zamknij grę i spróbuj ponownie.</string>
+    <string name="setup_online_session_saved">Zalogowano do GeneralsOnline. Gra zapisuje sesję.</string>
+    <string name="setup_online_session_none">Nie zalogowano. Zaloguj się przez Online w grze.</string>
+    <string name="online_datapacks_help_go">Gry online wymagają tych samych danych gry co pozostali gracze: pakietu GeneralsOnline (aktualizowanego przyciskiem Aktualizuj) oraz łatki społeczności 1.0.1 używanej w pokojach PC.</string>
+    <string name="online_pack_go">Pakiet GeneralsOnline: %1$s</string>
+    <string name="online_pack_go_newer">Pakiet GeneralsOnline: %1$s. Nowsza wersja: %2$s.</string>
+    <string name="online_pack_patch_missing">Łatka społeczności: brak na telefonie. Pokoje PC odrzucają dane gry bez łatki 1.0.1.</string>
+    <string name="online_pack_patch_reading">Łatka społeczności: odczyt pliku…</string>
+    <string name="online_pack_patch_known">Łatka społeczności: %1$s — wersja dla pokoi PC.</string>
+    <string name="online_pack_patch_other">Łatka społeczności: plik inny niż 1.0.1, więc pokoje PC odrzucą dane.</string>
+    <string name="online_update_go_available">Dostępny jest nowszy pakiet GeneralsOnline: %1$s. Stuknij Aktualizuj, aby go pobrać.</string>
+    <string name="online_update_press_to_check">Stuknij Aktualizuj, aby sprawdzić serwer GeneralsOnline pod kątem nowszego pakietu.</string>
+    <string name="online_update_go_failed">Nie można połączyć z serwerem GeneralsOnline (%1$s). Nic nie zmieniono.</string>
+    <string name="online_update_go_done">Zaktualizowano pakiet GeneralsOnline do %1$s.</string>
+    <string name="online_update_go_current">Aktualne. Pakiet GeneralsOnline %1$s jest najnowszy na serwerze.</string>
+    <string name="online_update_patch_kept">Łatka społeczności pozostała bez zmian: telefon nie może jeszcze sprawdzać jej aktualizacji.</string>
+    <string name="online_datapacks_chip_patch_missing">Brak łatki społeczności 1.0.1</string>
+    <string name="online_datapacks_chip_patch_other">Łatka nie pasuje do pokoi PC</string>
 </resources>

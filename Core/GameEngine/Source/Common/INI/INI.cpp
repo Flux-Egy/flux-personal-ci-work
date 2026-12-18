@@ -2097,7 +2097,14 @@ void INI::parseDurationReal( INI *ini, void * /*instance*/, void *store, const v
 void INI::parseDurationUnsignedInt( INI *ini, void * /*instance*/, void *store, const void* /*userData*/ )
 {
 	UnsignedInt val = scanUnsignedInt(ini->getNextToken());
+#if defined(GENONLINE)
+	// GeneralsX @bugfix Flux Build 13/12/2026 GO 12.3 sim port: GeneralsOnline rounds a duration up to a whole BASE frame (30 Hz) and
+	// then scales it to logic frames, so 60 Hz gives the PC's frame counts (ForceIdleMSEC: PC 6, plain ceil 5 -- the one word that
+	// separated our simulation checksum from the PC's by exactly 0x00080000 at every checkpoint).
+	*(UnsignedInt *)store = (UnsignedInt)ConvertDurationFromMsecsToFramesRoundedUp((Real)val);
+#else
 	*(UnsignedInt *)store = (UnsignedInt)ceilf(ConvertDurationFromMsecsToFrames((Real)val));
+#endif
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -2105,7 +2112,12 @@ void INI::parseDurationUnsignedInt( INI *ini, void * /*instance*/, void *store, 
 void INI::parseDurationUnsignedShort( INI *ini, void * /*instance*/, void *store, const void* /*userData*/ )
 {
 	UnsignedInt val = scanUnsignedInt(ini->getNextToken());
+#if defined(GENONLINE)
+	// GeneralsX @bugfix Flux Build 13/12/2026 GO 12.3 sim port: as parseDurationUnsignedInt, whole base frames first.
+	*(UnsignedShort *)store = (UnsignedShort)ConvertDurationFromMsecsToFramesRoundedUp((Real)val);
+#else
 	*(UnsignedShort *)store = (UnsignedShort)ceilf(ConvertDurationFromMsecsToFrames((Real)val));
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
