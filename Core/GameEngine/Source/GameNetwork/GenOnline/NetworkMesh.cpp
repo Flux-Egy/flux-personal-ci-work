@@ -353,7 +353,11 @@ static GnsNetworkConfig MakeGnsNetworkConfig()
 
 	// Every STUN entry must resolve to a distinct address, or the native ICE client retries
 	// duplicates forever.
-	config.stunServers = "stun:stun.generals.online:53,stun:stun.generals.online:3478,stun:stun.l.google.com:19302";
+	// GeneralsX @bugfix Android port 19/12/2026 Port 3478 first, 53 last (issue #37): mobile
+	// carriers often intercept or drop UDP port 53, causing ~5.3 s STUN + ~5.3 s TURN timeouts
+	// before :3478 is even tried (observed on 4G/5G lobbies failing relay step 1 before connecting
+	// on attempt 4-5). Put Google's STUN second so a network blocking :3478 still resolves fast.
+	config.stunServers = "stun:stun.generals.online:3478,stun:stun.l.google.com:19302,stun:stun.generals.online:53";
 
 #if defined(_DEBUG)
 	config.verboseLogging = true;
@@ -362,8 +366,8 @@ static GnsNetworkConfig MakeGnsNetworkConfig()
 #endif
 
 	// comma-separated; no "?transport=udp" suffix, the native ICE client takes everything after
-	// the host as the port
-	config.turnServers = "turn:turn.generals.online:53,turn:turn.generals.online:3478";
+	// the host as the port. Port 3478 first, 53 last for mobile-carrier reliability.
+	config.turnServers = "turn:turn.generals.online:3478,turn:turn.generals.online:53";
 
 	return config;
 }

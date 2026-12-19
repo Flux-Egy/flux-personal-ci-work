@@ -1403,4 +1403,7 @@
     <string name="online_update_patch_kept">باتش المجتمع فضل زي ما هو: الموبايل لسه مايقدرش يدوّر على باتش أحدث.</string>
     <string name="online_datapacks_chip_patch_missing">باتش المجتمع 1.0.1 مش موجود</string>
     <string name="online_datapacks_chip_patch_other">الباتش مش هيطابق رومات الكمبيوتر</string>
+    <string name="setup_card_gameplay">خيارات اللعب</string>
+    <string name="setup_switch_building_production">الإنتاج فوق المباني</string>
+    <string name="setup_switch_building_production_desc">بيعرض صف الوحدات والترقيات وشريط التقدم فوق المباني (مبانيك وأنت بتلعب، ومباني الكل في المشاهدة والريبلاي). اقفله لو عايز شكل اللعبة الأصلي.</string>
 </resources>
