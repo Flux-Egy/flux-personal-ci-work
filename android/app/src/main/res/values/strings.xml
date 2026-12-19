@@ -1400,4 +1400,7 @@
     <string name="online_update_patch_kept">The community patch was left as it is: the phone can\'t check for a newer patch yet.</string>
     <string name="online_datapacks_chip_patch_missing">Community patch 1.0.1 missing</string>
     <string name="online_datapacks_chip_patch_other">Patch won\'t match PC rooms</string>
+    <string name="setup_card_gameplay">Gameplay</string>
+    <string name="setup_switch_building_production">Production above buildings</string>
+    <string name="setup_switch_building_production_desc">Shows queued units, upgrades and a progress bar above buildings (yours while playing, everyone\'s while observing or watching replays). Turn off for the classic look.</string>
 </resources>

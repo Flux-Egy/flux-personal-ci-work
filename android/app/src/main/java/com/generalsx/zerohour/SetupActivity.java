@@ -781,6 +781,9 @@ public class SetupActivity extends Activity {
                 buildThemeSection(page);
                 buildUiScaleSection(page);
                 buildInterfaceScaleSection(page);
+                if (!isGeneralsSelected(this)) {
+                    buildBuildingProductionSection(page);
+                }
                 buildNavigationStyleSection(page);
                 buildBackupSection(page); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
                 buildLogsSection(page);
@@ -4380,6 +4383,21 @@ public class SetupActivity extends Activity {
     // GXUiScale (percent) in Options.ini, read by SDL3Main.cpp at startup.
     private Slider interfaceScaleSlider;
     private TextView interfaceScaleLabel;
+
+    // GeneralsX @feature Flux Build 19/12/2026 Expose the existing Options.ini ObserverProductionQueue
+    // switch in Launcher Settings so players can toggle the production queue drawn above buildings directly.
+    private void buildBuildingProductionSection(LinearLayout root) {
+        LinearLayout content = UiKit.card(root);
+        UiKit.sectionHeader(content, R.drawable.ic_gzh_sliders,
+            getString(R.string.setup_card_gameplay), false);
+        SwitchCompat showProd = UiKit.switchRow(content,
+            getString(R.string.setup_switch_building_production),
+            getString(R.string.setup_switch_building_production_desc));
+        String current = readOptionsKey("ObserverProductionQueue");
+        showProd.setChecked(current == null || !"no".equalsIgnoreCase(current));
+        showProd.setOnCheckedChangeListener((button, checked) ->
+            writeOptionsKey("ObserverProductionQueue", checked ? "yes" : "no"));
+    }
 
     private void buildInterfaceScaleSection(LinearLayout root) {
         LinearLayout content = UiKit.card(root);
