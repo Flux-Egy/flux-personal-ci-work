@@ -581,7 +581,8 @@ static WindowMsgHandledType mapSelectListboxInput( GameWindow *window, UnsignedI
 		Int row = -1;
 		Int column = -1;
 		GadgetListBoxGetEntryBasedOnXY(window, (Int)(mData1 & 0xFFFF), (Int)(mData1 >> 16), row, column);
-		if (row >= 0 && row < GadgetListBoxGetNumEntries(window) && column == MapSelectList::STAR_COLUMN)
+		if (row >= 0 && row < GadgetListBoxGetNumEntries(window) && column == MapSelectList::STAR_COLUMN
+			&& GadgetListBoxGetNumColumns(window) > 1)
 		{
 			s_activeList->toggleFavouriteAtRow(row);
 			return MSG_HANDLED;
@@ -787,6 +788,21 @@ void MapSelectList::shutdown()
 	m_filter = nullptr;
 	m_rows.clear();
 	m_quickMatchPool.clear();
+}
+
+Int MapSelectList::nameColumn() const
+{
+	const Int desired = m_showMedals ? 2 : 1;
+	if (m_listbox == nullptr)
+		return desired;
+	// GeneralsX @bugfix Flux Build 19/12/2026 Keep map names visible even if a custom/mod .wnd ships
+	// fewer columns than GO expects (e.g. 2-column skirmish skips medals, 1-column LAN skips star).
+	const Int numColumns = GadgetListBoxGetNumColumns(m_listbox);
+	if (numColumns <= 1)
+		return 0;
+	if (numColumns <= desired)
+		return numColumns - 1;
+	return desired;
 }
 
 Int MapSelectList::getHeaderLabelInset(const GameWindow *header) const
@@ -1161,11 +1177,13 @@ void MapSelectList::repopulate( const AsciiString &mapToSelect )
 			const MapSelectRowSort::Entry &entry = entries[i];
 			const MapMetaData &mapData = TheMapCache->find(entry.m_path)->second;
 
-			const Int index = setStarCell(-1, entry.m_favourite);
+			const Int index = (nameCol == 0)
+				? GadgetListBoxAddEntryText(m_listbox, entry.m_name, nameColor(), -1, 0)
+				: setStarCell(-1, entry.m_favourite);
 			if (index < 0)
 				break;
 
-			if (m_showMedals && numColumns > 1)
+			if (m_showMedals && nameCol >= 2 && numColumns > 1)
 			{
 				const Image *medal = medalImage(m_rows[i].m_medal);
 				const Int size = cellImageSize(m_listbox, 1, medal);
@@ -1173,7 +1191,7 @@ void MapSelectList::repopulate( const AsciiString &mapToSelect )
 				GadgetListBoxSetItemData(m_listbox, (void *)m_rows[i].m_medal, index, 1);
 			}
 
-			if (nameCol < numColumns)
+			if (nameCol > 0 && nameCol < numColumns)
 				GadgetListBoxAddEntryText(m_listbox, entry.m_name, nameColor(), index, nameCol);
 
 			if (nameCol + 1 < numColumns)
@@ -1299,7 +1317,7 @@ MapSelectMsgResult MapSelectList::handleSystemMessage( UnsignedInt msg, WindowMs
 
 void MapSelectList::toggleFavouriteAtRow( Int row )
 {
-	if (!m_listbox || row < 0 || row >= (Int)m_rows.size())
+	if (!m_listbox || row < 0 || row >= (Int)m_rows.size() || GadgetListBoxGetNumColumns(m_listbox) <= 1)
 		return;
 
 	const AsciiString &path = m_rows[row].m_path;

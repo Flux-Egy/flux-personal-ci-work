@@ -138,7 +138,7 @@ private:
 	typedef std::vector<Row> RowList;
 
 	void alignHeaders();
-	Int nameColumn() const { return m_showMedals ? 2 : 1; }
+	Int nameColumn() const;
 	/// The sort in use, where a saved size sort sorts by the player count since a list without the size column cannot show a size order.
 	MapSelectSortColumn sortColumn() const;
 	void refreshQuickMatchPool();
