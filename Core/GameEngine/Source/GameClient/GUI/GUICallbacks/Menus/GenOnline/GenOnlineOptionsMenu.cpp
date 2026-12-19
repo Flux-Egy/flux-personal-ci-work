@@ -290,7 +290,7 @@ static const OptionText optionTexts[] =
 	{ "CheckObserverPowerUsedLabel", L"Special power used", "CheckObserverPowerUsed", L"Notifies when a player uses a special power." },
 	{ "CheckObserverPowerBoughtLabel", L"Special power bought", "CheckObserverPowerBought", L"Notifies when a player buys a special power." },
 	{ "CheckObserverMilestoneLabel", L"Milestones", "CheckObserverMilestone", L"Notifies when a player reaches a milestone." },
-	{ "CheckObserverProductionLabel", L"Production above buildings", "CheckObserverProduction", L"Shows a building's production queue above it while observing." },
+	{ "CheckObserverProductionLabel", L"Production above buildings", "CheckObserverProduction", L"Shows what a building is producing, the queue and the progress above it: your own buildings while you play, everyone's while observing." },
 	{ "FriendMenusHead", L"In menus", nullptr, nullptr },
 	{ "FriendGameHead", L"In game", nullptr, nullptr },
 	{ "FriendOnlineLabel", L"Friend comes online", nullptr, nullptr },
@@ -1281,6 +1281,8 @@ static void optionPrefsAccept(OptionPreferences &pref)
 			pref[check.key] = optionChecked(check.window, (pref.*check.read)()) ? "yes" : "no";
 		}
 	}
+	// GeneralsX @bugfix Flux Build 19/12/2026 Apply ObserverProductionQueue immediately (applyGenOnlineClientSettings does not reload it).
+	TheWritableGlobalData->m_observerProductionQueue = pref.getObserverProductionQueue();
 	if (optionControl("SliderMoneyVolume") != nullptr)
 	{
 		optionSetKey(pref, "MoneyTransactionVolume", std::to_string(optionSliderValue("SliderMoneyVolume", optionMoneyVolumeValue(pref))));
