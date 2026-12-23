@@ -134,6 +134,8 @@ jobs:
             exit 1
           fi
           echo "GX_ENGINE_BUILD=${N}" >> "$GITHUB_ENV"
+          # GeneralsX @build Flux Build 23/12/2026 Topic branches may contain '/'; release tags and artifact names may not.
+          echo "GX_REF_SLUG=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"
           echo "Engine build number: ${N}"
           # references/hud/ is gitignored (the bundled HUD packs live only on the build machine, empty
           # there today); stageHudAssets declares it as an input and Gradle rejects a missing directory.
@@ -155,7 +157,7 @@ jobs:
           if grep -qi '\[full build\]' <<< "${MSG}"; then
             echo "Full build asked for in the commit message"
           else
-            PREV_TAG="$(gh release list -L 50 --json tagName,createdAt -q '[.[] | select(.tagName | startswith("ci-'"${GITHUB_REF_NAME}"'-"))] | sort_by(.createdAt) | last | .tagName // empty' 2>/dev/null || true)"
+            PREV_TAG="$(gh release list -L 50 --json tagName,createdAt -q '[.[] | select(.tagName | startswith("ci-'"${GX_REF_SLUG}"'-"))] | sort_by(.createdAt) | last | .tagName // empty' 2>/dev/null || true)"
             PREV_SHA=""
             [ -n "${PREV_TAG}" ] && PREV_SHA="$(gh release view "${PREV_TAG}" --json targetCommitish -q .targetCommitish 2>/dev/null || true)"
             if [ -z "${PREV_SHA}" ]; then
@@ -240,7 +242,8 @@ jobs:
           APK_NAME: ${{ steps.apk.outputs.name }}
         run: |
           set -euo pipefail
-          TAG="ci-${GITHUB_REF_NAME}-$(sed -E 's/.*-([0-9]+)-[A-Za-z0-9]+\.apk$/\1/' <<< "${APK_NAME}")"
+          # GeneralsX @build Flux Build 23/12/2026 Keep '/' out of the tag and the symbols zip path.
+          TAG="ci-${GX_REF_SLUG}-$(sed -E 's/.*-([0-9]+)-[A-Za-z0-9]+\.apk$/\1/' <<< "${APK_NAME}")"
           if ! gh release view "${TAG}" >/dev/null 2>&1; then
             gh release create "${TAG}" --target "${GITHUB_SHA}" --prerelease \
               --title "${APK_NAME%.apk}" --notes "CI build of ${GITHUB_REF_NAME} at ${GITHUB_SHA} (run ${GITHUB_RUN_ID})."
@@ -266,7 +269,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: symbols-${{ github.ref_name }}-${{ github.run_number }}
+          name: symbols-${{ env.GX_REF_SLUG }}-${{ github.run_number }}
           path: build/symbols/
           retention-days: 3
           if-no-files-found: ignore
@@ -287,7 +290,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: build-logs-${{ github.ref_name }}-${{ github.run_number }}
+          name: build-logs-${{ env.GX_REF_SLUG }}-${{ github.run_number }}
           path: logs/
           retention-days: 3
           if-no-files-found: ignore
