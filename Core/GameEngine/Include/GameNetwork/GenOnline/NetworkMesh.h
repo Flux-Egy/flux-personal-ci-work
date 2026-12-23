@@ -412,17 +412,20 @@ private:
 	};
 	std::map<int64_t, KeySync> m_keySync;	///< Per peer, when the key and the held keys were last sent.
 
+	// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: capability is negotiated with the run ahead exchange, never assumed.
 	struct StartRunAheadReport
 	{
 		uint64_t matchID = 0;
 		std::vector<std::pair<int64_t, int>> rtts;	///< user and p75 round trip in ms of each connection of the reporter
 		bool directSend = false;	///< the reporter sends its commands directly to every peer, else through the router
+		bool supportsSyncedStart = false;	///< the reporter advertises the two-stage load barrier (START_REPORT flag bit 1)
 	};
 	std::map<int64_t, StartRunAheadReport> m_startReports;	///< by reporter, kept until a match with another id begins
 	uint64_t m_startMatchID = 0;
 	bool m_startActive = false;		///< BeginStartRunAhead ran for m_startMatchID
 	bool m_startIsRouter = false;
 	bool m_startDecided = false;	///< the router sent its decision, or a peer applied the router's
+	bool m_startSyncSupported = false;	///< every start player advertised the two-stage load barrier
 	int64_t m_startBeginMs = 0;
 	int64_t m_startRouterUserID = -1;
 	std::vector<int64_t> m_startPlayers;	///< user ids of the other human players of the match
@@ -433,6 +436,7 @@ private:
 		int runAhead = 0;
 		int maxRtt = 0;
 		int pairs = 0;
+		bool supportsSyncedStart = false;	///< the router saw every report advertise the barrier; absent on old peers
 	};
 	std::map<int64_t, StartDecision> m_startDecisions;	///< by sender, a decision can come before this client began, only the router's counts
 	bool StartReportsComplete() const;
