@@ -2957,8 +2957,14 @@ static float GetSceneRenderScale()
         scale = GGC_GetBgfxRenderScale();
     }
 #endif
+#if defined(__ANDROID__)
+    // Mobile: allow downscaling (0.5..1.5) so the 3D scene runs cheaper while UI stays crisp at native res.
+    if (scale < 0.5f) { scale = 0.5f; }
+    if (scale > 1.5f) { scale = 1.5f; }
+#else
     if (scale < 1.0f) { scale = 1.0f; }
     if (scale > 2.0f) { scale = 2.0f; }
+#endif
     return scale;
 }
 

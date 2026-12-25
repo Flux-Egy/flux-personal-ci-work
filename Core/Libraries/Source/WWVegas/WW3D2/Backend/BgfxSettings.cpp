@@ -20,6 +20,46 @@
 // that apply when no Bgfx.ini overrides them.
 
 #include "WWLib/GgcRuntimeFlags.h"
+#include <cstdlib>
+#include <cstring>
+
+namespace
+{
+	// Render-only visual presets for Android/bgfx (zero simulation/CRC/lockstep impact).
+	// Set via GX_BGFX_PRESET: performance | balanced (default) | high | reforged
+	enum class BgfxVisualPreset
+	{
+		Performance,
+		Balanced,
+		High,
+		Reforged
+	};
+
+	BgfxVisualPreset GetBgfxVisualPreset()
+	{
+		static int cached = -1;
+		if (cached < 0)
+		{
+			const char *env = std::getenv("GX_BGFX_PRESET");
+			if (env != nullptr)
+			{
+				if (std::strcmp(env, "performance") == 0 || std::strcmp(env, "perf") == 0)
+					cached = static_cast<int>(BgfxVisualPreset::Performance);
+				else if (std::strcmp(env, "high") == 0)
+					cached = static_cast<int>(BgfxVisualPreset::High);
+				else if (std::strcmp(env, "reforged") == 0 || std::strcmp(env, "ultra") == 0)
+					cached = static_cast<int>(BgfxVisualPreset::Reforged);
+				else
+					cached = static_cast<int>(BgfxVisualPreset::Balanced);
+			}
+			else
+			{
+				cached = static_cast<int>(BgfxVisualPreset::Balanced);
+			}
+		}
+		return static_cast<BgfxVisualPreset>(cached);
+	}
+}
 
 extern "C" void GGC_GetBgfxWipeParams(float * params)
 {
@@ -41,6 +81,15 @@ extern "C" void GGC_GetBgfxColorGradeParams(float * params)
 		return;
 	}
 
+	const BgfxVisualPreset preset = GetBgfxVisualPreset();
+	if (preset == BgfxVisualPreset::High || preset == BgfxVisualPreset::Reforged)
+	{
+		params[0] = (preset == BgfxVisualPreset::Reforged) ? 0.55f : 0.40f; // strength
+		params[1] = (preset == BgfxVisualPreset::Reforged) ? 1.12f : 1.08f; // saturation
+		params[2] = (preset == BgfxVisualPreset::Reforged) ? 0.08f : 0.05f; // contrast
+		params[3] = 0.0f;
+		return;
+	}
 	params[0] = 0.0f;
 	params[1] = 1.0f;
 	params[2] = 0.0f;
@@ -54,6 +103,23 @@ extern "C" void GGC_GetBgfxBloomParams(float * params)
 		return;
 	}
 
+	const BgfxVisualPreset preset = GetBgfxVisualPreset();
+	if (preset == BgfxVisualPreset::Reforged)
+	{
+		params[0] = 0.45f; // intensity
+		params[1] = 0.78f; // threshold
+		params[2] = 0.0f;
+		params[3] = 0.0f;
+		return;
+	}
+	if (preset == BgfxVisualPreset::High)
+	{
+		params[0] = 0.30f; // intensity
+		params[1] = 0.82f; // threshold
+		params[2] = 0.0f;
+		params[3] = 0.0f;
+		return;
+	}
 	params[0] = 0.0f;
 	params[1] = 0.75f;
 	params[2] = 0.0f;
@@ -62,7 +128,7 @@ extern "C" void GGC_GetBgfxBloomParams(float * params)
 
 extern "C" int GGC_GetBgfxHdrEnabled()
 {
-	return 0;
+	return GetBgfxVisualPreset() == BgfxVisualPreset::Reforged ? 1 : 0;
 }
 
 extern "C" void GGC_GetBgfxPostFx2Params(float * params)
@@ -80,6 +146,12 @@ extern "C" void GGC_GetBgfxPostFx2Params(float * params)
 
 extern "C" float GGC_GetBgfxRenderScale()
 {
+#if defined(__ANDROID__)
+	if (GetBgfxVisualPreset() == BgfxVisualPreset::Performance)
+	{
+		return 0.75f;
+	}
+#endif
 	return 1.0f;
 }
 
@@ -90,6 +162,14 @@ extern "C" void GGC_GetBgfxSSAOParams(float * params)
 		return;
 	}
 
+	if (GetBgfxVisualPreset() == BgfxVisualPreset::Reforged)
+	{
+		params[0] = 0.5f;  // enable/mix
+		params[1] = 1.0f;  // radius
+		params[2] = 0.85f; // intensity
+		params[3] = 0.0f;
+		return;
+	}
 	params[0] = 0.0f;
 	params[1] = 1.0f;
 	params[2] = 1.0f;
@@ -139,12 +219,12 @@ extern "C" const char * GGC_GetBgfxRenderer()
 
 extern "C" int GGC_GetBgfxSrgb()
 {
-	return 0;
+	return GetBgfxVisualPreset() == BgfxVisualPreset::Reforged ? 1 : 0;
 }
 
 extern "C" int GGC_GetBgfxShadowFullPcf()
 {
-	return 0;
+	return GetBgfxVisualPreset() == BgfxVisualPreset::Reforged ? 1 : 0;
 }
 
 extern "C" void GGC_GetBgfxDiagnosticFlags(int * logStats, int * noSceneFramebuffer, int * noPostFx)
@@ -185,7 +265,8 @@ extern "C" void GGC_GetBgfxSoftParticleParams(float * params)
 		return;
 	}
 
-	params[0] = 0.0f;
+	const BgfxVisualPreset preset = GetBgfxVisualPreset();
+	params[0] = (preset == BgfxVisualPreset::High || preset == BgfxVisualPreset::Reforged) ? 1.0f : 0.0f;
 	params[1] = 80.0f;
 	params[2] = 0.0f;
 	params[3] = 0.0f;
