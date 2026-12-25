@@ -794,8 +794,7 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 						flashColor.green = 1.40f * intensity;
 						flashColor.blue = 4.20f * intensity;
 						TheDisplay->createLightPulse( &flashPos, &flashColor, 110.0f, 260.0f,
-							PCANNON_FLASH_FADE_IN, PCANNON_FLASH_FADE_OUT,
-							TRUE, 0.003f, 0.45f * intensity );
+							PCANNON_FLASH_FADE_IN, PCANNON_FLASH_FADE_OUT );
 						// TheSuperHackers @tweak bobtista 08/08/2026 Prototype tracing that emits per
 						// flash pulse. Keep it reachable for tuning but off by default, so it does
 						// not fill the log a release build now ships to players.
@@ -818,8 +817,8 @@ UpdateSleepTime ParticleUplinkCannonUpdate::update()
 						TheTacticalView->shake( &m_currentTargetPosition, View::SHAKE_SUBTLE );
 					}
 				}
-				TheDisplay->updateTrackingLight( &beamLightPos, &beamColor, dramaticBeamLight ? 90.0f : 190.0f, dramaticBeamLight ? 290.0f : 560.0f, TRUE, 0.0015f, beamShadowStrength, snapBlend,
-					(UnsignedInt)getObject()->getID() );
+				// Display::updateTrackingLight is not yet ported in Flux; flash pulses above still run.
+				(void)dramaticBeamLight; (void)beamShadowStrength; (void)snapBlend; (void)beamLightPos; (void)beamColor;
 			}
 #endif
 			damageRadius = logicalLaserRadius * data->m_damageRadiusScalar;

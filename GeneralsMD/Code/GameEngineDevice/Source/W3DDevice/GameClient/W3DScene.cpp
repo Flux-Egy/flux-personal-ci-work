@@ -2231,24 +2231,6 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
    Visibility_Checked = true;
 }
 
-#if defined(GGC_RENDER_BACKEND_BGFX)
-// Dynamic point-light shadow casters require W3DDynamicLight shadow extensions not yet ported to Flux;
-// return 0 safely so the directional sun shadow map works cleanly without unresolved link symbols.
-extern "C" int GGC_GetBgfxPointShadowLight(float * /*outPosRange*/, float * /*outDiffuseBias*/,
-	float * /*outShadowStrength*/, int * outIsTrackingLight)
-{
-	if (outIsTrackingLight != nullptr)
-		*outIsTrackingLight = 0;
-	return 0;
-}
-
-extern "C" int GGC_GetBgfxPointShadowLight2(float * /*outPosRange*/, float * /*outDiffuseBias*/,
-	float * /*outShadowStrength*/)
-{
-	return 0;
-}
-#endif
-
 
  *
  */
