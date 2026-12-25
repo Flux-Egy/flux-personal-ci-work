@@ -668,6 +668,12 @@ TextureClass * W3DAssetManager::Recolor_Texture_One_Time(TextureClass *texture, 
 	DEBUG_ASSERTCRASH( psize == 2 || psize == 4, ("Can't Recolor Texture %s", name) );
 
 	oldsurf=texture->Get_Surface_Level();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (oldsurf == nullptr)
+	{
+		return nullptr;
+	}
+#endif
 
 	newsurf=NEW_REF(SurfaceClass,(desc.Width,desc.Height,desc.Format));
 	newsurf->Copy(0,0,0,0,desc.Width,desc.Height,oldsurf);
@@ -1540,6 +1546,12 @@ TextureClass * W3DAssetManager::Recolor_Texture_One_Time(TextureClass *texture, 
 	// if texture is monochrome and no value shifting
 	// return nullptr
 	smallsurf=texture->Get_Surface_Level((TextureClass::MipCountType)texture->Get_Mip_Level_Count()-1);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (smallsurf == nullptr)
+	{
+		return nullptr;
+	}
+#endif
 	if (hsv_shift.Z==0.0f && smallsurf->Is_Monochrome())
 	{
 		REF_PTR_RELEASE(smallsurf);
@@ -1548,6 +1560,12 @@ TextureClass * W3DAssetManager::Recolor_Texture_One_Time(TextureClass *texture, 
 	REF_PTR_RELEASE(smallsurf);
 
 	oldsurf=texture->Get_Surface_Level();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (oldsurf == nullptr)
+	{
+		return nullptr;
+	}
+#endif
 
 	newsurf=NEW_REF(SurfaceClass,(desc.Width,desc.Height,desc.Format));
 	newsurf->Copy(0,0,0,0,desc.Width,desc.Height,oldsurf);
