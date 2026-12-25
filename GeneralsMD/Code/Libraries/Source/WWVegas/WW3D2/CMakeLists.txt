@@ -281,4 +281,8 @@ target_link_libraries(z_ww3d2 PRIVATE
 # dlopen'd) when the runtime backend switch selects GLES; needs d3d8gles.h.
 if(ANDROID)
     target_link_libraries(z_ww3d2 PRIVATE d3d8gles)
+    if(GGC_RENDER_BACKEND STREQUAL "bgfx")
+        # bgfx compiles its EGL/GLES3 fallback backend into libbgfx.a on Android.
+        target_link_libraries(z_ww3d2 PUBLIC EGL GLESv3)
+    endif()
 endif()
