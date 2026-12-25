@@ -6892,7 +6892,7 @@ void BgfxBackend::End_Scene(bool /*flip_frame*/)
     }
     bgfx::frame();
 #if defined(__ANDROID__)
-    if (g_stats.frameIndex == 1 || g_stats.frameIndex == 10 || g_stats.frameIndex == 60)
+    if (g_stats.frameIndex == 1 || g_stats.frameIndex == 10 || g_stats.frameIndex == 60 || g_stats.frameIndex == 180)
     {
         std::fprintf(stderr, "[DISPLAY] bgfx frame=%u draws=%u skipped=%u ui=%u world=%u comp=%u\n",
                      g_stats.frameIndex, g_stats.drawCalls, g_stats.skippedDraws,
@@ -7274,7 +7274,10 @@ void BgfxBackend::Set_Vertex_Buffer(const VertexBufferClass * vb, unsigned int s
 {
     PERF_TIME(PERF_SECT_SET_VB);
     FixedFunctionState::Set_Vertex_Buffer(vb, stream);
-    (void)stream;
+    if (stream != 0)
+    {
+        return;
+    }
     // Cache is populated by Upload_Vertex_Buffer_Data on the engine's own write
     // lock. Set_Vertex_Buffer just looks up whatever is already there; on a
     // miss it can rebuild from the buffer object's CPU-side write snapshot.
@@ -14145,6 +14148,16 @@ void SubmitEngineDraw(unsigned short start_index,
     }
     if (!bgfx::isValid(g_draw.program))
     {
+#if defined(__ANDROID__)
+        static int s_skipProgLog = 0;
+        if (s_skipProgLog < 5)
+        {
+            ++s_skipProgLog;
+            std::fprintf(stderr, "[DISPLAY] bgfx skip-no-program #%d (poly=%u verts=%u)\n",
+                         s_skipProgLog, (unsigned)polygon_count, (unsigned)vertex_count);
+            std::fflush(stderr);
+        }
+#endif
         LogBgfxEffectSubmit("submit-engine",
                             g_views.inSortFlush ? kBgfxEngineSortView : kBgfxEngineView,
                             polygon_count,
@@ -14168,6 +14181,23 @@ void SubmitEngineDraw(unsigned short start_index,
         || bgfx::isValid(g_draw.ib);
     if (!have_vb || !have_ib)
     {
+#if defined(__ANDROID__)
+        static int s_skipBufLog = 0;
+        if (s_skipBufLog < 5)
+        {
+            ++s_skipBufLog;
+            std::fprintf(stderr, "[DISPLAY] bgfx skip-buf #%d have_vb=%d(t=%d s=%d d=%d) have_ib=%d(t=%d s=%d d=%d) poly=%u verts=%u\n",
+                         s_skipBufLog,
+                         have_vb ? 1 : 0, g_draw.useTransientVB ? 1 : 0,
+                         (g_draw.useStaticVB && bgfx::isValid(g_draw.staticVB)) ? 1 : 0,
+                         bgfx::isValid(g_draw.vb) ? 1 : 0,
+                         have_ib ? 1 : 0, g_draw.useTransientIB ? 1 : 0,
+                         (g_draw.useStaticIB && bgfx::isValid(g_draw.staticIB)) ? 1 : 0,
+                         bgfx::isValid(g_draw.ib) ? 1 : 0,
+                         (unsigned)polygon_count, (unsigned)vertex_count);
+            std::fflush(stderr);
+        }
+#endif
         LogBgfxEffectSubmit("submit-engine",
                             g_views.inSortFlush ? kBgfxEngineSortView : kBgfxEngineView,
                             polygon_count,

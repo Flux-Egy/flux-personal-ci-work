@@ -1646,12 +1646,11 @@ WWINLINE void DX8Wrapper::Set_Render_State(const RenderStateStruct& state)
 	for (i=0;i<static_cast<int>(MAX_TEXTURE_STAGES);++i) {
 		Renderer::Set_Texture(static_cast<unsigned>(i), render_state.Textures[i]);
 	}
-	for (i=0;i<static_cast<int>(MAX_VERTEX_STREAMS);++i) {
-		Renderer::Set_Vertex_Buffer(render_state.vertex_buffers[i], static_cast<unsigned>(i));
-	}
+	Renderer::Set_Vertex_Buffer(render_state.vertex_buffers[0], 0);
 	Renderer::Set_Index_Buffer(render_state.index_buffer, render_state.index_base_offset);
 	Renderer::Set_Transform(RenderTransform_World, render_state.world.Transpose());
 	Renderer::Set_Transform(RenderTransform_View, render_state.view.Transpose());
+	render_state_changed&=((unsigned)WORLD_IDENTITY|(unsigned)VIEW_IDENTITY);
 #endif
 }
 

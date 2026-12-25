@@ -2952,6 +2952,7 @@ void DX8Wrapper::Set_Vertex_Buffer(const DynamicVBAccessClass& vba_)
 	render_state.vertex_buffers[0]->Add_Engine_Ref();
 #if defined(GGC_RENDER_BACKEND_BGFX)
 	Renderer::Set_Vertex_Buffer(vba_);
+	render_state_changed&=~(unsigned)VERTEX_BUFFER_CHANGED;
 #else
 	render_state_changed|=VERTEX_BUFFER_CHANGED;
 	render_state_changed|=INDEX_BUFFER_CHANGED;		// vba_offset changes so index buffer needs to be reset as well.
@@ -2976,6 +2977,7 @@ void DX8Wrapper::Set_Index_Buffer(const DynamicIBAccessClass& iba_,unsigned shor
 	render_state.index_buffer->Add_Engine_Ref();
 #if defined(GGC_RENDER_BACKEND_BGFX)
 	Renderer::Set_Index_Buffer(iba_, index_base_offset);
+	render_state_changed&=~(unsigned)INDEX_BUFFER_CHANGED;
 #else
 	render_state_changed|=INDEX_BUFFER_CHANGED;
 #endif
@@ -3310,9 +3312,7 @@ void DX8Wrapper::Apply_Render_State_Changes()
 		Renderer::Set_Transform(RenderTransform_View, render_state.view.Transpose());
 	}
 	if (render_state_changed&VERTEX_BUFFER_CHANGED) {
-		for (int i=0;i<static_cast<int>(MAX_VERTEX_STREAMS);++i) {
-			Renderer::Set_Vertex_Buffer(render_state.vertex_buffers[i], static_cast<unsigned>(i));
-		}
+		Renderer::Set_Vertex_Buffer(render_state.vertex_buffers[0], 0);
 	}
 	if (render_state_changed&INDEX_BUFFER_CHANGED) {
 		Renderer::Set_Index_Buffer(render_state.index_buffer, render_state.index_base_offset + render_state.vba_offset);
