@@ -64,6 +64,15 @@ final class GoDataUpdater {
     private static final String KEY_LIVE_SEEN = "live_seen";
     private static final String PACK_NAME = "genonline_zerohour.big";
     private static final long MAX_PACK = 256L * 1024 * 1024;
+    // GeneralsX @feature Flux Build 25/12/2026 Official Community Patch release (kept easy to bump to 1.1.0+).
+    static final String COMMUNITY_PATCH_VERSION = "1.0.1";
+    private static final String COMMUNITY_PATCH_URL =
+        "https://github.com/TheSuperHackers/GeneralsGamePatch2/releases/download/1.0.1/500_900_CommunityPatch_CoreINI.zip";
+    private static final String COMMUNITY_PATCH_ENTRY = "500_900_CommunityPatch_CoreINI.big";
+    static final String COMMUNITY_PATCH_SHA256 =
+        "6a02aca9aebe6602b3e4bb76bf6e2cf35086a33fec7c6f000d8e7a4048629775";
+    static final long COMMUNITY_PATCH_SIZE = 12828460L;
+    private static final long MAX_PATCH_ZIP = 64L * 1024 * 1024;
 
     static File packFile(Context ctx) {
         File root = ctx.getExternalFilesDir(null);
@@ -178,12 +187,30 @@ final class GoDataUpdater {
                     NetworkTrace.write(app, "[go-pc] PC checksum not updated: " + e);
                 }
             }
+            // GeneralsX @feature Flux Build 25/12/2026 Ensure Community Patch 1.0.1 is present and valid before launch.
+            String patchResult = null;
+            try {
+                patchResult = ensureCommunityPatch(app, (done, total) -> a.runOnUiThread(() -> {
+                    show.run();
+                    label.setText(app.getString(R.string.go_patch_progress, (int) (done * 100 / Math.max(1, total))));
+                    bar.setIndeterminate(false);
+                    bar.setProgressCompat((int) (done * 100 / Math.max(1, total)), true);
+                }));
+            } catch (Exception e) {
+                NetworkTrace.write(app, "[community-patch] pre-launch download failed: " + e);
+                final String why = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                a.runOnUiThread(() -> android.widget.Toast.makeText(a, app.getString(R.string.go_patch_failed, why), android.widget.Toast.LENGTH_LONG).show());
+            }
             final String updated = result;
+            final String patchUpdated = patchResult;
             a.runOnUiThread(() -> {
                 label.removeCallbacks(show);
                 if (dialog[0] != null) dialog[0].dismiss();
                 if (updated != null) {
                     android.widget.Toast.makeText(a, app.getString(R.string.go_update_done, updated), android.widget.Toast.LENGTH_SHORT).show();
+                }
+                if (patchUpdated != null) {
+                    android.widget.Toast.makeText(a, app.getString(R.string.go_patch_done, patchUpdated), android.widget.Toast.LENGTH_SHORT).show();
                 }
                 next.run();
             });
@@ -255,15 +282,114 @@ final class GoDataUpdater {
         return release;
     }
 
+    /**
+     * GeneralsX @feature Flux Build 25/12/2026 Checks Community Patch 1.0.1 in GeneralsOnlineGameData/.
+     * If missing or mismatched, downloads the official zip, extracts 500_900_CommunityPatch_CoreINI.big
+     * to a temp file, verifies exact size and SHA-256, and atomically replaces it.
+     * Returns the installed version when downloaded, or null when already valid.
+     */
+    static String ensureCommunityPatch(Context ctx, Progress progress) throws Exception {
+        File out = DataPackInstaller.communityPatchFile();
+        if (out.isFile() && out.length() == COMMUNITY_PATCH_SIZE) {
+            String existingSha = GoLauncherState.patchSha256(ctx);
+            if (COMMUNITY_PATCH_SHA256.equalsIgnoreCase(existingSha)) {
+                return null;
+            }
+        }
+        File dir = out.getParentFile();
+        if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) {
+            throw new IOException("cannot create " + dir);
+        }
+        File zipTmp = new File(dir, COMMUNITY_PATCH_ENTRY + ".zip.part");
+        File bigTmp = new File(dir, COMMUNITY_PATCH_ENTRY + ".part");
+        HttpURLConnection c = open(COMMUNITY_PATCH_URL);
+        try {
+            long contentLen = c.getContentLengthLong();
+            long written = 0;
+            try (InputStream in = c.getInputStream();
+                 OutputStream o = new FileOutputStream(zipTmp)) {
+                byte[] buf = new byte[1 << 16];
+                int n;
+                long lastReport = 0;
+                while ((n = in.read(buf)) > 0) {
+                    written += n;
+                    if (written > MAX_PATCH_ZIP) throw new IOException("patch zip too large");
+                    o.write(buf, 0, n);
+                    if (progress != null && contentLen > 0 && (written - lastReport > 64 * 1024 || written == contentLen)) {
+                        lastReport = written;
+                        progress.on(written, contentLen);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            zipTmp.delete();
+            throw e;
+        } finally {
+            c.disconnect();
+        }
+
+        boolean found = false;
+        long extracted = 0;
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(new java.io.FileInputStream(zipTmp))) {
+            java.util.zip.ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                if (entry.isDirectory()) continue;
+                String name = entry.getName();
+                int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+                String base = slash >= 0 ? name.substring(slash + 1) : name;
+                if (!COMMUNITY_PATCH_ENTRY.equalsIgnoreCase(base)) continue;
+                found = true;
+                try (OutputStream o = new FileOutputStream(bigTmp)) {
+                    byte[] buf = new byte[1 << 16];
+                    int n;
+                    while ((n = zis.read(buf)) > 0) {
+                        extracted += n;
+                        if (extracted > COMMUNITY_PATCH_SIZE) {
+                            throw new IOException("patch bigger than expected");
+                        }
+                        md.update(buf, 0, n);
+                        o.write(buf, 0, n);
+                    }
+                }
+                break;
+            }
+        } finally {
+            zipTmp.delete();
+        }
+        if (!found) {
+            bigTmp.delete();
+            throw new IOException(COMMUNITY_PATCH_ENTRY + " missing from zip");
+        }
+        String gotSha = hex(md.digest());
+        if (extracted != COMMUNITY_PATCH_SIZE || !COMMUNITY_PATCH_SHA256.equalsIgnoreCase(gotSha)) {
+            bigTmp.delete();
+            throw new IOException("patch verification failed");
+        }
+        if (out.exists() && !out.delete()) {
+            bigTmp.delete();
+            throw new IOException("cannot replace " + out);
+        }
+        if (!bigTmp.renameTo(out)) {
+            bigTmp.delete();
+            throw new IOException("cannot write " + out);
+        }
+        GoLauncherState.patchSha256(ctx);
+        NetworkTrace.write(ctx, "[community-patch] installed " + COMMUNITY_PATCH_VERSION + " (" + extracted + " bytes)");
+        return COMMUNITY_PATCH_VERSION;
+    }
+
     static HttpURLConnection open(String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setInstanceFollowRedirects(true);
         c.setConnectTimeout(8000);
         c.setReadTimeout(20000);
         c.setRequestProperty("User-Agent", "Flux-Android");
         if (c.getResponseCode() != 200) {
             int code = c.getResponseCode();
             c.disconnect();
-            throw new IOException("HTTP " + code + " for " + url.substring(CDN.length()));
+            String label = url.startsWith(CDN) ? url.substring(CDN.length()) : url;
+            throw new IOException("HTTP " + code + " for " + label);
         }
         return c;
     }

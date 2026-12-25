@@ -818,6 +818,10 @@ void WebGLPipeline::resize(int w, int h)
 			fprintf(stderr, "[d3d8gles] window resized to %dx%d (virtual backbuffer stays %dx%d)\n", w, h, m_vbW, m_vbH);
 		m_winW = w;
 		m_winH = h;
+		m_vbMethod = -1;
+		m_haveFixedStateKey = false;
+		if (m_curFBO == m_vbFBO)
+			glBindFramebuffer(GL_FRAMEBUFFER, m_vbFBO);
 		return;
 	}
 	if (w == m_fbWidth && h == m_fbHeight) return;
@@ -829,7 +833,9 @@ void WebGLPipeline::resize(int w, int h)
 	if (m_curFBO == 0) {
 		m_curRTWidth = w;
 		m_curRTHeight = h;
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	}
+	m_haveFixedStateKey = false;
 	fprintf(stderr, "[d3d8gles] window resized to %dx%d\n", w, h);
 }
 
@@ -3203,7 +3209,11 @@ bool WebGLPipeline::setVirtualBackbuffer(int w, int h, int renderW, int renderH,
 				m_curRTWidth = m_fbWidth;
 				m_curRTHeight = m_fbHeight;
 			}
+			m_vbMethod = -1;
+			m_lastProgram = 0;
 			m_haveFixedStateKey = false;
+			m_haveLastVAOKey = false;
+			m_lastBoundTex[0] = m_lastBoundTex[1] = ~0u;
 			fprintf(stderr, "[d3d8gles] virtual backbuffer off: rendering at the window's %dx%d\n", m_fbWidth, m_fbHeight);
 		}
 		return false;
@@ -3334,10 +3344,14 @@ bool WebGLPipeline::setVirtualBackbuffer(int w, int h, int renderW, int renderH,
 		m_curFBO = m_vbFBO;
 		m_curRTWidth = w;
 		m_curRTHeight = h;
+		glBindFramebuffer(GL_FRAMEBUFFER, m_vbFBO);
 	} else {
 		glBindFramebuffer(GL_FRAMEBUFFER, m_curFBO);
 	}
+	m_lastProgram = 0;
 	m_haveFixedStateKey = false;
+	m_haveLastVAOKey = false;
+	m_lastBoundTex[0] = m_lastBoundTex[1] = ~0u;
 	fprintf(stderr, "[d3d8gles] virtual backbuffer %dx%d rendered at %dx%d (%d%%), stretched to the %dx%d window with %s, MSAA %dx\n",
 		w, h, renderW, renderH, (int)((int64_t)renderW * 100 / w), m_winW, m_winH, m_vbGsr ? "SGSR" : "bilinear filtering",
 		samples > 1 ? samples : 1);

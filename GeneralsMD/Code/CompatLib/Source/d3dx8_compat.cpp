@@ -100,17 +100,48 @@ D3DXLoadSurfaceFromSurface(
 		return D3DERR_INVALIDCALL;
 	}
 
-	D3DLOCKED_RECT srcRect;
-	pSrcSurface->LockRect(&srcRect, NULL, 0);
+	D3DLOCKED_RECT srcRect{};
+	if (FAILED(pSrcSurface->LockRect(&srcRect, NULL, 0)) || !srcRect.pBits)
+	{
+		return D3DERR_INVALIDCALL;
+	}
 
-	D3DLOCKED_RECT destRect;
-	pDestSurface->LockRect(&destRect, NULL, 0);
+	D3DLOCKED_RECT destRect{};
+	if (FAILED(pDestSurface->LockRect(&destRect, NULL, 0)) || !destRect.pBits)
+	{
+		pSrcSurface->UnlockRect();
+		return D3DERR_INVALIDCALL;
+	}
 
 	// Fast path: No scaling needs to be done if the dimensions are the same
 	if (descDest.Width == descSrc.Width && descDest.Height == descSrc.Height)
 	{
-		// Copy the data directly
-		memcpy(destRect.pBits, srcRect.pBits, srcRect.Pitch * descSrc.Height);
+		// GeneralsX @bugfix Flux Build 25/12/2026 For DXT1-5 block-compressed textures (e.g. ROTR team-color
+		// recoloring), Pitch is the byte stride of one 4x4 block row, NOT one pixel row. Multiplying Pitch by
+		// pixel Height over-reads up to 4x past the surface buffer and segfaults in memcpy().
+		const bool isDXT =
+			descSrc.Format == D3DFMT_DXT1 ||
+			descSrc.Format == D3DFMT_DXT2 ||
+			descSrc.Format == D3DFMT_DXT3 ||
+			descSrc.Format == D3DFMT_DXT4 ||
+			descSrc.Format == D3DFMT_DXT5;
+		const UINT rows = isDXT ? ((descSrc.Height + 3u) / 4u) : descSrc.Height;
+		if (srcRect.Pitch == destRect.Pitch && srcRect.Pitch >= 0)
+		{
+			memcpy(destRect.pBits, srcRect.pBits, (size_t)srcRect.Pitch * rows);
+		}
+		else if (srcRect.Pitch > 0 && destRect.Pitch > 0)
+		{
+			const size_t copyBytes = (size_t)(srcRect.Pitch < destRect.Pitch ? srcRect.Pitch : destRect.Pitch);
+			const BYTE *srcRow = static_cast<const BYTE *>(srcRect.pBits);
+			BYTE *dstRow = static_cast<BYTE *>(destRect.pBits);
+			for (UINT r = 0; r < rows; ++r)
+			{
+				memcpy(dstRow, srcRow, copyBytes);
+				srcRow += srcRect.Pitch;
+				dstRow += destRect.Pitch;
+			}
+		}
 		pDestSurface->UnlockRect();
 		pSrcSurface->UnlockRect();
 		return D3D_OK;
@@ -131,6 +162,8 @@ D3DXLoadSurfaceFromSurface(
 	}
 	else
 	{
+		pDestSurface->UnlockRect();
+		pSrcSurface->UnlockRect();
 		return D3DERR_INVALIDCALL;
 	}
 

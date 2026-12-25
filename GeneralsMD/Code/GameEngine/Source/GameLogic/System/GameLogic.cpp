@@ -140,6 +140,7 @@ extern NGMPGame* TheNGMPGame;
 
 #include <rts/profile.h>
 #include "GXTrace.h"
+#include "Common/GXLifecycle.h"	// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: freeze-gate reset serial
 #include "Common/GXLogicPerf.h" // GeneralsX @performance Flux Build 17/11/2026 v1.4.5 12204 [GX-PERF-LOGIC]
 #include "Common/GXReplayCheck.h"
 #include "Common/GXCrcStream.h"
@@ -1510,6 +1511,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 		}
 	} else {
 		if (m_gameMode == GAME_SINGLE_PLAYER)	{
+			if (TheGameInfo == TheSkirmishGameInfo)
+				TheGameInfo = nullptr;
 			delete TheSkirmishGameInfo;
 			TheSkirmishGameInfo = nullptr;
 		}
@@ -2526,10 +2529,18 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 		if (GetOnlineGameHooks()->beginSyncedStart(0))
 		{
 			syncedStart = TRUE;
-			while (!GetOnlineGameHooks()->isSyncedStartDone(0))
+			// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: the barrier blocks on purpose, not a frozen device.
+			gxFreezeGateReset();
+			while (!GetOnlineGameHooks()->isSyncedStartDone(0) && !m_forceGameStartByTimeOut)
 			{
 				updateLoadProgress(101);
 				Sleep(5);
+			}
+			if (m_forceGameStartByTimeOut)
+			{
+				// GeneralsX @bugfix Flux Build 23/12/2026 The timeout message ended the wait early; ignore the elapsed time too.
+				gxFreezeGateReset();
+				syncedStart = FALSE;
 			}
 		}
 		NetworkLog(ELogVerbosity::LOG_RELEASE, "[SYNC] left the load screen %u ms after the load was complete", timeGetTime() - loadCompleteTime);
@@ -2737,12 +2748,19 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	// frames together while the load screen is still up.
 	if (syncedStart)
 	{
-		if (GetOnlineGameHooks()->beginSyncedStart(1))
+		if (!m_forceGameStartByTimeOut && GetOnlineGameHooks()->beginSyncedStart(1))
 		{
-			while (!GetOnlineGameHooks()->isSyncedStartDone(1))
+			// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: the barrier blocks on purpose, not a frozen device.
+			gxFreezeGateReset();
+			while (!GetOnlineGameHooks()->isSyncedStartDone(1) && !m_forceGameStartByTimeOut)
 			{
 				updateLoadProgress(101);
 				Sleep(2);
+			}
+			if (m_forceGameStartByTimeOut)
+			{
+				// GeneralsX @bugfix Flux Build 23/12/2026 The timeout message ended the wait early; ignore the elapsed time too.
+				gxFreezeGateReset();
 			}
 		}
 		revealFromLoadScreen(loadingSaveGame);
@@ -5723,7 +5741,10 @@ void GameLogic::testTimeOut()
 			return;
 	}
 	// if we made it this far, that means everyone has timed out.
+	// GeneralsX @bugfix Flux Build 23/12/2026 Tell the peer about the local force start so it skips the synced barriers too.
 	m_forceGameStartByTimeOut = TRUE;
+	if (TheNetwork != nullptr)
+		TheNetwork->sendTimeOutGameStart();
 }
 
 // ------------------------------------------------------------------------------------------------

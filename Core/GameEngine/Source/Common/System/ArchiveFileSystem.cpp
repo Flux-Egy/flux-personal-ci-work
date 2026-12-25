@@ -177,6 +177,12 @@ static Bool gxIsOnlineScreen(const AsciiString &path)
 		"window\\menus\\wol", "window\\menus\\popupcommunicator", "window\\menus\\popupgamespycreategame",
 		"window\\menus\\popuphostgame", "window\\menus\\popupjoingame", "window\\menus\\popupladder",
 		"window\\menus\\popupplayerinfo", "window\\menus\\gamespygameoptionsmenu", "window\\menus\\genonline",
+		// GeneralsX @bugfix Flux Build 19/12/2026 Skirmish/LAN map select screens are driven by MapSelectList
+		// under GENONLINE (4/3 columns + search/tabs); mod archives ship 2/1-column retail .wnd copies whose
+		// missing name column hides every map name and leaves RadioButtonSystemMaps/UserMaps unwired.
+		// OptionsMenu also stays with GO so mods always get the new tabbed Settings UI instead of retail's
+		// old ~453 KB OptionsMenu.wnd. MainMenu.wnd stays out so mod Campaign/Challenge gating keeps working.
+		"window\\menus\\skirmishmapselectmenu", "window\\menus\\lanmapselectmenu", "window\\menus\\optionsmenu",
 	};
 	for (size_t i = 0; i < sizeof(kScreens) / sizeof(kScreens[0]); ++i)
 		if (p.compare(0, strlen(kScreens[i]), kScreens[i]) == 0)

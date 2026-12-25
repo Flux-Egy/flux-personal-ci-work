@@ -1699,10 +1699,14 @@ void GameEngine::update()
 		// first frame back from the background measured the whole pause, so a 20 s phone call left
 		// the match -- skirmish too. And multiplayer only: offline there is nobody to keep waiting.
 		static unsigned s_seenPauseSerial = 0;
+		// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: ignore intentional start-barrier waits too.
+		static unsigned s_seenGateResetSerial = 0;
 		const unsigned pauseSerial = gxLifecyclePauseSerial().load(std::memory_order_relaxed);
-		if (pauseSerial != s_seenPauseSerial)
+		const unsigned gateResetSerial = gxFreezeGateResetSerial().load(std::memory_order_relaxed);
+		if (pauseSerial != s_seenPauseSerial || gateResetSerial != s_seenGateResetSerial)
 		{
 			s_seenPauseSerial = pauseSerial;
+			s_seenGateResetSerial = gateResetSerial;
 			s_hasLastFrame = false;
 			s_freezeDurationMs = 0.0;
 		}
@@ -1714,8 +1718,14 @@ void GameEngine::update()
 				s_freezeDurationMs += frameDeltaMs;
 				// GeneralsX @tweak Flux Build v1.2.4 28/10/2026 Increase freeze gate threshold from 5s to 20s
 				// to accommodate initial Vulkan shader compilation/texture loading on slower mobile GPUs without auto-disconnect.
-				if (s_freezeDurationMs >= 20000.0 && TheGameLogic && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame()
-					&& TheGameLogic->isInMultiplayerGame())
+				// GeneralsX @bugfix Flux Build 25/12/2026 Do not treat multiplayer load-screen / SYNC wait (frame 0)
+				// as a frozen device; otherwise stage 0 + stage 1 sync waits (20s+) trigger a false safe disconnect.
+				if (TheGameLogic == nullptr || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame()
+					|| !TheGameLogic->isInMultiplayerGame() || TheGameLogic->getFrame() == 0)
+				{
+					s_freezeDurationMs = 0.0;
+				}
+				else if (s_freezeDurationMs >= 20000.0)
 				{
 					fprintf(stderr, "[PERF-GATE] Device frozen for 20s (delta=%.1fms), safe disconnect.\n", frameDeltaMs);
 					TheMessageStream->appendMessage(GameMessage::MSG_CLEAR_GAME_DATA);

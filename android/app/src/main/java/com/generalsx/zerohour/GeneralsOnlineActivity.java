@@ -485,9 +485,26 @@ public class GeneralsOnlineActivity extends Activity {
                 error = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
                 NetworkTrace.write(app, "[go-data] update from the launcher failed: " + e);
             }
+            // GeneralsX @feature Flux Build 25/12/2026 Also download & verify Community Patch 1.0.1 alongside GO pack.
+            String patchUpdated = null;
+            String patchError = null;
+            try {
+                patchUpdated = GoDataUpdater.ensureCommunityPatch(app, (done, total) -> handler.post(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    int pct = (int) (done * 100 / Math.max(1, total));
+                    dataPackStatus.setText(getString(R.string.go_patch_progress, pct));
+                }));
+            } catch (Exception e) {
+                patchError = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                NetworkTrace.write(app, "[community-patch] update from the launcher failed: " + e);
+            }
             GoLauncherState.patchSha256(app);
             final String goUpdated = updated;
             final String goError = error;
+            final String cpUpdated = patchUpdated;
+            final String cpError = patchError;
             handler.post(() -> {
                 dataPackBusy = false;
                 if (isFinishing() || isDestroyed()) {
@@ -502,8 +519,16 @@ public class GeneralsOnlineActivity extends Activity {
                 } else {
                     goLine = getString(R.string.online_update_go_current, GoDataUpdater.currentRelease(app));
                 }
+                final String patchLine;
+                if (cpError != null) {
+                    patchLine = getString(R.string.online_update_patch_failed, cpError);
+                } else if (cpUpdated != null) {
+                    patchLine = getString(R.string.online_update_patch_done, cpUpdated);
+                } else {
+                    patchLine = getString(R.string.online_update_patch_current, GoDataUpdater.COMMUNITY_PATCH_VERSION);
+                }
                 dataPackShowsResult = true;
-                dataPackStatus.setText(goLine + "\n" + getString(R.string.online_update_patch_kept));
+                dataPackStatus.setText(goLine + "\n" + patchLine);
             });
         }, "gx-online-update").start();
     }

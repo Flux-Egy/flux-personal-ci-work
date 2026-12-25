@@ -1301,6 +1301,9 @@
     <string name="go_update_progress">بنحدّث بيانات جنرالز أونلاين… %1$d%%</string>
     <string name="go_update_done">بيانات جنرالز أونلاين اتحدثت لـ %1$s</string>
     <string name="go_update_failed">ماقدرناش نحدّث بيانات جنرالز أونلاين (%1$s). اللعبة هتبدأ بالبيانات الحالية.</string>
+    <string name="go_patch_progress">بننزّل باتش المجتمع 1.0.1… %1$d%%</string>
+    <string name="go_patch_done">باتش المجتمع %1$s اتثبّت واتحقّقنا منه</string>
+    <string name="go_patch_failed">ماقدرناش ننزّل باتش المجتمع 1.0.1 (%1$s). اللعبة هتبدأ بالوضع الحالي.</string>
     <!-- GeneralsX @feature Flux Build 13/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
     <string name="online_signin_in_game">تسجيل الدخول بقى من جوه اللعبة: دوس Online في قايمة اللعبة، سجّل في صفحة GeneralsOnline في المتصفح، وارجع للعبة. اللعبة هتفتكرك بعد كده.</string>
     <string name="online_signin_status_saved">إنت مسجّل في GeneralsOnline على الجهاز ده، واللعبة شايلة الجلسة.</string>
@@ -1323,6 +1326,9 @@
     <string name="online_update_go_done">حزمة GeneralsOnline اتحدثت لـ %1$s.</string>
     <string name="online_update_go_current">كله متحدّث. حزمة GeneralsOnline %1$s هي أحدث نسخة على السيرفر.</string>
     <string name="online_update_patch_kept">باتش المجتمع فضل زي ما هو: الموبايل لسه مايقدرش يدوّر على باتش أحدث.</string>
+    <string name="online_update_patch_current">باتش المجتمع %1$s متثبّت ومتحقّق منه بالفعل.</string>
+    <string name="online_update_patch_done">باتش المجتمع %1$s اتنزّل واتحقّقنا منه.</string>
+    <string name="online_update_patch_failed">ماقدرناش ننزّل باتش المجتمع 1.0.1 (%1$s).</string>
     <string name="online_datapacks_chip_patch_missing">باتش المجتمع 1.0.1 مش موجود</string>
     <string name="online_datapacks_chip_patch_other">الباتش مش هيطابق رومات الكمبيوتر</string>
 </resources>

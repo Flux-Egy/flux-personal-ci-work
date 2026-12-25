@@ -529,7 +529,9 @@ void FlatHeightMapRenderObjClass::Render(RenderInfoClass & rinfo)
  		devicePasses=1;	//force to 1 lighting-only pass
 
  	//Specify all textures that this shader may need.
- 	W3DShaderManager::setTexture(0,m_stageZeroTexture);
+	// GeneralsX @bugfix Flux Build 25/12/2026 Do not pass terrain texture in stage 0 when shroud pass is inactive;
+	// FlatTerrainShader2Stage projects stage 0 as the shroud texture when non-null.
+ 	W3DShaderManager::setTexture(0,nullptr);
 	if (m_shroud && rinfo.Additional_Pass_Count() && !m_disableTextures)
 	{
 		W3DShaderManager::setTexture(0,TheTerrainRenderObject->getShroud()->getShroudTexture());

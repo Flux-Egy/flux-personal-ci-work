@@ -963,6 +963,18 @@ static void saveOptions()
 		TheDisplay->getDisplayModeDescription(index,&xres,&yres,&bitDepth);
 		if (TheGlobalData->m_xResolution != xres || TheGlobalData->m_yResolution != yres)
 		{
+#if defined(__ANDROID__)
+			// GeneralsX @bugfix Flux Build 25/12/2026 Never tear down/reset the GLES3 device or recreate shell
+			// layouts mid-match on Android (causes black screen). Save Resolution for the next start instead.
+			if (TheGameLogic != nullptr && TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL)
+			{
+				AsciiString prefString;
+				prefString.format("%d %d", xres, yres);
+				(*pref)["Resolution"] = prefString;
+				pref->write();
+			}
+			else
+#endif
 			if (TheDisplay->setDisplayMode(xres,yres,bitDepth,TheDisplay->getWindowed()))
 			{
 				dispChanged = TRUE;

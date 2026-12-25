@@ -379,6 +379,12 @@ void GenOnlineGame::launchGame(void)
 		TheNetwork = NULL;
 	}
 
+	// GeneralsX @bugfix Flux Build 25/12/2026 Point TheGameInfo at this live online game before
+	// TheNetwork->init() -> ConnectionManager::init() -> DisconnectMenu::init() -> HideDisconnectWindow()
+	// calls GenOnlineLayoutForGame(..., TheGameInfo). Otherwise a stale/deleted TheSkirmishGameInfo or
+	// TheChallengeGameInfo pointer from an earlier offline game causes a use-after-free SIGSEGV (z23 logs).
+	TheGameInfo = this;
+
 	// Time to initialize TheNetwork for this game.
 	TheNetwork = NetworkInterface::createNetwork();
 	TheNetwork->init();

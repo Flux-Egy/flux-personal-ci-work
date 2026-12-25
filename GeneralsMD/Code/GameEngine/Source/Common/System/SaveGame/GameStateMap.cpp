@@ -432,6 +432,8 @@ void GameStateMap::xfer( Xfer *xfer )
 	}
 	else
 	{
+		if (TheGameInfo == TheSkirmishGameInfo)
+			TheGameInfo = nullptr;
 		delete TheSkirmishGameInfo;
 		TheSkirmishGameInfo = nullptr;
 	}

@@ -1930,6 +1930,8 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 							skirmishMapSelectLayout = nullptr;
 						}
 					TheShell->pop();
+          if (TheGameInfo == TheSkirmishGameInfo)
+              TheGameInfo = nullptr;
           delete TheSkirmishGameInfo;
           TheSkirmishGameInfo = nullptr;
 

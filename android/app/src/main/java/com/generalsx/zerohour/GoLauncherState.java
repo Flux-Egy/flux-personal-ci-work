@@ -144,10 +144,9 @@ final class GoLauncherState {
      * kept in the repository; its first and last digits and the size are, and together they leave no room for an
      * accidental match. Replace with the full hash when it is written down.
      */
-    private static final long PATCH_101_SIZE = 12828460L;
-    private static final String PATCH_101_SHA_START = "6a02aca9";
-    private static final String PATCH_101_SHA_END = "629775";
-    static final String PATCH_101 = "1.0.1";
+    private static final long PATCH_101_SIZE = GoDataUpdater.COMMUNITY_PATCH_SIZE;
+    private static final String PATCH_101_SHA256 = GoDataUpdater.COMMUNITY_PATCH_SHA256;
+    static final String PATCH_101 = GoDataUpdater.COMMUNITY_PATCH_VERSION;
 
     /** The installed patch's SHA-256 (cached), or null when there is no patch file or it cannot be read. Blocking. */
     static String patchSha256(Context ctx) {
@@ -193,7 +192,7 @@ final class GoLauncherState {
 
     /** "1.0.1" for a known patch, or null for any other file (an older or changed patch). */
     static String knownPatchVersion(String sha, long size) {
-        if (sha != null && size == PATCH_101_SIZE && sha.startsWith(PATCH_101_SHA_START) && sha.endsWith(PATCH_101_SHA_END)) {
+        if (sha != null && size == PATCH_101_SIZE && PATCH_101_SHA256.equalsIgnoreCase(sha)) {
             return PATCH_101;
         }
         return null;

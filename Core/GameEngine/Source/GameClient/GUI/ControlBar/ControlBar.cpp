@@ -2835,6 +2835,12 @@ void ControlBar::setCommandBarBorder( GameWindow *button, CommandButtonMappedBor
 //-------------------------------------------------------------------------------------------------
 void ControlBar::setControlCommand( GameWindow *button, const CommandButton *commandButton )
 {
+	// GeneralsX @bugfix Flux Build 25/12/2026 Guard null button before winGetInputFunc() (device crash log z22).
+	if( button == nullptr )
+	{
+		DEBUG_CRASH( ("setControlCommand: null button passed in") );
+		return;
+	}
 
 	// the window must be a gadget button
 	if( button->winGetInputFunc() != GadgetPushButtonInput )
