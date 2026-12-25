@@ -64,7 +64,7 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/google-chrome.list /etc/apt/sources.list.d/microsoft-prod.list
           sudo apt-get update -qq || sudo apt-get update -qq || true
-          sudo apt-get install -y -qq --no-install-recommends ninja-build cmake pkg-config ccache git unzip curl libx11-dev
+          sudo apt-get install -y -qq --no-install-recommends ninja-build cmake pkg-config ccache git unzip curl libx11-dev libgl-dev libglx-dev
           sudo mkdir -p /opt/android-sdk /opt/vcpkg /opt/fetchcontent-src
           sudo chown -R "$(id -u):$(id -g)" /opt/android-sdk /opt/vcpkg /opt/fetchcontent-src
 
@@ -209,6 +209,13 @@ jobs:
           path: logs/
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Save Android SDK
+        if: always() && steps.cache-sdk.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: /opt/android-sdk
+          key: android-sdk-${{ env.CMDLINE_TOOLS_VERSION }}-ndk${{ env.NDK_VERSION }}-p35-bt35
 
       - name: Save vcpkg
         if: always() && steps.cache-vcpkg.outputs.cache-hit != 'true'
