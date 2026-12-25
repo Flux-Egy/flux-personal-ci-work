@@ -94,6 +94,11 @@ typedef MultiListIterator<PolyRemover>		PolyRemoverListIterator;
 
 #define VERTEX_BUFFER_OVERFLOW	0xffff		//'Generals' flag to signal when a mesh didn't fit in streaming vertex buffer.
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+extern "C" void GGC_BgfxSetShadowCasterOnly(int enable);
+extern "C" int GGC_BgfxIsRotorBlurTexture(TextureBaseClass * texture);
+#endif
+
 /**
 ** PolyRenderTaskClass
 ** This is a record of a polyrendere that needs to be rendered
@@ -109,6 +114,9 @@ public:
 		Renderer(p_renderer),
 		Mesh(p_mesh),
 		NextVisible(nullptr)
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		,ShadowCasterOnly(false)
+#endif
 	{
 		WWASSERT(Renderer != nullptr);
 		WWASSERT(Mesh != nullptr);
@@ -126,11 +134,19 @@ public:
 	PolyRenderTaskClass *		Get_Next_Visible()									{ return NextVisible; }
 	void								Set_Next_Visible(PolyRenderTaskClass * prtc)		{ NextVisible = prtc; }
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	bool								Is_Shadow_Caster_Only() const						{ return ShadowCasterOnly; }
+	void								Set_Shadow_Caster_Only(bool enable)				{ ShadowCasterOnly = enable; }
+#endif
+
 protected:
 
 	DX8PolygonRendererClass *	Renderer;
 	MeshClass *						Mesh;
 	PolyRenderTaskClass *		NextVisible;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	bool								ShadowCasterOnly;
+#endif
 
 };
 
@@ -1375,7 +1391,11 @@ void DX8SkinFVFCategoryContainer::Render()
 						verts[v].diffuse=*diffuse++;
 					}
 					else {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+						verts[v].diffuse=0xFFFFFFFF;
+#else
 						verts[v].diffuse=0;
+#endif
 					}
 					if (uv0) {
 						verts[v].u1=(*uv0)[0];
@@ -1686,6 +1706,14 @@ unsigned DX8TextureCategoryClass::Add_Mesh(
 
 // ----------------------------------------------------------------------------
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+void DX8TextureCategoryClass::Add_Render_Task(DX8PolygonRendererClass * p_renderer,MeshClass * p_mesh,bool shadow_caster_only)
+{
+	Add_Render_Task(p_renderer,p_mesh);
+	render_task_head->Set_Shadow_Caster_Only(shadow_caster_only);
+}
+#endif
+
 void DX8TextureCategoryClass::Render()
 {
 #if defined(__ANDROID__)
@@ -1883,6 +1911,13 @@ void DX8TextureCategoryClass::Render()
 		//(gth) this if statement's contents are not tabbed to avoid perforce merge problems...
 		if (!DX8RendererDebugger::Is_Enabled() || !mesh->Is_Disabled_By_Debugger()) {
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		const bool shadowCasterOnly = prt->Is_Shadow_Caster_Only();
+		if (shadowCasterOnly)
+		{
+			GGC_BgfxSetShadowCasterOnly(1);
+		}
+#endif
 		if ((!!mesh->Peek_Model()->Get_Flag(MeshGeometryClass::SORT)) && WW3D::Is_Sorting_Enabled()) {
 #if defined(__ANDROID__)
 			// GeneralsX @diag Flux Build 03/11/2026 TEMPORARY [gxtread]: this path never applies a
@@ -1894,7 +1929,18 @@ void DX8TextureCategoryClass::Render()
 						mesh->Get_Name() ? mesh->Get_Name() : "?");
 			}
 #endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+			// Skip sorted meshes that cannot cast during the shadow caster pass (mobile GPU win).
+			const bool sortedMayCast = theShader.Get_Depth_Mask() == ShaderClass::DEPTH_WRITE_ENABLE
+				&& theShader.Get_Src_Blend_Func() == ShaderClass::SRCBLEND_ONE
+				&& theShader.Get_Dst_Blend_Func() == ShaderClass::DSTBLEND_ZERO;
+			if (!shadowCasterOnly || sortedMayCast || GGC_BgfxIsRotorBlurTexture(Peek_Texture(0)) != 0)
+			{
+				renderer->Render_Sorted(mesh->Get_Base_Vertex_Offset(),mesh->Get_Bounding_Sphere());
+			}
+#else
 			renderer->Render_Sorted(mesh->Get_Base_Vertex_Offset(),mesh->Get_Bounding_Sphere());
+#endif
 		} else {
 			//non-transparent mesh that will be rendered immediately.  Okay to adjust the shader/material
 			//if necessary
@@ -1969,6 +2015,12 @@ void DX8TextureCategoryClass::Render()
 			else
 				renderer->Render(mesh->Get_Base_Vertex_Offset());
 		}
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		if (shadowCasterOnly)
+		{
+			GGC_BgfxSetShadowCasterOnly(0);
+		}
+#endif
 //--------------------------------------------------------------------
 		if (mesh->Get_ObjectScale() != 1.0f)
 			DX8Wrapper::Set_DX8_Render_State(D3DRS_NORMALIZENORMALS, FALSE);

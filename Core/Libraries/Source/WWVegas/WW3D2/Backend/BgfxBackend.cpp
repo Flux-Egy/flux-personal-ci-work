@@ -1757,7 +1757,7 @@ void *GetNativeWindowHandle(void *window)
 // returns nullptr elsewhere, where bgfx derives the device from nwh alone.
 void *GetNativeDisplayHandle(void *window)
 {
-#if defined(SAGE_USE_SDL3) && defined(__linux__)
+#if defined(SAGE_USE_SDL3) && defined(__linux__) && !defined(__ANDROID__)
     if (window != NULL)
     {
         SDL_Window *sdlWindow = static_cast<SDL_Window *>(window);
@@ -4585,12 +4585,14 @@ void BgfxBackend::Initialize(void * hwnd, int /*width*/, int /*height*/)
     pd.context = nullptr;
     pd.backBuffer = nullptr;
     pd.backBufferDS = nullptr;
-#if defined(SAGE_USE_SDL3) && defined(__linux__)
+#if defined(SAGE_USE_SDL3) && defined(__linux__) && !defined(__ANDROID__)
     // bgfx reads nwh and ndt as X11 handles unless told otherwise, so a Wayland surface crashes in libX11.
     if (pd.nwh != nullptr && pd.nwh == SDL_GetPointerProperty(SDL_GetWindowProperties(static_cast<SDL_Window *>(g_device.window)), SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, NULL))
     {
         pd.type = bgfx::NativeWindowHandleType::Wayland;
     }
+#elif defined(__ANDROID__)
+    pd.type = bgfx::NativeWindowHandleType::Default;
 #endif
     bgfx::setPlatformData(pd);
 
@@ -4672,6 +4674,18 @@ void BgfxBackend::Initialize(void * hwnd, int /*width*/, int /*height*/)
     }
 
     g_device.initialized = true;
+
+#if defined(__ANDROID__)
+    {
+        const bgfx::Caps *caps = bgfx::getCaps();
+        DX8Wrapper::GenOnline_Log("[DISPLAY] bgfx Android ready: renderer=%s vendor=0x%04x device=0x%04x maxTex=%u renderThread=%d",
+            bgfx::getRendererName(bgfx::getRendererType()),
+            caps ? (unsigned)caps->vendorId : 0u,
+            caps ? (unsigned)caps->deviceId : 0u,
+            caps ? (unsigned)caps->limits.maxTextureSize : 0u,
+            BgfxUseRenderThread() ? 1 : 0);
+    }
+#endif
 
     static const bool s_exitHandlerRegistered = (std::atexit(MarkExitTeardownActive) == 0);
     (void)s_exitHandlerRegistered;
