@@ -183,7 +183,9 @@ dependencies {
 tasks.register('stageHudAssets') {
     def src = rootProject.file('../references/hud')
     def out = file("$buildDir/generated/hudAssets/hud")
-    inputs.dir(src).optional(true)
+    if (src.isDirectory()) {
+        inputs.dir(src)
+    }
     // Review: re-gate when the rule, the gate or the patch changes, not only the packs.
     inputs.file(rootProject.file('../scripts/build/android/check-hud-bundle.sh'))
     inputs.files(file('src/main/java/com/generalsx/zerohour/BigArchive.java'),
