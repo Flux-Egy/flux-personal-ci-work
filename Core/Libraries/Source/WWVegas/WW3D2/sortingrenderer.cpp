@@ -449,6 +449,10 @@ static bool Same_Render_State(const RenderStateStruct& a, const RenderStateStruc
 {
 	if (a.shader.Get_Bits() != b.shader.Get_Bits() || a.material != b.material)
 		return false;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (a.sorted_draw_flags != b.sorted_draw_flags)
+		return false;
+#endif
 	for (int i=0;i<DX8Wrapper::Get_Current_Caps()->Get_Max_Textures_Per_Pass();++i)
 	{
 		if (a.Textures[i] != b.Textures[i])
