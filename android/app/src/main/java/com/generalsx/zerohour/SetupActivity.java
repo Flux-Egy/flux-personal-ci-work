@@ -736,36 +736,13 @@ public class SetupActivity extends Activity {
                 buildAutoConfigSection(page);
                 buildSimRateSection(page);
                 buildInternalResolutionSection(page);
-                // GeneralsX @tweak Android port 02/10/2026 The upscaler lives in the GLES translator
-                // (plain GLES and GLES on ANGLE); under Vulkan it does nothing, so it is not offered.
-                // GeneralsX @bugfix Flux Build 03/11/2026 Render scale on every GPU again: v1.3.7-hotfix
-                // hid the whole card on Mali, Xclipse and PowerVR -- their main performance setting --
-                // and rewrote Options.ini (GXUpscale = off) each time this page opened. Only the GSR
-                // sharpening filter is Adreno-only now; elsewhere the scene is scaled with bilinear
-                // filtering, and Options.ini is written only when that choice actually changes.
-                if (!RENDER_BACKEND_VULKAN.equals(getRenderBackendChoice())) {
-                    // GeneralsX @bugfix Flux Build 09/11/2026 No longer forces bilinear here: this launcher's
-                    // own GPU probe (an EGL pbuffer) failed on some Adreno phones, which then never ran GSR
-                    // (every user log of 09/11). The engine decides from the real GL renderer.
-                    clearAutoBilinearOnce();
-                    buildRenderScaleSection(page);
-                }
+                // On bgfx builds, legacy GLES/ANGLE/DXVK/GSR1 controls are hidden; show bgfx Vulkan status instead.
                 buildRenderBackendSection(page);
-                // GeneralsX @feature Flux Build 13/11/2026 v1.4.5 12194 Presets + a folded "Advanced graphics" with the
-                // shadow, low-end and MSAA cards (Zero Hour); Generals keeps the MSAA card alone.
                 buildGraphicsPresetSection(page);
-                // GeneralsX @tweak Flux Build 08/11/2026 v1.4.1 round 4 UI audit: a start-up option, after
-                // the display settings instead of between them.
                 buildNoShellMapSection(page);
-                // Custom Vulkan driver / dxvk.conf only matter when Vulkan is
-                // the selected backend -- the GLES/GLES+ANGLE paths never
-                // touch DXVK at all, see
-                // Core/Libraries/Source/d3d8gles/CMakeLists.txt.
-                if (RENDER_BACKEND_VULKAN.equals(getRenderBackendChoice())) {
-                    applyRecommendedDriverIfNeeded();
-                    buildCustomDriverSection(page);
-                    buildDxvkConfigSection(page);
-                }
+                // Custom Vulkan driver (Mesa Turnip on Adreno) stays active for bgfx Vulkan.
+                applyRecommendedDriverIfNeeded();
+                buildCustomDriverSection(page);
                 break;
             case TAB_CONTROLS:
                 // GeneralsX @feature Flux Build 10/11/2026 Controls & Touch: touch editor, control scheme
@@ -3256,8 +3233,8 @@ public class SetupActivity extends Activity {
         if (potato && aaOff) return PRESET_PERFORMANCE;
         if (!potato && particles && tracks && !effects && !shadowsOn && aaOff) return PRESET_BALANCED;
         final int aaSamples = aa <= 1 ? 0 : aa; // 0 and 1 both mean Off
-        // MSAA counts only where it can work (the system GLES renderer); elsewhere the engine keeps it off anyway.
-        final boolean msaaMatches = !RENDER_BACKEND_GLES.equals(getRenderBackendChoice()) || aaSamples == qualityMsaa();
+        // MSAA is available on bgfx Vulkan (clamped by the engine to hardware caps).
+        final boolean msaaMatches = aaSamples == qualityMsaa();
         if (!potato && !particles && !effects && !tracks && shadowsOn && msaaMatches) return PRESET_QUALITY;
         return PRESET_CUSTOM;
     }
@@ -3294,9 +3271,8 @@ public class SetupActivity extends Activity {
         }
     }
 
-    /** Quality's MSAA: the GPU's best up to 4x on the system GLES renderer, else 0 (also when not known yet). */
+    /** Quality's MSAA: the GPU's best up to 4x on bgfx Vulkan (0 when not detected or unsupported). */
     private int qualityMsaa() {
-        if (!RENDER_BACKEND_GLES.equals(getRenderBackendChoice())) return 0;
         final int max = msaaMaxSamples();
         return max >= 4 ? 4 : max >= 2 ? 2 : 0;
     }
@@ -3426,12 +3402,12 @@ public class SetupActivity extends Activity {
     private void buildMsaaSection(LinearLayout root) {
         LinearLayout content = UiKit.card(root);
         UiKit.sectionHeader(content, R.drawable.ic_gzh_display, getString(R.string.setup_msaa_title), false);
-        final boolean nativeGles = RENDER_BACKEND_GLES.equals(getRenderBackendChoice());
-        final int max = nativeGles ? msaaMaxSamples() : 0;
+        final boolean msaaEnabled = true;
+        final int max = msaaMaxSamples();
         final java.util.List<Integer> levels = new java.util.ArrayList<>();
         levels.add(0);
         for (int n : new int[] { 2, 4, 8 }) {
-            if (max >= n) levels.add(n);
+            if (max >= n || (max < 0 && n <= 4)) levels.add(n);
         }
         int saved = 0;
         try {
@@ -3441,7 +3417,7 @@ public class SetupActivity extends Activity {
         }
         // Review 12193: limit not known yet (no game start, probe failed) -- show the saved level as it is
         // (the engine still clamps it), not a misleading "Off".
-        if (nativeGles && max < 0 && (saved == 2 || saved == 4 || saved == 8)) {
+        if (false && max < 0 && (saved == 2 || saved == 4 || saved == 8)) {
             levels.add(saved);
         }
         // The highest offered level not above the saved one; a level this GPU cannot do is lowered once it is
@@ -3450,7 +3426,7 @@ public class SetupActivity extends Activity {
         for (int i = 0; i < levels.size(); i++) {
             if (levels.get(i) <= saved) checked = i;
         }
-        if (nativeGles && max >= 0 && saved > 1 && levels.get(checked) != saved) {
+        if (msaaEnabled && max >= 0 && saved > 1 && levels.get(checked) != saved) {
             writeOptionsKey("AntiAliasing", String.valueOf(levels.get(checked)));
         }
         CharSequence[] labels = new CharSequence[levels.size()];
@@ -3466,18 +3442,16 @@ public class SetupActivity extends Activity {
             writeOptionsKey("AntiAliasing", String.valueOf(levels.get(index)));
             refreshPresetSelection(); // GeneralsX 13/11/2026 v1.4.5 12194
         });
-        group.setEnabled(nativeGles && levels.size() > 1);
+        group.setEnabled(msaaEnabled && levels.size() > 1);
         if (group instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) group;
-            for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).setEnabled(nativeGles && levels.size() > 1);
+            for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).setEnabled(msaaEnabled && levels.size() > 1);
         }
         msaaHint[0] = fpsHint(content, msaaFpsHint(levels.get(checked))); // GeneralsX 13/11/2026 v1.4.5 12195
         TextView warning = UiKit.helpText(content, getString(R.string.setup_msaa_warning));
         warning.setTextColor(UiKit.color(this, R.color.gzh_error)); // the theme's red (readable on its dark cards)
         warning.setTypeface(warning.getTypeface(), android.graphics.Typeface.BOLD);
-        if (!nativeGles) {
-            UiKit.caption(content, getString(R.string.setup_msaa_backend_only));
-        } else if (max < 0) {
+        if (max < 0) {
             UiKit.caption(content, getString(R.string.setup_msaa_not_detected));
         } else if (levels.size() == 1) {
             UiKit.caption(content, getString(R.string.setup_msaa_unsupported));
@@ -4950,38 +4924,9 @@ public class SetupActivity extends Activity {
         LinearLayout content = UiKit.card(root);
         renderBackendStatusView = UiKit.sectionHeader(content, R.drawable.ic_gzh_display,
             getString(R.string.setup_card_render_backend), true);
-        renderBackendStatusView.setText(shortRenderBackendLabel(getRenderBackendChoice()));
-        renderBackendStatusView.setContentDescription(getString(R.string.setup_render_backend_status,
-            renderBackendLabel(getRenderBackendChoice())));
-
-        String current = getRenderBackendChoice();
-        final String[] choices = renderBackendChoices();
-        int currentIndex = 0;
-        CharSequence[] labels = new CharSequence[choices.length];
-        for (int i = 0; i < choices.length; i++) {
-            labels[i] = shortRenderBackendLabel(choices[i]);
-            if (choices[i].equals(current)) {
-                currentIndex = i;
-            }
-        }
-        final String initial = current;
-        com.google.android.material.button.MaterialButtonToggleGroup group =
-            UiKit.segmented(content, labels, currentIndex, index -> {
-            String picked = choices[index];
-            if (picked.equals(initial)) {
-                return;  // programmatic/no-op selection: nothing to save
-            }
-            onPickRenderBackend(picked);
-        });
-        // Keeps the picker's own (translated) prompt as what a screen reader
-        // announces for the row of three brand names.
-        group.setContentDescription(getString(R.string.setup_render_backend_dialog_title));
-
-        // The full sentence stays available under the segments: the short
-        // segment labels are brand names, this is the one that says which is
-        // the default and what "Current:" means.
-        UiKit.supporting(content, getString(R.string.setup_render_backend_status,
-            renderBackendLabel(current)));
+        renderBackendStatusView.setText(getString(R.string.setup_bgfx_backend_label));
+        renderBackendStatusView.setContentDescription(getString(R.string.setup_bgfx_backend_label));
+        UiKit.supporting(content, getString(R.string.setup_bgfx_backend_desc));
 
         String gpu = detectGpuName();
         if (!gpu.isEmpty()) {
@@ -4989,12 +4934,6 @@ public class SetupActivity extends Activity {
                 getString(R.string.setup_render_backend_gpu, gpu),
                 R.color.gzh_on_surface, R.color.gzh_surface_container_high);
         }
-
-        // GeneralsX @tweak Android port 18/10/2026 The Vulkan paragraphs only while Vulkan is offered
-        // (RENDER_BACKEND_CHOICES_NO_VULKAN): explaining a choice that is not on screen confuses.
-        UiKit.helpText(content, isVulkanUnlocked()
-            ? getString(R.string.setup_render_backend_help) + "\n\n" + getString(R.string.setup_render_backend_help_vulkan)
-            : getString(R.string.setup_render_backend_help));
     }
 
     private void onPickRenderBackend(String choice) {
@@ -6802,36 +6741,21 @@ public class SetupActivity extends Activity {
         logWarn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         UiKit.divider(content);
 
-        // GeneralsX @tweak Android port 18/10/2026 See RENDER_BACKEND_CHOICES_NO_VULKAN. Turning it
-        // off while Vulkan is selected moves the game back to OpenGL ES.
-        com.google.android.material.materialswitch.MaterialSwitch vulkanSwitch = UiKit.switchRow(content,
-            getString(R.string.setup_switch_vulkan_experimental),
-            getString(R.string.setup_switch_vulkan_experimental_desc, getString(R.string.nav_tab_graphics)));
-        vulkanSwitch.setChecked(isVulkanUnlocked());
-        vulkanSwitch.setOnCheckedChangeListener((button, checked) -> {
-            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                .putBoolean(PREF_VULKAN_UNLOCKED, checked).apply();
-            if (!checked && RENDER_BACKEND_VULKAN.equals(getRenderBackendChoice())
-                    && writeRenderBackend(RENDER_BACKEND_GLES)) {
-                gxToast(this, R.string.setup_toast_render_backend_saved, Toast.LENGTH_LONG).show();
-            }
-            // The DXVK diagnostics below come and go with it.
-            // Diagnostics now sit low on the Settings page: keep the player's place across the rebuild.
-            button.post(() -> {
-                View scroller = contentHost != null ? contentHost.getChildAt(0) : null;
-                final int y = scroller != null ? scroller.getScrollY() : 0;
-                showTab(TAB_TOOLS);
-                View again = contentHost != null ? contentHost.getChildAt(0) : null;
-                if (again != null) again.post(() -> again.scrollTo(0, y));
-            });
-        });
+        String diagGpu = detectGpuName();
+        UiKit.chip(content, R.drawable.ic_gzh_chip,
+            diagGpu.isEmpty()
+                ? getString(R.string.setup_bgfx_backend_label)
+                : getString(R.string.setup_bgfx_backend_label) + " · " + diagGpu,
+            R.color.gzh_on_surface, R.color.gzh_surface_container_high);
         UiKit.divider(content);
 
         boolean first = true;
         for (int i = 0; i < DIAGNOSTIC_MARKERS.length; i++) {
-            // GeneralsX @tweak Android port 18/10/2026 The DXVK switches (HUD, validation, verbose
-            // log) do nothing under OpenGL ES, so they are shown only while Vulkan is offered.
-            if (DIAGNOSTIC_MARKERS[i].startsWith("dxvk_") && !isVulkanUnlocked()) {
+            // Hide legacy DXVK and GLES diagnostic markers on bgfx builds.
+            if ("dxvk_hud.txt".equals(DIAGNOSTIC_MARKERS[i])
+                    || "dxvk_verbose_log.txt".equals(DIAGNOSTIC_MARKERS[i])
+                    || "gx_gles_noinvariant.txt".equals(DIAGNOSTIC_MARKERS[i])
+                    || "gx_gles_gputimer.txt".equals(DIAGNOSTIC_MARKERS[i])) {
                 diagnosticSwitches[i] = null;
                 continue;
             }
@@ -7018,8 +6942,6 @@ public class SetupActivity extends Activity {
         { R.string.setup_auto_config_title, TAB_GRAPHICS },
         { R.string.setup_card_sim_rate, TAB_GRAPHICS },
         { R.string.setup_card_internal_resolution, TAB_GRAPHICS },
-        { R.string.setup_card_upscale, TAB_GRAPHICS },
-        { R.string.setup_upscale_gsr_title, TAB_GRAPHICS },
         { R.string.setup_card_render_backend, TAB_GRAPHICS },
         { R.string.setup_gfx_preset_title, TAB_GRAPHICS },
         { R.string.setup_advanced_graphics_title, TAB_GRAPHICS },
@@ -7027,7 +6949,6 @@ public class SetupActivity extends Activity {
         { R.string.setup_switch_no_shellmap, TAB_GRAPHICS },
         { R.string.setup_switch_perf_hud, TAB_GRAPHICS },
         { R.string.setup_card_vulkan_driver, TAB_GRAPHICS },
-        { R.string.setup_card_dxvk_config, TAB_GRAPHICS },
         { R.string.setup_card_touch_controls, TAB_CONTROLS },
         { R.string.ona_style_title, TAB_CONTROLS },
         { R.string.setup_touch_hotkey_row, TAB_CONTROLS },
@@ -7049,7 +6970,6 @@ public class SetupActivity extends Activity {
         { R.string.netdiag_title, TAB_INTERFACE },
         { R.string.setup_card_diagnostics, TAB_INTERFACE },
         { R.string.setup_switch_logging, TAB_INTERFACE },
-        { R.string.setup_switch_vulkan_experimental, TAB_INTERFACE },
         { R.string.content_editors_title, TAB_CONTENT },
         { R.string.content_editor_wb_title, TAB_CONTENT },
         { R.string.content_editor_html_title, TAB_CONTENT },

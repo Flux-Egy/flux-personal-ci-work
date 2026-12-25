@@ -205,6 +205,9 @@ jobs:
           cmake --build "build/android-bgfx-${BGFX_RENDERER}" \
             --target bgfx bx bimg ggc_bgfx_shaders core_wwlib z_ww3d2 z_generals \
             -- -k 0 2>&1 | tee logs/build_bgfx_stage2.log
+          # Build World Builder (FluxWB) with auto-paint & AI paths; keep non-fatal if optional target needs extra deps.
+          cmake --build "build/android-bgfx-${BGFX_RENDERER}" \
+            --target fluxwb 2>&1 | tee logs/build_fluxwb.log || echo "WARNING: fluxwb build failed (optional)"
           ccache --show-stats
           echo "=== Generated shader headers ==="
           find "build/android-bgfx-${BGFX_RENDERER}" -name '*.h' -path '*shader*' | sort | tee logs/shaders.txt
@@ -228,6 +231,7 @@ jobs:
           GX_RENDER_BACKEND: bgfx
           GX_ANDROID_STAGING: ${{ github.workspace }}/android-staging
           GX_ANDROID_BUILD_DIR: build/android-bgfx-${{ env.BGFX_RENDERER }}
+          GX_FETCHCONTENT_DIR: /opt/fetchcontent-src
           GX_ANDROID_APPLICATION_ID: com.generalsx.flux.bgfx
           GX_ANDROID_VERSION_NAME: "Flux 2.0 bgfx-${{ env.BGFX_RENDERER }} exp"
           GX_UPDATE_CHANNEL: test
@@ -240,15 +244,16 @@ jobs:
           "${STRIP}" --strip-debug -o build/symbols/libmain-bgfx.sym.so "${BUILD_DIR}/GeneralsMD/Code/Main/libmain.so"
           for lib in \
             "${BUILD_DIR}/GeneralsMD/Code/Main/libmain.so" \
-            "${BUILD_DIR}/_deps/sdl3-build/libSDL3.so" \
-            "${BUILD_DIR}/_deps/sdl3_image-build/libSDL3_image.so" \
-            "${BUILD_DIR}/_deps/openal_soft-build/libopenal.so" \
+            "${BUILD_DIR}/GeneralsMD/Code/Tools/FluxWB/libfluxwb.so" \
+            "${GX_FETCHCONTENT_DIR}/sdl3-build/libSDL3.so" \
+            "${GX_FETCHCONTENT_DIR}/sdl3_image-build/libSDL3_image.so" \
+            "${GX_FETCHCONTENT_DIR}/openal_soft-build/libopenal.so" \
             "${BUILD_DIR}/libgamespy.so" \
-            "${BUILD_DIR}/_deps/adrenotools-build/libadrenotools.so" \
-            "${BUILD_DIR}/_deps/adrenotools-build/src/hook/libgsl_alloc_hook.so" \
-            "${BUILD_DIR}/_deps/adrenotools-build/src/hook/libhook_impl.so" \
-            "${BUILD_DIR}/_deps/adrenotools-build/src/hook/libmain_hook.so" \
-            "${BUILD_DIR}/_deps/adrenotools-build/src/hook/libfile_redirect_hook.so"; do
+            "${GX_FETCHCONTENT_DIR}/adrenotools-build/libadrenotools.so" \
+            "${GX_FETCHCONTENT_DIR}/adrenotools-build/src/hook/libgsl_alloc_hook.so" \
+            "${GX_FETCHCONTENT_DIR}/adrenotools-build/src/hook/libhook_impl.so" \
+            "${GX_FETCHCONTENT_DIR}/adrenotools-build/src/hook/libmain_hook.so" \
+            "${GX_FETCHCONTENT_DIR}/adrenotools-build/src/hook/libfile_redirect_hook.so"; do
             [ -f "$lib" ] && "${STRIP}" --strip-unneeded "$lib"
           done
           export GX_ANDROID_BUILD_DIR="${BUILD_DIR}"

@@ -1388,4 +1388,18 @@
     <string name="online_update_patch_kept">Der Community-Patch blieb unverändert: Das Gerät kann noch nicht nach neueren Patches suchen.</string>
     <string name="online_datapacks_chip_patch_missing">Community-Patch 1.0.1 fehlt</string>
     <string name="online_datapacks_chip_patch_other">Patch passt nicht zu PC-Räumen</string>
+    <string name="wb_menu_ai_paths">Computer-Wege</string>
+    <string name="wb_ai_paths_done">Computer-Wege für %1$d Spieler erstellt. Rückgängig entfernt sie.</string>
+    <string name="wb_ai_paths_none">Nichts zu tun: mindestens 2 Startpunkte setzen, oder alle Spieler haben schon Wege.</string>
+    <string name="wb_set_easy">Einfacher Modus</string>
+    <string name="wb_set_easy_desc">Nur Hand, Anheben, Absenken, Glätten und Objekte.</string>
+    <string name="wb_guide_8_title">Computer-Wege</string>
+    <string name="wb_guide_8_body">Damit der Computer auf deiner Karte gut angreift und verteidigt: Menü, Computer-Wege. Jeder Spieler bekommt drei Wege von der Mitte zur Basis (Center, Flank, Backdoor) und zwei Bereiche um die Basis. Spieler mit Wegen bleiben unverändert.</string>
+    <string name="wb_guide_9_title">Einfacher Modus und HTML-Editor</string>
+    <string name="wb_guide_9_body">Einstellungen, Einfacher Modus zeigt nur die Werkzeuge für eine erste Karte. Der Karteneditor im Launcher hat fertige Karten (Wüste, Berge, Fluss, Inseln, Stadt), Spiegelmalen, Teambefehle, fertige Missionen und Lektionen; seine Karten öffnen sich auch hier.</string>
+    <string name="wb_autopaint_desert">Wüste</string>
+    <string name="wb_autopaint_europe">Europa</string>
+    <string name="wb_autopaint_snow">Schnee</string>
+    <string name="wb_autopaint_done">Nach Höhe und Steigung bemalt. Rückgängig stellt es wieder her.</string>
+    <string name="wb_autopaint_fail">Malen nicht möglich: diese Texturen fehlen im Spiel.</string>
 </resources>

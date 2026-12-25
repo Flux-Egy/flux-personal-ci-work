@@ -288,6 +288,18 @@ final class WbEditorUi {
         }
     }
 
+    // GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making: easy mode keeps only the tools a
+    // first map needs (hand, raise, lower, smooth, objects); the rest come back when it is off.
+    private static final java.util.Set<String> EASY_TOOLS = new java.util.HashSet<>(
+        java.util.Arrays.asList("camera", "raise", "lower", "smooth", "object"));
+
+    void setEasy(boolean easy) {
+        for (Map.Entry<String, View> e : mToolButtons.entrySet()) {
+            e.getValue().setVisibility(!easy || EASY_TOOLS.contains(e.getKey()) ? View.VISIBLE : View.GONE);
+        }
+        if (easy && !EASY_TOOLS.contains(mTool)) onToolTapped("camera");
+    }
+
     void setTitle(CharSequence title) {
         mTitle.setText(title);
     }

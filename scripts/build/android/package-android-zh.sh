@@ -92,23 +92,28 @@ if [[ -n "${FLUXWB_LIB}" ]]; then
     echo "Packaging the World Builder: libfluxwb.so ($(du -h "${FLUXWB_LIB}" | cut -f1))"
 fi
 
+DEPS_DIR="${GX_FETCHCONTENT_DIR:-${BUILD_DIR}/_deps}"
 declare -a REQUIRED_LIBS=(
-    "_deps/sdl3-build/libSDL3.so"
+    "sdl3-build/libSDL3.so"
 )
-if [[ "${GX_RENDER_BACKEND:-dx8}" != "bgfx" ]]; then
-    REQUIRED_LIBS+=(
-        "libdxvk_d3d8.so"
-        "libdxvk_d3d9.so"
-    )
-fi
 for rel in "${REQUIRED_LIBS[@]}"; do
-    src="${BUILD_DIR}/${rel}"
+    src="${DEPS_DIR}/${rel}"
     if [[ ! -f "${src}" ]]; then
         echo "ERROR: required library missing: ${src}"
         exit 1
     fi
     cp "${src}" "${JNILIBS}/"
 done
+if [[ "${GX_RENDER_BACKEND:-dx8}" != "bgfx" ]]; then
+    for rel in "libdxvk_d3d8.so" "libdxvk_d3d9.so"; do
+        src="${BUILD_DIR}/${rel}"
+        if [[ ! -f "${src}" ]]; then
+            echo "ERROR: required library missing: ${src}"
+            exit 1
+        fi
+        cp "${src}" "${JNILIBS}/"
+    done
+fi
 
 # SDL3_image, openal, and gamespy are all DT_NEEDED by libmain.so — a runtime
 # `dlopen` dependency, not an optional feature — so a missing one is a hard
@@ -139,7 +144,10 @@ for entry in "${RUNTIME_LIB_CANDIDATES[@]}"; do
     primary_rel="${entry#*:}"
     src="${BUILD_DIR}/${primary_rel}"
     if [[ ! -f "${src}" ]]; then
-        src="$(find "${BUILD_DIR}" -maxdepth 6 -name "${name}" 2>/dev/null | head -1)"
+        src="${DEPS_DIR}/${primary_rel#_deps/}"
+    fi
+    if [[ ! -f "${src}" ]]; then
+        src="$(find "${BUILD_DIR}" "${DEPS_DIR}" -maxdepth 6 -name "${name}" 2>/dev/null | head -1)"
     fi
     if [[ -z "${src}" || ! -f "${src}" ]]; then
         echo "ERROR: ${name} not found anywhere under ${BUILD_DIR} — libmain.so needs it at dlopen time and the APK will crash on launch without it."
@@ -162,7 +170,7 @@ declare -a ADRENOTOOLS_HOOK_LIBS=(
     "libhook_impl.so"
 )
 for name in "${ADRENOTOOLS_HOOK_LIBS[@]}"; do
-    src="$(find "${BUILD_DIR}" -maxdepth 6 -name "${name}" 2>/dev/null | head -1)"
+    src="$(find "${BUILD_DIR}" "${DEPS_DIR}" -maxdepth 6 -name "${name}" 2>/dev/null | head -1)"
     if [[ -z "${src}" || ! -f "${src}" ]]; then
         echo "ERROR: ${name} not found anywhere under ${BUILD_DIR} — required by the Custom Vulkan Driver feature (cmake/adrenotools.cmake)."
         exit 1
@@ -229,7 +237,10 @@ echo "==> Staged $(ls "${JNILIBS}" | wc -l | tr -d ' ') native libraries:"
 ls -la "${JNILIBS}"
 
 # --- 2. SDL3 Java glue -------------------------------------------------------
-SDL_JAVA_SRC="${BUILD_DIR}/_deps/sdl3-src/android-project/app/src/main/java/org/libsdl/app"
+SDL_JAVA_SRC="${DEPS_DIR}/sdl3-src/android-project/app/src/main/java/org/libsdl/app"
+if [[ ! -d "${SDL_JAVA_SRC}" ]]; then
+    SDL_JAVA_SRC="${DEPS_DIR}/SDL3-src/android-project/app/src/main/java/org/libsdl/app"
+fi
 if [[ ! -d "${SDL_JAVA_SRC}" ]]; then
     echo "ERROR: SDL3 Java sources not found at ${SDL_JAVA_SRC} (configure/build first)."
     exit 1

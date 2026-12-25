@@ -522,6 +522,10 @@ function parseMap(buf) {
         m.polys.push(p);
       }
       m.chunks.push({ kind: 'polys' });
+    } else if (nm === 'WorldInfo') {
+      // GeneralsX @feature Flux Build 06/12/2026 1.5 the map's weather (snow) is in WorldInfo: kept as a dict
+      try { m.world = readDict(new Reader(d, body), names); m.worldVer = ver; m.weather = (m.world.find(e => e[0] === 'weather') || [])[2] | 0; m.chunks.push({ kind: 'world' }); }
+      catch (e) { m.chunks.push({ kind: 'raw', raw: d.slice(start, end), name: nm }); }
     } else {
       m.chunks.push({ kind: 'raw', raw: d.slice(start, end), name: nm });
     }
@@ -744,6 +748,7 @@ function buildMapFile(m) {
       else if (c.kind === 'polys') writePolys(w, m);
       else if (c.kind === 'sides') writeSides(w, m);
       else if (c.kind === 'sides2') writeSidesFull(w, m.S);
+      else if (c.kind === 'world') { const wd = (m.world || []).filter(e => e[0] !== 'weather'); wd.unshift(['weather', DICT_INT, m.weather | 0]); w.open('WorldInfo', m.worldVer || 1); w.dict(wd); w.close(); }
       else if (c.kind === 'wplinks') { w.open('WaypointsList', 1); const L = m.waypointLinks || []; w.i32(L.length); for (const [a, b] of L) { w.i32(a); w.i32(b); } w.close(); }
       else w.bytes(c.raw);
     }
@@ -751,7 +756,7 @@ function buildMapFile(m) {
   } else {
     writeHeight(w, m);
     writeBlend(w, m);
-    w.open('WorldInfo', 1); w.dict([['weather', DICT_INT, 0], ['mapName', DICT_ASCII, ''], ['compression', DICT_INT, 1]]); w.close();
+    w.open('WorldInfo', 1); w.dict([['weather', DICT_INT, m.weather | 0], ['mapName', DICT_ASCII, ''], ['compression', DICT_INT, 1]]); w.close();
     if (m.S) writeSidesFull(w, m.S); else writeSides(w, m);
     writeObjects(w, m);
     writePolys(w, m);
@@ -871,9 +876,10 @@ const ICONS = {
   move: '<path d="M12 3v18M3 12h18M12 3l-3 3m3-3 3 3M12 21l-3-3m3 3 3-3M3 12l3-3m-3 3 3 3M21 12l-3-3m3 3-3 3"/>',
   erase: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   water: '<path d="M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 19c2-2 4-2 6 0s4 2 6 0 4-2 6 0M12 3l-4 6a4 4 0 0 0 8 0z"/>',
+  path: '<path d="M4 19c4 0 4-6 8-6s4-6 8-6"/><circle cx="4" cy="19" r="2"/><circle cx="20" cy="7" r="2"/><path d="M17 4l3 3-3 3"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
 };
-const TOOLS = [['pan', 'تحريك'], ['raise', 'رفع'], ['lower', 'خفض'], ['smooth', 'تنعيم'], ['flat', 'تسوية'], ['noise', 'خشونة'], ['paint', 'دهان'], ['obj', 'كائنات'], ['move', 'نقل'], ['copy', 'نسخ'], ['water', 'مي'], ['erase', 'حذف']];
+const TOOLS = [['pan', 'تحريك'], ['raise', 'رفع'], ['lower', 'خفض'], ['smooth', 'تنعيم'], ['flat', 'تسوية'], ['noise', 'خشونة'], ['paint', 'دهان'], ['obj', 'كائنات'], ['move', 'نقل'], ['copy', 'نسخ'], ['water', 'مي'], ['path', 'أوامر'], ['erase', 'حذف']];
 
 const S = {
   tool: 'raise', size: 6, strength: 6, sym: 'none', shape: 'circle', fall: 'smooth', recent: [],
@@ -917,7 +923,7 @@ function draftLoad() {
 
 // ---------- rendering ----------
 function setMap(m) {
-  M = m; undoStack = []; gen++;
+  M = m; undoStack = []; gen++; baseSnap = snapOf(m);
   off = document.createElement('canvas'); off.width = M.W; off.height = M.H;
   img = off.getContext('2d'); imgData = img.createImageData(M.W, M.H);
   recountClasses();
@@ -1058,6 +1064,7 @@ function drawNow() {
     S.wpts.forEach(([x, y], i) => { const [sx, sy] = toScreen(x, y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.stroke();
     for (const [x, y] of S.wpts) { const [sx, sy] = toScreen(x, y); ctx.beginPath(); ctx.arc(sx, sy, 4, 0, 7); ctx.fill(); }
   }
+  drawKit(ctx);
   // copy selection / paste ghost / 3D focus area
   const gridRect = (x0, y0, x1, y1) => { const [a, b] = toScreen(x0, y1 + 1), [c, d] = toScreen(x1 + 1, y0); return [a, b, c - a, d - b]; };
   if (S.tool === 'copy' && selRect) {
@@ -1102,13 +1109,14 @@ function symPoints(gx, gy) {
   return pts;
 }
 function pushUndo() {
-  gen++; undoStack.push({ h: M.heights.slice(), t: M.tex.slice(), o: JSON.stringify(M.objects), p: JSON.stringify(M.polys || []), d: M.texDirty });
-  if (undoStack.length > 15) undoStack.shift();
+  gen++; undoStack.push({ h: M.heights.slice(), t: M.tex.slice(), o: JSON.stringify(M.objects), p: JSON.stringify(M.polys || []), d: M.texDirty, l: JSON.stringify(M.waypointLinks || []), s: M.S ? JSON.stringify(M.S) : null });
+  if (undoStack.length > 40) undoStack.shift();
   $('#bUndo').disabled = false;
 }
 function undo() {
   const u = undoStack.pop(); if (!u) return;
   gen++; M.heights.set(u.h); M.tex.set(u.t); M.objects = JSON.parse(u.o); M.polys = JSON.parse(u.p || '[]'); M.texDirty = u.d;
+  if (u.l) M.waypointLinks = JSON.parse(u.l); if (u.s !== undefined) M.S = u.s ? JSON.parse(u.s) : null; computeWater();
   recountClasses(); renderRect(0, 0, M.W - 1, M.H - 1); updateMeter(); draw(); draftSave();
   $('#bUndo').disabled = !undoStack.length;
 }
@@ -1163,15 +1171,16 @@ function nearestObject(gx, gy, maxCells) {
 function placeObject(gx, gy) {
   const name = S.objName === '__custom' ? S.customObj.trim() : S.objName;
   if (!name) { toast('اكتب اسم الكائن أول'); return; }
-  const pts = /^Player_\d_Start$/.test(name) ? [[gx, gy]] : symPoints(gx, gy);
-  for (const [px, py] of pts) {
-    if (px < 0 || py < 0 || px >= M.W || py >= M.H) continue;
-    if (/^Player_\d_Start$/.test(name)) M.objects = M.objects.filter(o => dictGet(o, 'waypointName') !== name);
+  // GeneralsX @feature Flux Build 06/12/2026 with symmetry on, a start point also places the next players' starts mirrored
+  const pm = /^Player_(\d)_Start$/.exec(name), pts = symPoints(gx, gy).slice(0, pm ? 9 - +pm[1] : 4);
+  pts.forEach(([px, py], i) => {
+    if (px < 0 || py < 0 || px >= M.W || py >= M.H) return;
+    const nm = pm ? 'Player_' + (+pm[1] + i) + '_Start' : name;
+    if (pm) M.objects = M.objects.filter(o => dictGet(o, 'waypointName') !== nm);
     const [wx, wy] = gridToWorld(px, py);
-    M.objects.push(makeObject(M, name, wx, wy, /^Tree|Rock|Bush|Shrub/.test(name) ? Math.random() * Math.PI * 2 : 0));
-  }
-  const pm = /^Player_(\d)_Start$/.exec(name);
-  if (pm && +pm[1] < 8) { S.objName = 'Player_' + (+pm[1] + 1) + '_Start'; updatePanel(); }
+    M.objects.push(makeObject(M, nm, wx, wy, /^Tree|Rock|Bush|Shrub/.test(nm) ? Math.random() * Math.PI * 2 : 0));
+  });
+  if (pm && +pm[1] + pts.length <= 8) { S.objName = 'Player_' + (+pm[1] + pts.length) + '_Start'; updatePanel(); }
 }
 
 // ---------- input ----------
@@ -1201,6 +1210,9 @@ function beginStroke() {
     if (S.wMode === 'draw') { undoStack.pop(); S.wpts.push([gx, gy]); stroke.done = true; updatePanel(); }
     else { const i = (M.polys || []).findIndex(p => p.water && inPoly(gx, gy, p)); if (i >= 0) { M.polys.splice(i, 1); gen++; computeWater(); renderRect(0, 0, M.W - 1, M.H - 1); toast('انحذفت المي'); } else undoStack.pop(); stroke.done = true; }
   }
+  else if (S.tool === 'path') { undoStack.pop(); S.ppts.push([gx, gy]); stroke.done = true; updatePanel(); }
+  else if (S.tool === 'line') { undoStack.pop(); S.lpts.push([gx, gy]); stroke.done = true; updatePanel(); }
+  else if (S.tool === 'stamp') { kitStampTap(gx, gy); stroke.done = true; }
   else if (S.tool === 'copy') {
     if (S.cpMode === 'select' || !S.clip) { undoStack.pop(); selRect = [gx, gy, gx, gy]; stroke.copy = 'sel'; }
     else stroke.copy = 'paste';
@@ -1776,7 +1788,7 @@ $('#bCompact').onclick = () => setCompact(true);
 $('#bRestore').onclick = () => setCompact(false);
 $('#bOpts').onclick = () => setPanel($('#panel').classList.contains('collapsed'));
 function buildTools() {
-  $('#tools').innerHTML = TOOLS.map(([id, label]) => `<button class="tool${S.tool === id ? ' on' : ''}" data-tool="${id}"><svg viewBox="0 0 24 24">${ICONS[id]}</svg>${label}</button>`).join('');
+  $('#tools').innerHTML = TOOLS.filter(([id]) => !S.easy || EASY_TOOLS.includes(id)).map(([id, label]) => `<button class="tool${S.tool === id ? ' on' : ''}" data-tool="${id}"><svg viewBox="0 0 24 24">${ICONS[id]}</svg>${label}</button>`).join('');
 }
 $('#tools').addEventListener('click', e => {
   const b = e.target.closest('[data-tool]'); if (!b) return;
@@ -1840,8 +1852,9 @@ function updatePanel() {
       ${S.objGroup.startsWith('c_') ? `<div class="row"><input class="search" id="objSearch" placeholder="ابحث، مثلاً Crusader أو Barracks" value="${esc(S.objSearch)}" dir="ltr"></div><div class="row"><div class="seg">${SIDES.map(([v, l]) => `<button data-side="${v}" class="${S.objSide === v ? 'on' : ''}">${l}</button>`).join('')}</div></div><div class="grid" id="objGrid">${catGrid()}</div>` : S.objGroup === 'custom'
         ? `<div class="row"><input class="search" id="customObj" placeholder="مثلاً: AmericaTankCrusader" value="${esc(S.customObj)}" dir="ltr" spellcheck="false"></div><p class="hint">اكتب اسم أي Object من ملفات اللعبة. لو الاسم غلط، اللعبة بتتجاهله.</p>`
         : `<div class="grid" id="objGrid">${objGrid()}</div>`}
-      ${S.objGroup === 'start' ? '<p class="hint">اضغط على الخريطة لوضع نقطة بداية اللاعب المختار. بعدها بينتقل تلقائياً للاعب اللي بعده.</p>' : symSeg()}`;
-  } else if (t === 'water') {
+      ${S.objGroup === 'start' ? '<p class="hint">اضغط على الخريطة لوضع نقطة بداية اللاعب المختار. بعدها بينتقل تلقائياً للاعب اللي بعده.</p>' + symSeg() : symSeg()}${favRow()}`;
+  } else if (t === 'path') h = pathPanel();
+  else if (t === 'water') {
     h = `<div class="row"><div class="seg"><button data-wm="draw" class="${S.wMode === 'draw' ? 'on' : ''}">ارسم مي</button><button data-wm="del" class="${S.wMode === 'del' ? 'on' : ''}">احذف مي</button></div><span class="meter">${(M.polys || []).filter(p => p.water).length} water</span></div>
       <div class="row"><label>مستوى المي</label><input id="wH" type="range" min="0" max="120" value="${S.wH}"><span class="val" id="vWH">${S.wH}</span></div>
       ${S.wMode === 'draw' ? `<div class="row"><button class="btn primary" data-wd="done"${S.wpts.length < 3 ? ' disabled' : ''}>إنهاء (${S.wpts.length} نقاط)</button><button class="btn" data-wd="undo">رجّع نقطة</button><button class="btn" data-wd="clear">إلغاء</button></div>
@@ -1892,7 +1905,7 @@ $('#panel').addEventListener('click', e => {
   const gr = e.target.closest('[data-group]');
   if (gr) {
     if (S.tool === 'paint') { S.texGroup = gr.dataset.group; S.texSearch = ''; prefsSave(); }
-    else { S.objGroup = gr.dataset.group; if (S.objGroup === 'custom') S.objName = '__custom'; else if (!S.objGroup.startsWith('c_')) S.objName = OBJ_GROUPS.find(g => g[0] === S.objGroup)[2][0][0]; }
+    else { S.objGroup = gr.dataset.group; if (S.objGroup === 'custom') S.objName = '__custom'; else if (!S.objGroup.startsWith('c_')) S.objName = (OBJ_GROUPS.find(g => g[0] === S.objGroup)[2][0] || [S.objName])[0]; }
     updatePanel();
   }
 });
@@ -1912,7 +1925,9 @@ $('#bMenu').onclick = () => openSheet('#sheetMenu');
 $('#nGo').onclick = () => {
   const name = cleanName($('#nName').value) || 'MyMap';
   const h = Math.max(0, Math.min(200, +$('#nHeight').value || 16));
-  setMap(newMap(name, +$('#nW').value, +$('#nH').value, 30, h, T_INDEX.get($('#nTex').value) ?? 0));
+  const preset = $('#nPreset').value;
+  if (preset) setMap(genPreset(newMap(name, +$('#nW').value, +$('#nH').value, 30, 16, T_INDEX.get('SandMediumType11') ?? 0), preset, +$('#nPlayers').value));
+  else setMap(newMap(name, +$('#nW').value, +$('#nH').value, 30, h, T_INDEX.get($('#nTex').value) ?? 0));
   $('#sheetNew').hidden = true; draftSave(); toast('خريطة جديدة جاهزة. ابدأ ارسم.');
 };
 function cleanName(s) { return s.replace(/[^A-Za-z0-9 _\-]/g, '').trim().slice(0, 40); }
@@ -2242,7 +2257,9 @@ function previewTGA() {
 }
 function mapExtras(n) {
   const enc = new TextEncoder(), files = [{ name: `${n}/${n}.tga`, data: previewTGA() }, { name: `${n}/map.str`, data: enc.encode(`${n}\r\n"${n}"\r\nEnd\r\n`) }];
-  const ini = buildMapIni(); if (ini) files.push({ name: `${n}/map.ini`, data: enc.encode(ini) });
+  // GeneralsX @feature Flux Build 06/12/2026 1.5 falling snow: map.ini overrides Weather (Snow.cpp) when the map snows
+  let ini = buildMapIni() || ''; if (M.weather === 1) ini += 'Weather\r\n  SnowEnabled = Yes\r\nEnd\r\n';
+  if (ini) files.push({ name: `${n}/map.ini`, data: enc.encode(ini) });
   return files;
 }
 
@@ -2251,7 +2268,6 @@ const openScripts = () => { $('#sheetMenu').hidden = true; if (M.chunks && !M.S)
 $('#mScripts').onclick = openScripts;
 $('#mCine').onclick = () => { openScripts(); cineWizard(); };
 $('#mUnits').onclick = () => { openSheet('#sheetUnits'); unitsSheet(); };
-$('#mValid').onclick = () => { $('#validBody').innerHTML = validate().map(l => `<p>${esc(l)}</p>`).join(''); openSheet('#sheetValid'); };
 $('#mModels').onclick = () => openSheet('#sheetModels');
 $('#v3zin').onclick = () => { V3.dist = Math.max(0.08, V3.dist * 0.7); draw(); };
 $('#v3zout').onclick = () => { V3.dist = Math.min(6, V3.dist * 1.4); draw(); };
@@ -2272,6 +2288,953 @@ $('#bRotate').onclick = async () => {
   try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); await screen.orientation.lock(next); }
   catch (e) { toast('لف الهاتف بإيدك، أو شغّل التدوير التلقائي'); }
 };
+
+// ---------- GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making ----------
+// Easy mode, ready maps + terrain presets, mirrored start points, team orders along a drawn path,
+// mission templates, one-button skirmish AI paths (Center/Flank/Backdoor + perimeters, the names
+// AISkirmishPlayer.cpp and ScriptEngine.cpp look up), a checker with fix buttons, a "back to how it
+// opened" undo, object favourites and a picture course. Texts come in both languages through L().
+const KIT_EN = window.ZH_LANG === 'en', L = (a, e) => KIT_EN ? e : a;
+const EASY_TOOLS = ['pan', 'raise', 'lower', 'smooth', 'paint', 'obj', 'path', 'erase'];
+try { S.easy = localStorage.getItem('zhme.easy') === '1'; } catch (e) { S.easy = false; }
+S.ppts = []; S.pOrder = 'move'; S.pTeam = 'teamplayer1'; S.pWait = 0;
+try { OBJ_GROUPS.unshift(['fav', L('⭐ المفضلة', '⭐ Favourites'), JSON.parse(localStorage.getItem('zhme.fav') || '[]')]); } catch (e) { OBJ_GROUPS.unshift(['fav', '⭐', []]); }
+let baseSnap = null;
+const snapOf = m => ({ h: m.heights.slice(), t: m.tex.slice(), o: JSON.stringify(m.objects), p: JSON.stringify(m.polys || []), l: JSON.stringify(m.waypointLinks || []), s: m.S ? JSON.stringify(m.S) : null });
+const kP = (t, v) => ({ t, i: (t !== 1 && t !== 17 && typeof v === 'number') ? v : 0, r: (t === 1 || t === 17) ? v : 0, s: typeof v === 'string' ? v : '' });
+const kScript = (name, active, conds, actions, oneShot = true, delay = 0) => ({ name, comment: '', condComment: '', actComment: '', active, oneShot, easy: true, normal: true, hard: true, sub: false, delay, ors: [conds.map(c => ({ ty: 0, n: c[0], p: c[1] || [] }))], actions: actions.map(a => ({ ty: 0, n: a[0], p: a[1] || [] })), falseActions: [] });
+function kitEnsureChunks(m) {
+  if (!m.chunks) return;
+  if (!m.chunks.some(c => c.kind === 'wplinks')) m.chunks.push({ kind: 'wplinks' });
+  if (!m.chunks.some(c => c.kind === 'polys')) m.chunks.push({ kind: 'polys' });
+}
+function kitSetGroup(m, groupName, scripts) {
+  if (!m.S) m.S = defaultSides();
+  const side = m.S.sides[0];
+  side.items = side.items.filter(x => x.group !== groupName);
+  side.items.push({ group: groupName, active: true, sub: false, scripts });
+}
+const kitGroundZ = (m, wx, wy) => { const gx = Math.round(wx / 10 + m.border), gy = Math.round(wy / 10 + m.border); return (m.heights[Math.max(0, Math.min(m.W - 1, gx)) + m.W * Math.max(0, Math.min(m.H - 1, gy))] || 0) * 0.625; };
+function kitAddPath(m, label, pts) { // pts in world units; returns the waypoint names
+  const ids = [], names = [];
+  pts.forEach(([x, y], i) => { const n = label + '_' + (i + 1), o = makeWaypoint(m, n, x, y, label); m.objects.push(o); ids.push(dictGet(o, 'waypointID')); names.push(n); });
+  m.waypointLinks = (m.waypointLinks || []).concat(ids.slice(1).map((id, i) => [ids[i], id]));
+  kitEnsureChunks(m);
+  return names;
+}
+function kitRemovePath(m, test) {
+  const gone = new Set();
+  m.objects = m.objects.filter(o => { const l = dictGet(o, 'waypointPathLabel1'); if (l && test(l)) { gone.add(dictGet(o, 'waypointID')); return false; } return true; });
+  m.waypointLinks = (m.waypointLinks || []).filter(([a, b]) => !gone.has(a) && !gone.has(b));
+}
+function kitArea(m, name, wx, wy, r) {
+  m.polys = (m.polys || []).filter(p => p.name !== name);
+  const id = m.polys.reduce((a, p) => Math.max(a, p.id), 0) + 1, z = Math.round(kitGroundZ(m, wx, wy));
+  m.polys.push({ name, layer: '', id, water: false, river: false, riverStart: 0, pts: Array.from({ length: 8 }, (_, k) => [Math.round(wx + r * Math.cos(k * Math.PI / 4)), Math.round(wy + r * Math.sin(k * Math.PI / 4)), z]) });
+  kitEnsureChunks(m);
+}
+const kitStarts = m => m.objects.map(o => [o, /^Player_(\d)_Start$/.exec(dictGet(o, 'waypointName') || '')]).filter(x => x[1]).map(([o, r]) => ({ k: +r[1], x: o.x, y: o.y })).sort((a, b) => a.k - b.k);
+
+// ---- skirmish AI paths: the AI follows "Center<N>", "Flank<N>", "Backdoor<N>" toward player N's base
+// and guards "InnerPerimeter<N>" / "OuterPerimeter<N>" (Scripts.h SKIRMISH_* / *_PERIMETER).
+function makeAiPaths(m) {
+  const st = kitStarts(m); if (st.length < 2) return 0;
+  const pw = (m.W - 2 * m.border) * 10, ph = (m.H - 2 * m.border) * 10, cx = pw / 2, cy = ph / 2;
+  const ks = new Set(st.map(s => s.k));
+  kitRemovePath(m, l => { const r = /^(Center|Flank|Backdoor)(\d)$/.exec(l); return r && ks.has(+r[2]); });
+  m.polys = (m.polys || []).filter(p => { const r = /^(Inner|Outer)Perimeter(\d)$/.exec(p.name); return !(r && ks.has(+r[2])); });
+  const clamp = (v, hi) => Math.max(60, Math.min(hi - 60, v));
+  for (const s of st) {
+    let dx = cx - s.x, dy = cy - s.y, d = Math.hypot(dx, dy);
+    if (d < 100) { dx = pw / 4; dy = 0; d = pw / 4; }
+    const px = -dy / d, py = dx / d;
+    for (const [label, side] of [['Center', 0], ['Flank', 1], ['Backdoor', -1]]) {
+      const pts = [0.95, 0.72, 0.48, 0.25].map(t => { const bend = side * d * 0.5 * Math.sin(Math.PI * t); return [clamp(s.x + dx * t + px * bend, pw), clamp(s.y + dy * t + py * bend, ph)]; });
+      kitAddPath(m, label + s.k, pts);
+    }
+    kitArea(m, 'InnerPerimeter' + s.k, s.x, s.y, Math.min(400, d * 0.35));
+    kitArea(m, 'OuterPerimeter' + s.k, s.x, s.y, Math.min(650, d * 0.55));
+  }
+  return st.length;
+}
+
+// ---- ready maps / terrain presets
+function kitRng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function genPreset(m, kind, players) {
+  const W = m.W, H = m.H, b = m.border, pw = W - 2 * b, ph = H - 2 * b, cx = (W - 1) / 2, cy = (H - 1) / 2;
+  const tx = (n, f) => T_INDEX.get(n) ?? f;
+  const sand = tx('SandMediumType11', 0), grass = tx('GrassMediumType35', sand), rock = tx('CliffLargeType10', sand), asphalt = tx('AsphaltType1', sand), concrete = tx('ConcreteMediumType1', asphalt);
+  const ground = kind === 'desert' || kind === 'islands' ? sand : kind === 'city' ? concrete : grass;
+  const inset = 0.2;
+  const starts = players === 4
+    ? [[b + inset * pw, b + inset * ph], [W - 1 - b - inset * pw, H - 1 - b - inset * ph], [W - 1 - b - inset * pw, b + inset * ph], [b + inset * pw, H - 1 - b - inset * ph]]
+    : [[b + inset * pw, b + inset * ph], [W - 1 - b - inset * pw, H - 1 - b - inset * ph]];
+  const sym = (x, y) => players === 4 ? [[x, y], [W - 1 - x, y], [x, H - 1 - y], [W - 1 - x, H - 1 - y]] : [[x, y], [W - 1 - x, H - 1 - y]];
+  const baseR = Math.max(14, Math.min(pw, ph) * 0.11), seaH = 10;
+  const segDist = (x, y, ax, ay, bx, by) => { const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(x - ax - vx * t, y - ay - vy * t); };
+  const wave = (x, y) => Math.sin(x / 9) * Math.cos(y / 11) + 0.6 * Math.sin((x + y) / 17);
+  const symWave = (x, y) => { const p = sym(x, y); return p.reduce((a, [u, v]) => a + wave(u, v), 0) / p.length; };
+  const ring = (x, y) => Math.hypot(x - cx, y - cy) / (Math.min(pw, ph) / 2);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = x + W * y; let h = 16, t = ground;
+    if (kind === 'desert') h = 18 + 6 * symWave(x, y);
+    else if (kind === 'mountains') {
+      const r = ring(x, y), ang = Math.atan2(y - cy, x - cx), pass = Math.cos(ang * (players === 4 ? 4 : 2));
+      const ridge = Math.max(0, 1 - Math.abs(r - 0.62) / 0.12) * (pass > 0.55 ? 0.15 : 1);
+      h = 16 + ridge * 80 + 3 * symWave(x, y); if (ridge > 0.4) t = rock;
+    } else if (kind === 'river') {
+      // 2 players: the river runs between the bases (across the other diagonal); 4 players: a cross
+      const dd = players === 4 ? Math.min(Math.abs(x - cx), Math.abs(y - cy)) : Math.abs(((x - cx) + (y - cy)) * Math.SQRT1_2);
+      const along = players === 4 ? Math.max(Math.abs(x - cx), Math.abs(y - cy)) : Math.abs(((x - cx) - (y - cy)) * Math.SQRT1_2);
+      const ford = players === 4 ? Math.abs(along - Math.min(pw, ph) * 0.25) < 6 : Math.abs(along - Math.min(pw, ph) * 0.22) < 6;
+      if (dd < 9) { h = ford ? 13 : 4 + dd * 0.4; t = sand; } else h = 16 + 2 * symWave(x, y);
+    } else if (kind === 'islands') {
+      const near = Math.min(...starts.map(([sx, sy]) => Math.hypot(x - sx, y - sy)), Math.hypot(x - cx, y - cy) * 1.4);
+      const bridge = Math.min(...starts.map(([sx, sy]) => segDist(x, y, sx, sy, cx, cy)));
+      const land = Math.max(1 - near / (baseR * 2.2), bridge < 4 ? 0.3 : -1);
+      h = land > 0 ? 12 + Math.min(1, land * 3) * 8 + 2 * symWave(x, y) : 4; t = land > 0.25 ? grass : sand;
+    } else if (kind === 'city') {
+      const gx = (x - b + 1000) % 26, gy = (y - b + 1000) % 26;
+      if (gx < 4 || gy < 4) t = asphalt;
+    }
+    m.heights[k] = Math.max(0, Math.min(255, Math.round(h))); m.tex[k] = t;
+  }
+  // flat, grassy bases
+  for (const [sx, sy] of starts) for (let y = Math.floor(sy - baseR - 4); y <= sy + baseR + 4; y++) for (let x = Math.floor(sx - baseR - 4); x <= sx + baseR + 4; x++) {
+    if (x < 0 || y < 0 || x >= W || y >= H) continue;
+    const d = Math.hypot(x - sx, y - sy), k = x + W * y; if (d > baseR + 4) continue;
+    const a = Math.min(1, Math.max(0, (baseR + 4 - d) / 4));
+    m.heights[k] = Math.round(m.heights[k] * (1 - a) + (kind === 'islands' ? 18 : 16) * a);
+    if (d < baseR && kind !== 'city') m.tex[k] = kind === 'desert' ? sand : grass;
+  }
+  // water
+  m.polys = [];
+  if (kind === 'river' || kind === 'islands') {
+    const z = Math.round(seaH * 0.625), wx = v => Math.round((v - b) * 10);
+    if (kind === 'islands' || players === 4) m.polys.push({ name: 'Water Area 1', layer: '', id: 1, water: true, river: false, riverStart: 0, pts: [[wx(0), wx(0), z], [wx(W - 1), wx(0), z], [wx(W - 1), wx(H - 1), z], [wx(0), wx(H - 1), z]] });
+    else { const T2 = Math.max(W, H) / 2 + 4, d = 16; m.polys.push({ name: 'Water Area 1', layer: '', id: 1, water: true, river: false, riverStart: 0, pts: [[cx + T2 + d, cy - T2 + d], [cx - T2 + d, cy + T2 + d], [cx - T2 - d, cy + T2 - d], [cx + T2 - d, cy - T2 - d]].map(([x, y]) => [wx(x), wx(y), z]) }); }
+  }
+  // objects: starts, supplies, oil, trees, city blocks
+  m.objects = []; m.waypointLinks = [];
+  const put = (name, gx, gy, a) => { const [wx, wy] = [(gx - b) * 10, (gy - b) * 10]; m.objects.push(makeObject(m, name, wx, wy, a)); };
+  starts.forEach(([sx, sy], i) => put('Player_' + (i + 1) + '_Start', sx, sy));
+  for (const [sx, sy] of starts) { const dx = cx - sx, dy = cy - sy, d = Math.hypot(dx, dy) || 1; put('SupplyDock', sx - dy / d * baseR * 0.9, sy + dx / d * baseR * 0.9); }
+  if (players === 4) { put('TechOilDerrick', cx, cy); for (const [x, y] of [[cx, b + ph * 0.15], [cx, H - 1 - b - ph * 0.15], [b + pw * 0.15, cy], [W - 1 - b - pw * 0.15, cy]]) put('SupplyPile', x, y); }
+  else { put('TechOilDerrick', cx, cy); for (const [x, y] of sym(b + pw * 0.75, b + ph * 0.25)) put('SupplyPile', x, y); }
+  const rnd = kitRng(players * 100 + kind.length), tree = kind === 'desert' ? 'TreePalm1' : kind === 'mountains' ? 'TreePine' : 'TreeOak01';
+  const free = (x, y) => starts.every(([sx, sy]) => Math.hypot(x - sx, y - sy) > baseR + 6) && Math.hypot(x - cx, y - cy) > 10 && m.heights[Math.round(x) + W * Math.round(y)] > seaH + 1;
+  if (kind === 'city') {
+    const blds = ['AsianApartment01', 'AsianOffice01', 'AsianRetailStore01', 'AsianBank', 'AsianHotel01'].filter(n => CAT_SORT.has(n));
+    for (let i = 0; i < 10 && blds.length; i++) { const x = b + 8 + rnd() * (pw - 16), y = b + 8 + rnd() * (ph - 16); if (!free(x, y)) continue; const n = blds[Math.floor(rnd() * blds.length)]; for (const [u, v] of sym(x, y)) put(n, Math.round((u - b - 15) / 26) * 26 + b + 15, Math.round((v - b - 15) / 26) * 26 + b + 15, 0); }
+  }
+  for (let i = 0; i < (kind === 'city' ? 6 : 22); i++) { const x = b + 6 + rnd() * (pw - 12), y = b + 6 + rnd() * (ph - 12); if (!free(x, y)) continue; for (const [u, v] of sym(x, y)) put(tree, u, v, rnd() * 6.28); }
+  m.texDirty = true;
+  makeAiPaths(m);
+  return m;
+}
+const PRESETS = [['', L('فاضية', 'Blank')], ['flat', L('سهل أخضر', 'Green plain')], ['desert', L('صحرا', 'Desert')], ['mountains', L('جبال', 'Mountains')], ['river', L('نهر', 'River')], ['islands', L('جزر', 'Islands')], ['city', L('مدينة', 'City')]];
+(function kitNewForm() {
+  const f = $('#sheetNew .form');
+  f.insertAdjacentHTML('afterbegin', `<label class="field"><span>${L('خريطة جاهزة', 'Ready map')}</span><select id="nPreset">${PRESETS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
+    <label class="field"><span>${L('عدد اللاعبين', 'Players')}</span><select id="nPlayers"><option value="2">2</option><option value="4">4</option></select></label>`);
+})();
+function kitNewMap(name, size, kind, players) {
+  const m = newMap(name, size, size, 30, 16, T_INDEX.get('SandMediumType11') ?? 0);
+  return kind ? genPreset(m, kind, players) : m;
+}
+
+// ---- team orders along a drawn path (tool "path")
+function kitTeams() {
+  const own = teamNames().filter(n => n !== 'team');
+  return own.map(n => [n, n]).concat([0, 1, 2, 3, 4, 5, 6, 7].map(i => ['teamplayer' + i, L('لاعب ', 'Player ') + (i + 1) + L(' (كل وحداته)', ' (all units)')]));
+}
+function pathPanel() {
+  const orders = [['move', L('روح', 'Move')], ['attack', L('هاجم', 'Attack')], ['guard', L('احرس', 'Guard')], ['patrol', L('دورية', 'Patrol')]];
+  return `<p class="hint">${L('اكبس نقاط على الخريطة ترسم الطريق. اختار الفريق والأمر واكبس "اعمل الأمر". الفريق بيمشي على الطريق بالترتيب.', 'Tap points on the map to draw the road. Pick the team and the order, then tap "Make order". The team walks the road in order.')}</p>
+    <div class="row"><label>${L('الفريق', 'Team')}</label><select class="search" id="pTeam">${kitTeams().map(([v, l]) => `<option value="${esc(v)}"${S.pTeam === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+    <div class="row"><div class="seg">${orders.map(([v, l]) => `<button data-po="${v}" class="${S.pOrder === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="row"><label>${L('يبدأ بعد (ثانية)', 'Start after (s)')}</label><input id="pWait" type="number" min="0" max="3600" value="${S.pWait}" style="width:80px" dir="ltr"></div>
+    <div class="row"><button class="btn primary" data-pp="make"${S.ppts.length < 2 ? ' disabled' : ''}>${L('اعمل الأمر', 'Make order')} (${S.ppts.length})</button><button class="btn" data-pp="undo">${L('رجّع نقطة', 'Undo point')}</button><button class="btn" data-pp="clear">${L('امسح', 'Clear')}</button></div>
+    <div class="row"><button class="btn" data-pp="delall">${L('احذف كل الأوامر', 'Delete all orders')}</button></div>`;
+}
+function makeOrder() {
+  pushUndo();
+  const used = new Set(M.objects.map(o => dictGet(o, 'waypointPathLabel1')).filter(Boolean));
+  let n = 1; while (used.has('ZHME_Order' + n)) n++;
+  const label = 'ZHME_Order' + n, team = S.pTeam, wait = Math.max(0, +S.pWait || 0);
+  const pts = S.ppts.map(([gx, gy]) => gridToWorld(gx, gy));
+  kitAddPath(M, label, pts);
+  if (S.pOrder === 'patrol') kitAddPath(M, label + 'B', pts.slice().reverse());
+  const go = ['TEAM_FOLLOW_WAYPOINTS', [kP(3, team), kP(24, label), kP(8, 1)]];
+  const sc = [];
+  if (wait) sc.push(kScript(label + ' wait', true, [['CONDITION_TRUE']], [['SET_MILLISECOND_TIMER', [kP(4, label + 'T'), kP(1, wait)]]]));
+  sc.push(kScript(label + ' go', true, [wait ? ['TIMER_EXPIRED', [kP(4, label + 'T')]] : ['CONDITION_TRUE']], [go]));
+  const end = l => ['TEAM_REACHED_WAYPOINTS_END', [kP(3, team), kP(24, l)]];
+  if (S.pOrder === 'attack') sc.push(kScript(label + ' attack', true, [end(label)], [['TEAM_HUNT', [kP(3, team)]]]));
+  if (S.pOrder === 'guard') sc.push(kScript(label + ' guard', true, [end(label)], [['TEAM_GUARD', [kP(3, team)]]]));
+  if (S.pOrder === 'patrol') {
+    sc.push(kScript(label + ' back', true, [end(label)], [['TEAM_FOLLOW_WAYPOINTS', [kP(3, team), kP(24, label + 'B'), kP(8, 1)]]], false, 1));
+    sc.push(kScript(label + ' again', true, [end(label + 'B')], [go], false, 1));
+  }
+  kitSetGroup(M, 'ZHME ' + label, sc);
+  S.ppts = []; gen++; draftSave(); updatePanel(); draw();
+  toast(L('انعمل الأمر ', 'Order made: ') + label);
+}
+$('#panel').addEventListener('click', e => {
+  const pp = e.target.closest('[data-pp]');
+  if (pp) {
+    const a = pp.dataset.pp;
+    if (a === 'undo') S.ppts.pop(); else if (a === 'clear') S.ppts = [];
+    else if (a === 'make' && S.ppts.length >= 2) { makeOrder(); return; }
+    else if (a === 'delall') {
+      pushUndo(); kitRemovePath(M, l => /^ZHME_Order\d+B?$/.test(l));
+      if (M.S) M.S.sides[0].items = M.S.sides[0].items.filter(x => !(x.group || '').startsWith('ZHME ZHME_Order'));
+      gen++; draftSave(); toast(L('انحذفت كل الأوامر', 'All orders deleted'));
+    }
+    updatePanel(); draw(); return;
+  }
+  const po = e.target.closest('[data-po]'); if (po) { S.pOrder = po.dataset.po; updatePanel(); return; }
+  const fv = e.target.closest('[data-favt]');
+  if (fv) {
+    const g = OBJ_GROUPS.find(x => x[0] === 'fav')[2], name = S.objName === '__custom' ? S.customObj.trim() : S.objName, i = g.findIndex(x => x[0] === name);
+    if (i >= 0) g.splice(i, 1); else if (name) g.push([name, name]);
+    try { localStorage.setItem('zhme.fav', JSON.stringify(g)); } catch (err) {}
+    updatePanel(); return;
+  }
+});
+$('#panel').addEventListener('change', e => {
+  if (e.target.id === 'pTeam') S.pTeam = e.target.value;
+  if (e.target.id === 'pWait') S.pWait = Math.max(0, +e.target.value || 0);
+});
+function favRow() {
+  const name = S.objName === '__custom' ? S.customObj.trim() : S.objName;
+  if (!name || /^Player_\d_Start$/.test(name)) return '';
+  const on = OBJ_GROUPS.find(x => x[0] === 'fav')[2].some(x => x[0] === name);
+  return `<div class="row"><button class="btn" data-favt>${on ? L('★ شيل من المفضلة', '★ Remove favourite') : L('☆ ضيف للمفضلة', '☆ Add to favourites')}</button><small dir="ltr">${esc(name)}</small></div>`;
+}
+function drawKit(ctx) {
+  // waypoint paths (AI paths, orders, cinematics) as thin lines
+  const byId = new Map(); for (const o of M.objects) { const id = dictGet(o, 'waypointID'); if (typeof id === 'number') byId.set(id, o); }
+  ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,200,90,.55)'; ctx.setLineDash([6, 4]);
+  for (const [a, c] of M.waypointLinks || []) {
+    const p = byId.get(a), q = byId.get(c); if (!p || !q) continue;
+    const [x1, y1] = toScreen(p.x / 10 + M.border, p.y / 10 + M.border), [x2, y2] = toScreen(q.x / 10 + M.border, q.y / 10 + M.border);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  if (S.tool === 'path' && S.ppts.length) {
+    ctx.strokeStyle = '#ffb347'; ctx.fillStyle = '#ffb347'; ctx.lineWidth = 3; ctx.beginPath();
+    S.ppts.forEach(([x, y], i) => { const [sx, sy] = toScreen(x, y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.stroke();
+    S.ppts.forEach(([x, y], i) => { const [sx, sy] = toScreen(x, y); ctx.beginPath(); ctx.arc(sx, sy, 6, 0, 7); ctx.fill(); ctx.fillStyle = '#000'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(i + 1), sx, sy + 3.5); ctx.fillStyle = '#ffb347'; });
+  }
+}
+
+// ---- mission templates
+const MISSIONS = [['defend', L('🛡 دافع لمدة', '🛡 Survive for')], ['destroy', L('💥 دمّر هدف', '💥 Destroy a target')], ['waves', L('🌊 موجات أعداء', '🌊 Enemy waves')], ['escort', L('🚚 وصّل وحدة', '🚚 Escort a unit')], ['hold', L('🚩 امسك منطقة', '🚩 Hold an area')]];
+const WAVE_UNITS = ['GLAInfantryRebel', 'GLAVehicleTechnical', 'GLATankScorpion', 'ChinaInfantryRedguard', 'ChinaTankBattleMaster', 'AmericaInfantryRanger', 'AmericaVehicleHumvee', 'AmericaTankCrusader'];
+S.ms = { kind: 'defend', min: 10, unit: '', text: '', wUnit: 'GLAInfantryRebel', wCount: 5, wEvery: 60, wN: 5, enemy: 1, human: 0, holdSec: 60 };
+function kitUnits() {
+  return M.objects.map((o, i) => [o, i]).filter(([o]) => !o.name.startsWith('*') && /STRUCTURE|VEHICLE|INFANTRY/.test(CAT_SORT.get(o.name) || ''))
+    .map(([o, i]) => [i, (dictGet(o, 'objectName') ? dictGet(o, 'objectName') + ' – ' : '') + o.name + ` (${Math.round(o.x / 10)},${Math.round(o.y / 10)})`]);
+}
+function missionSheet() {
+  const s = S.ms, units = kitUnits(), tap = focus3d ? `${focus3d[0]},${focus3d[1]}` : L('ما اخترت', 'none');
+  const playerSel = (id, v) => `<select class="search" id="${id}">${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<option value="${i}"${v === i ? ' selected' : ''}>${L('لاعب ', 'Player ')}${i + 1}</option>`).join('')}</select>`;
+  const unitSel = units.length ? `<select class="search" id="msUnit">${units.map(([i, l]) => `<option value="${i}"${+s.unit === i ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>` : `<p class="hint">${L('حط وحدة أو مبنى على الخريطة الأول (أداة كائنات).', 'Place a unit or building first (Objects tool).')}</p>`;
+  let f = '';
+  if (s.kind === 'defend') f = `<div class="row"><label>${L('الدقايق', 'Minutes')}</label><input id="msMin" type="number" min="1" max="120" value="${s.min}" style="width:80px" dir="ltr"></div>`;
+  if (s.kind === 'destroy' || s.kind === 'escort') f = `<div class="row"><label>${s.kind === 'destroy' ? L('الهدف', 'Target') : L('الوحدة', 'Unit')}</label>${unitSel}</div>`;
+  if (s.kind === 'escort' || s.kind === 'hold' || s.kind === 'waves') f += `<p class="hint">${s.kind === 'waves' ? L('مكان ظهور الأعداء', 'Enemies appear at') : L('المنطقة', 'Area')}: <b dir="ltr">${tap}</b> — ${L('سكّر النافذة واكبس على المكان بالخريطة، وبعدين ارجع.', 'close this, tap the place on the map, then come back.')}</p>`;
+  if (s.kind === 'hold') f += `<div class="row"><label>${L('اللاعب', 'Player')}</label>${playerSel('msHuman', s.human)}<label>${L('ثواني', 'Seconds')}</label><input id="msHold" type="number" min="5" max="3600" value="${s.holdSec}" style="width:80px" dir="ltr"></div>`;
+  if (s.kind === 'waves') f += `<div class="row"><label>${L('العدو', 'Enemy')}</label>${playerSel('msEnemy', s.enemy)}<select class="search" id="msWUnit">${WAVE_UNITS.map(u => `<option${s.wUnit === u ? ' selected' : ''}>${u}</option>`).join('')}</select></div>
+    <div class="row"><label>${L('العدد', 'Count')}</label><input id="msWCount" type="number" min="1" max="20" value="${s.wCount}" style="width:64px" dir="ltr"><label>${L('كل (ثانية)', 'Every (s)')}</label><input id="msWEvery" type="number" min="10" max="900" value="${s.wEvery}" style="width:72px" dir="ltr"><label>${L('موجات', 'Waves')}</label><input id="msWN" type="number" min="1" max="50" value="${s.wN}" style="width:64px" dir="ltr"></div>`;
+  $('#missionBody').innerHTML = `<div class="chips">${MISSIONS.map(([v, l]) => `<button class="chip${s.kind === v ? ' on' : ''}" data-mk="${v}">${l}</button>`).join('')}</div>${f}
+    <div class="row"><input class="search" id="msText" value="${esc(s.text)}" placeholder="${L('رسالة البداية (اختياري)', 'Start message (optional)')}" dir="auto"></div>
+    <p class="hint">${L('السكربتات بتشتغل في اللعب ضد الكمبيوتر. تقدر تعدلها بعدين من "السكربتات". عمل نفس المهمة مرة ثانية بيبدّل القديمة.', 'The scripts work in games against the computer. Edit them later in "Scripts". Making the same mission again replaces the old one.')}</p>
+    <div class="actions"><button class="btn primary" id="msMake">${L('اعمل المهمة', 'Make mission')}</button><button class="btn" id="msDel">${L('احذف المهمة', 'Delete mission')}</button><button class="btn" data-close>${L('إغلاق', 'Close')}</button></div>`;
+}
+function kitNameUnit(i, base) {
+  const o = M.objects[i], cur = dictGet(o, 'objectName'); if (cur) return cur;
+  const names = new Set(M.objects.map(x => dictGet(x, 'objectName')).filter(Boolean)); let n = 1; while (names.has(base + n)) n++;
+  o.dict.push(['objectName', DICT_ASCII, base + n]); return base + n;
+}
+function makeMission() {
+  const s = S.ms, grp = 'ZHME Mission ' + s.kind, sc = [], cap = s.text ? [['SHOW_MILITARY_CAPTION', [kP(10, s.text), kP(0, 6000)]]] : [];
+  const needTap = s.kind === 'escort' || s.kind === 'hold' || s.kind === 'waves';
+  if (needTap && !focus3d) { toast(L('اكبس على مكان بالخريطة أول', 'Tap a place on the map first')); return; }
+  if ((s.kind === 'destroy' || s.kind === 'escort') && !kitUnits().some(([i]) => i === +s.unit)) { toast(L('اختار وحدة', 'Pick a unit')); return; }
+  pushUndo();
+  const [wx, wy] = focus3d ? gridToWorld(focus3d[0], focus3d[1]) : [0, 0];
+  if (s.kind === 'defend') {
+    sc.push(kScript('ZHME Defend start', true, [['CONDITION_TRUE']], [['SET_MILLISECOND_TIMER', [kP(4, 'ZHME_DefendT'), kP(1, s.min * 60)]], ...cap]));
+    sc.push(kScript('ZHME Defend win', true, [['TIMER_EXPIRED', [kP(4, 'ZHME_DefendT')]]], [['VICTORY']]));
+  } else if (s.kind === 'destroy') {
+    const n = kitNameUnit(+s.unit, 'ZHME_Target');
+    sc.push(kScript('ZHME Destroy start', true, [['CONDITION_TRUE']], cap));
+    sc.push(kScript('ZHME Destroy win', true, [['NAMED_DESTROYED', [kP(14, n)]]], [['VICTORY']]));
+  } else if (s.kind === 'escort') {
+    const n = kitNameUnit(+s.unit, 'ZHME_Escort'); kitArea(M, 'ZHME_Goal', wx, wy, 120);
+    sc.push(kScript('ZHME Escort start', true, [['CONDITION_TRUE']], cap));
+    sc.push(kScript('ZHME Escort win', true, [['NAMED_INSIDE_AREA', [kP(14, n), kP(9, 'ZHME_Goal')]]], [['VICTORY']]));
+    sc.push(kScript('ZHME Escort lose', true, [['NAMED_DESTROYED', [kP(14, n)]]], [['DEFEAT']]));
+  } else if (s.kind === 'hold') {
+    const pl = 'player' + s.human; kitArea(M, 'ZHME_Hold', wx, wy, 150);
+    sc.push(kScript('ZHME Hold start', true, [['CONDITION_TRUE']], cap));
+    sc.push(kScript('ZHME Hold enter', true, [['SKIRMISH_PLAYER_HAS_UNITS_IN_AREA', [kP(11, pl), kP(9, 'ZHME_Hold')]]],
+      [['SET_MILLISECOND_TIMER', [kP(4, 'ZHME_HoldT'), kP(1, s.holdSec)]], ['ENABLE_SCRIPT', [kP(2, 'ZHME Hold win')]], ['ENABLE_SCRIPT', [kP(2, 'ZHME Hold left')]], ['DISABLE_SCRIPT', [kP(2, 'ZHME Hold enter')]]], false, 1));
+    sc.push(kScript('ZHME Hold win', false, [['TIMER_EXPIRED', [kP(4, 'ZHME_HoldT')]]], [['VICTORY']]));
+    sc.push(kScript('ZHME Hold left', false, [['SKIRMISH_PLAYER_IS_OUTSIDE_AREA', [kP(11, pl), kP(9, 'ZHME_Hold')]]],
+      [['DISABLE_SCRIPT', [kP(2, 'ZHME Hold win')]], ['ENABLE_SCRIPT', [kP(2, 'ZHME Hold enter')]], ['DISABLE_SCRIPT', [kP(2, 'ZHME Hold left')]]], false, 1));
+  } else if (s.kind === 'waves') {
+    const team = 'teamplayer' + s.enemy, z = kitGroundZ(M, wx, wy), spawn = [];
+    for (let k = 0; k < s.wCount; k++) { const a = k * 2.4, r = 12 + 6 * k; spawn.push(['CREATE_OBJECT', [kP(15, s.wUnit), kP(3, team), { t: 16, c: [wx + r * Math.cos(a), wy + r * Math.sin(a), z] }, kP(17, 0)]]); }
+    sc.push(kScript('ZHME Waves start', true, [['CONDITION_TRUE']], [['SET_COUNTER', [kP(4, 'ZHME_Wave'), kP(0, 0)]], ['SET_MILLISECOND_TIMER', [kP(4, 'ZHME_WaveT'), kP(1, s.wEvery)]], ...cap]));
+    sc.push(kScript('ZHME Wave', true, [['TIMER_EXPIRED', [kP(4, 'ZHME_WaveT')]], ['COUNTER', [kP(4, 'ZHME_Wave'), kP(6, 0), kP(0, s.wN)]]],
+      [...spawn, ['TEAM_HUNT', [kP(3, team)]], ['INCREMENT_COUNTER', [kP(0, 1), kP(4, 'ZHME_Wave')]], ['SET_MILLISECOND_TIMER', [kP(4, 'ZHME_WaveT'), kP(1, s.wEvery)]]], false, 1));
+  }
+  kitSetGroup(M, grp, sc); gen++; draftSave(); draw();
+  $('#sheetMission').hidden = true; toast(L('انعملت المهمة', 'Mission made') + ' (' + sc.length + L(' سكربت)', ' scripts)'));
+}
+document.body.insertAdjacentHTML('beforeend', `<div class="sheet" id="sheetMission" hidden><div class="card"><h2>${L('🎯 مهمة جاهزة', '🎯 Ready mission')}</h2><div id="missionBody"></div></div></div>
+  <div class="sheet" id="sheetCourse" hidden><div class="card"><h2>${L('📘 تعلّم صناعة الخرائط', '📘 Learn map making')}</h2><div id="courseBody"></div><div class="actions"><button class="btn" data-close>${L('إغلاق', 'Close')}</button></div></div></div>`);
+$('#sheetMission').addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) { $('#sheetMission').hidden = true; return; }
+  const mk = e.target.closest('[data-mk]'); if (mk) { S.ms.kind = mk.dataset.mk; missionSheet(); return; }
+  if (e.target.id === 'msMake') makeMission();
+  if (e.target.id === 'msDel') { if (M.S) { pushUndo(); M.S.sides[0].items = M.S.sides[0].items.filter(x => x.group !== 'ZHME Mission ' + S.ms.kind); gen++; draftSave(); } toast(L('انحذفت', 'Deleted')); }
+});
+$('#sheetMission').addEventListener('change', e => {
+  const t = e.target, s = S.ms, num = (v, lo, hi) => Math.max(lo, Math.min(hi, parseInt(v, 10) || lo));
+  if (t.id === 'msMin') s.min = num(t.value, 1, 120); if (t.id === 'msUnit') s.unit = t.value; if (t.id === 'msText') s.text = t.value;
+  if (t.id === 'msHuman') s.human = +t.value; if (t.id === 'msHold') s.holdSec = num(t.value, 5, 3600); if (t.id === 'msEnemy') s.enemy = +t.value;
+  if (t.id === 'msWUnit') s.wUnit = t.value; if (t.id === 'msWCount') s.wCount = num(t.value, 1, 20); if (t.id === 'msWEvery') s.wEvery = num(t.value, 10, 900); if (t.id === 'msWN') s.wN = num(t.value, 1, 50);
+});
+
+// ---- checker with fix buttons
+function kitChecks() {
+  const out = [], st = kitStarts(M), pw = (M.W - 2 * M.border) * 10, ph = (M.H - 2 * M.border) * 10;
+  out.push(st.length >= 2 ? [`✓ ${st.length} ${L('نقاط بداية', 'start points')}`] : [L(`✗ لازم نقطتين بداية على الأقل (عندك ${st.length})`, `✗ Needs at least 2 start points (has ${st.length})`), 'starts']);
+  const labels = new Set(M.objects.map(o => dictGet(o, 'waypointPathLabel1')).filter(Boolean));
+  const noAi = st.filter(s => !labels.has('Center' + s.k));
+  if (st.length >= 2) out.push(noAi.length ? [L('⚠ الكمبيوتر ما عنده طرق هجوم (Center/Flank/Backdoor)', '⚠ The computer has no attack paths (Center/Flank/Backdoor)'), 'ai'] : [L('✓ طرق الكمبيوتر موجودة', '✓ Computer paths are there')]);
+  const names = M.objects.map(o => dictGet(o, 'objectName')).filter(Boolean), dup = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+  out.push(dup.length ? [L('✗ أسماء مكررة: ', '✗ Repeated names: ') + dup.join(', '), 'dup'] : [L('✓ ما في أسماء مكررة', '✓ No repeated names')]);
+  const tn = new Set(teamNames()), bad = M.objects.filter(o => dictGet(o, 'originalOwner') && !tn.has(dictGet(o, 'originalOwner')));
+  out.push(bad.length ? [`⚠ ${bad.length} ${L('كائن فريقه مش موجود', 'objects with a missing team')}`, 'team'] : [L('✓ كل الفرق صحيحة', '✓ All teams are fine')]);
+  const outside = M.objects.filter(o => o.x < 0 || o.y < 0 || o.x > pw || o.y > ph);
+  out.push(outside.length ? [`⚠ ${outside.length} ${L('كائن برا حدود اللعب', 'objects outside the playable area')}`, 'out'] : [L('✓ كل الكائنات جوا الحدود', '✓ All objects inside the edges')]);
+  const close = st.some((a, i) => st.some((b, j) => j > i && Math.hypot(a.x - b.x, a.y - b.y) < 400));
+  if (close) out.push([L('⚠ في نقطتين بداية قريبين كتير من بعض', '⚠ Two start points are very close'), '']);
+  const unknown = M.objects.filter(o => !o.name.startsWith('*') && !CAT_SORT.has(o.name) && !(o.flags & 0x3e)).map(o => o.name);
+  out.push(unknown.length ? [L('⚠ كائنات مش معروفة (ممكن من مود): ', '⚠ Unknown objects (maybe from a mod): ') + [...new Set(unknown)].slice(0, 8).join(', ')] : [L('✓ كل الكائنات معروفة', '✓ All objects are known')]);
+  out.push([`ℹ ${distinctClasses()}/${MAX_CLASSES} ${L('أرضيات،', 'textures,')} ${M.objects.length} ${L('كائن', 'objects')}`]);
+  return out;
+}
+function kitFix(what) {
+  pushUndo();
+  const pw = (M.W - 2 * M.border) * 10, ph = (M.H - 2 * M.border) * 10;
+  if (what === 'starts') {
+    const st = kitStarts(M), have = new Set(st.map(s => s.k)), spots = st.length ? [[pw - st[0].x, ph - st[0].y]] : [[pw * 0.2, ph * 0.2], [pw * 0.8, ph * 0.8]];
+    let k = 1; for (const [x, y] of spots) { while (have.has(k)) k++; have.add(k); M.objects.push(makeObject(M, 'Player_' + k + '_Start', x, y)); }
+  } else if (what === 'ai') makeAiPaths(M);
+  else if (what === 'dup') { const seen = new Set(); for (const o of M.objects) { const e = o.dict.find(d => d[0] === 'objectName'); if (!e || !e[2]) continue; let n = e[2], i = 2; while (seen.has(n)) n = e[2] + '_' + i++; e[2] = n; seen.add(n); } }
+  else if (what === 'team') { const tn = new Set(teamNames()); for (const o of M.objects) { const e = o.dict.find(d => d[0] === 'originalOwner'); if (e && e[2] && !tn.has(e[2])) e[2] = 'team'; } }
+  else if (what === 'out') M.objects = M.objects.filter(o => !(o.x < 0 || o.y < 0 || o.x > pw || o.y > ph));
+  gen++; draftSave(); draw(); showChecks(); toast(L('اتصلّحت', 'Fixed'));
+}
+function showChecks() {
+  $('#validBody').innerHTML = kitChecks().map(([t, fix]) => `<p>${esc(t)}${fix ? ` <button class="btn" data-fix="${fix}">${L('صلّح', 'Fix')}</button>` : ''}</p>`).join('')
+    + `<div class="actions"><button class="btn" data-fix="ai">${L('🤖 اعمل طرق الكمبيوتر من جديد', '🤖 Rebuild computer paths')}</button></div>`;
+}
+$('#validBody').addEventListener('click', e => { const b = e.target.closest('[data-fix]'); if (b) kitFix(b.dataset.fix); });
+
+// ---- course: picture lessons + example maps
+const SVGI = s => `<svg viewBox="0 0 64 40" width="96" height="60" style="flex:none;background:#2b2a24;border-radius:6px">${s}</svg>`;
+const LESSONS = [
+  [SVGI('<path d="M8 30h48" stroke="#8a826a" stroke-width="2"/><path d="M14 30l10-14 8 8 6-10 12 16" fill="#7a6a48"/><circle cx="20" cy="10" r="3" fill="#fff"/><circle cx="44" cy="10" r="3" fill="#fff"/><path d="M23 10h18" stroke="#fff" stroke-dasharray="2 2"/>'), L('تحريك وتكبير', 'Move and zoom'), L('إصبع واحد مع أداة "تحريك" بيحرك الخريطة. إصبعين يكبروا ويصغروا دايماً. زر ⤢ يرجع الخريطة كاملة.', 'One finger with "Pan" moves the map. Two fingers always zoom. ⤢ shows the whole map.'), 'pan'],
+  [SVGI('<path d="M4 32h56" stroke="#8a826a" stroke-width="2"/><path d="M10 32c8-22 18-22 26 0" fill="#9c8a5a"/><path d="M40 32c4-8 10-8 14 0" fill="#6b5d3f"/><path d="M23 4v8M20 8l3-4 3 4" stroke="#ffd36b" stroke-width="2" fill="none"/>'), L('جبال ووديان', 'Hills and valleys'), L('"رفع" يعمل جبل، "خفض" يحفر وادي، "تنعيم" يخلي الأرض ناعمة. اضغط واسحب. كبّر الحجم للجبال الكبيرة.', '"Raise" makes hills, "Lower" digs valleys, "Smooth" softens. Press and drag. Bigger size for big hills.'), 'raise'],
+  [SVGI('<rect x="6" y="6" width="24" height="28" fill="#c9b27a"/><rect x="30" y="6" width="28" height="28" fill="#5e8a3c"/><path d="M34 30l14-14 4 4-14 14z" fill="#ddd"/>'), L('تلوين الأرض', 'Paint the ground'), L('"دهان" يلوّن الأرض: رمل، عشب، صخر، أسفلت. آخر الألوان بتطلع فوق عشان ترجعلها بسرعة. الحد ١٦ نوع.', '"Paint" colours the ground: sand, grass, rock, asphalt. Recent ones show on top. Max 16 kinds.'), 'paint'],
+  [SVGI('<rect x="2" y="2" width="60" height="36" fill="#4a5a3a"/><circle cx="12" cy="10" r="5" fill="#e3a72f"/><text x="12" y="13" font-size="8" text-anchor="middle">1</text><circle cx="52" cy="30" r="5" fill="#d65a3c"/><text x="52" y="33" font-size="8" text-anchor="middle">2</text><rect x="20" y="8" width="6" height="5" fill="#ccc"/><rect x="38" y="27" width="6" height="5" fill="#ccc"/>'), L('اللاعبين والفلوس', 'Players and money'), L('"كائنات" ← نقاط البداية: حط لاعب ١ و٢. جنب كل واحد حط مخزن إمداد (SupplyDock). بئر نفط بالنص.', '"Objects" → start points: place player 1 and 2. Put a SupplyDock near each. An oil derrick in the middle.'), 'obj'],
+  [SVGI('<path d="M32 2v36" stroke="#fff" stroke-dasharray="3 2"/><path d="M8 28l8-12 6 6" fill="none" stroke="#9c8a5a" stroke-width="3"/><path d="M56 28l-8-12-6 6" fill="none" stroke="#9c8a5a" stroke-width="3"/>'), L('رسم بالمراية', 'Mirror painting'), L('اختار "تناظر" (يمين/يسار، دوران، ٤ أرباع). كل حاجة ترسمها بتتعمل بالجهة الثانية كمان، فالخريطة بتطلع عادلة. نقاط البداية كمان بتتكرر للاعب اللي بعده.', 'Pick "Symmetry". Everything you draw is copied to the other side, so the map is fair. Start points also copy for the next player.'), 'raise'],
+  [SVGI('<rect x="2" y="2" width="60" height="36" fill="#4a5a3a"/><path d="M2 26c12-6 20 6 32 0s20-6 28 0v12H2z" fill="#3c7bb5"/>'), L('المي', 'Water'), L('"مي" ← اكبس نقاط حوالين البحيرة وبعدين "إنهاء". خلي مستوى المي أعلى من الأرض اللي تحتها.', '"Water" → tap points around the lake, then "Done". Keep the water level above the ground under it.'), 'water'],
+  [SVGI('<rect x="2" y="2" width="60" height="36" fill="#4a5a3a"/><circle cx="10" cy="32" r="4" fill="#e3a72f"/><circle cx="54" cy="8" r="4" fill="#d65a3c"/><path d="M14 30L50 10M14 30C20 10 40 6 50 10M14 30C30 34 46 26 50 10" stroke="#ffc85a" fill="none" stroke-dasharray="3 2"/>'), L('طرق الكمبيوتر', 'Computer paths'), L('عشان الكمبيوتر يهاجم صح: القائمة ← "طرق الكمبيوتر". بتتعمل ٣ طرق لكل لاعب (نص، جنب، ورا) ومنطقة حول القاعدة.', 'So the computer attacks well: menu → "Computer paths". It makes 3 roads per player (centre, flank, back) and a base area.'), ''],
+  [SVGI('<rect x="2" y="2" width="60" height="36" fill="#4a5a3a"/><path d="M8 30L24 12 40 26 56 8" stroke="#ffb347" stroke-width="3" fill="none"/><circle cx="8" cy="30" r="3" fill="#ffb347"/><circle cx="56" cy="8" r="3" fill="#ffb347"/>'), L('أوامر الفرق', 'Team orders'), L('أداة "أوامر": اكبس نقاط ترسم طريق، اختار الفريق والأمر (روح، هاجم، احرس، دورية) واكبس "اعمل الأمر".', '"Orders" tool: tap points to draw a road, pick the team and order (move, attack, guard, patrol), then "Make order".'), 'path'],
+  [SVGI('<circle cx="32" cy="20" r="14" fill="none" stroke="#e3a72f" stroke-width="3"/><circle cx="32" cy="20" r="7" fill="none" stroke="#e3a72f" stroke-width="3"/><circle cx="32" cy="20" r="2" fill="#e3a72f"/>'), L('مهمات جاهزة', 'Ready missions'), L('القائمة ← "مهمة جاهزة": دافع لمدة، دمّر هدف، موجات أعداء، وصّل وحدة، امسك منطقة. اختار وكبس "اعمل المهمة".', 'Menu → "Ready mission": survive, destroy a target, enemy waves, escort, hold an area. Pick and tap "Make mission".'), ''],
+  [SVGI('<rect x="14" y="4" width="36" height="32" rx="3" fill="#5a6a7a"/><rect x="20" y="4" width="24" height="10" fill="#ddd"/><path d="M24 26l6 6 12-14" stroke="#7fdc6a" stroke-width="3" fill="none"/>'), L('تحقق واحفظ والعب', 'Check, save, play'), L('القائمة ← "تحقق من الخريطة" وكبس "صلّح" جنب أي مشكلة. بعدين "حفظ" ← "حفظ في اللعبة". افتح اللعبة ← Skirmish واختار خريطتك.', 'Menu → "Check the map" and tap "Fix" next to any problem. Then "Save" → "Save to Game". Open the game → Skirmish and pick your map.'), ''],
+];
+function courseSheet() {
+  $('#courseBody').innerHTML = `<p class="hint">${L('كل درس فيه صورة وخطوات. اكبس "جرّب" يفتحلك الأداة.', 'Each lesson has a picture and steps. Tap "Try" to open the tool.')}</p>`
+    + LESSONS.map(([pic, t, body, tool], i) => `<div class="row" style="align-items:flex-start;gap:10px">${pic}<div style="flex:1"><b>${i + 1}. ${t}</b><p class="hint" style="margin:4px 0">${body}</p>${tool ? `<button class="btn" data-try="${tool}">${L('جرّب', 'Try')}</button>` : ''}</div></div>`).join('')
+    + `<h3>${L('خرايط أمثلة', 'Example maps')}</h3><div class="actions">${[['desert', 2], ['mountains', 2], ['river', 2], ['islands', 4], ['city', 4]].map(([k, p]) => `<button class="btn" data-ex="${k}:${p}">${PRESETS.find(x => x[0] === k)[1]} · ${p}</button>`).join('')}</div>`;
+}
+$('#sheetCourse').addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) { $('#sheetCourse').hidden = true; return; }
+  const t = e.target.closest('[data-try]');
+  if (t) { if (S.easy && !EASY_TOOLS.includes(t.dataset.try)) kitSetEasy(false); S.tool = t.dataset.try; buildTools(); setPanel(true); updatePanel(); draw(); resize(); $('#sheetCourse').hidden = true; return; }
+  const x = e.target.closest('[data-ex]');
+  if (x) { if (!confirm(L('تفتح خريطة مثال بدل الحالية؟', 'Open an example map instead of the current one?'))) return; const [k, p] = x.dataset.ex.split(':'); setMap(kitNewMap('Example' + k[0].toUpperCase() + k.slice(1) + p, 200, k, +p)); draftSave(); $('#sheetCourse').hidden = true; toast(L('افتحت خريطة المثال', 'Example map opened')); }
+});
+
+// ---- easy mode + menu entries
+function kitSetEasy(on) {
+  S.easy = on; try { localStorage.setItem('zhme.easy', on ? '1' : '0'); } catch (e) {}
+  document.body.classList.toggle('easy', on);
+  if (on && !EASY_TOOLS.includes(S.tool)) S.tool = 'raise';
+  buildTools(); updatePanel(); draw(); resize();
+  const b = $('#mEasy'); if (b) b.textContent = on ? L('🧸 الوضع السهل: شغّال', '🧸 Easy mode: on') : L('🧸 الوضع السهل: مطفي', '🧸 Easy mode: off');
+}
+(function kitMenu() {
+  const acts = $('#sheetMenu .card .actions');
+  acts.insertAdjacentHTML('beforebegin', `<div class="actions"><button class="btn primary" id="mEasy"></button><button class="btn" id="mCourse">${L('📘 تعلّم', '📘 Learn')}</button></div>`);
+  $('#mValid').insertAdjacentHTML('beforebegin', `<button class="btn" id="mMission">${L('🎯 مهمة جاهزة', '🎯 Ready mission')}</button><button class="btn" id="mAi">${L('🤖 طرق الكمبيوتر', '🤖 Computer paths')}</button><button class="btn" id="mRestore">${L('↺ رجّعها زي ما فتحتها', '↺ Back to how it opened')}</button>`);
+  $('#mEasy').onclick = () => kitSetEasy(!S.easy);
+  $('#mCourse').onclick = () => { courseSheet(); openSheet('#sheetCourse'); };
+  $('#mMission').onclick = () => { missionSheet(); openSheet('#sheetMission'); };
+  $('#mAi').onclick = () => { pushUndo(); const n = makeAiPaths(M); gen++; draftSave(); draw(); $('#sheetMenu').hidden = true; toast(n ? L(`انعملت طرق الكمبيوتر لـ ${n} لاعبين`, `Computer paths made for ${n} players`) : L('حط نقطتين بداية على الأقل', 'Place at least 2 start points')); };
+  $('#mRestore').onclick = () => {
+    if (!baseSnap || !confirm(L('ترجع الخريطة زي ما كانت لما فتحتها؟ (تقدر تتراجع بعدها)', 'Put the map back to how it was when opened? (you can undo this)'))) return;
+    pushUndo(); M.heights.set(baseSnap.h); M.tex.set(baseSnap.t); M.objects = JSON.parse(baseSnap.o); M.polys = JSON.parse(baseSnap.p); M.waypointLinks = JSON.parse(baseSnap.l); M.S = baseSnap.s ? JSON.parse(baseSnap.s) : null; M.texDirty = true;
+    gen++; recountClasses(); computeWater(); renderRect(0, 0, M.W - 1, M.H - 1); updateMeter(); draw(); draftSave(); $('#sheetMenu').hidden = true; toast(L('رجعت زي ما فتحتها', 'Back to how it opened'));
+  };
+  $('#mValid').onclick = () => { showChecks(); openSheet('#sheetValid'); };
+  document.head.insertAdjacentHTML('beforeend', `<style>.easy .tool{font-size:13px;color:var(--text)}.easy .tool svg{width:30px;height:30px}.easy #bUndo{font-size:24px;min-width:58px}</style>`);
+  document.body.classList.toggle('easy', S.easy);
+  $('#mEasy').textContent = S.easy ? L('🧸 الوضع السهل: شغّال', '🧸 Easy mode: on') : L('🧸 الوضع السهل: مطفي', '🧸 Easy mode: off');
+})();
+// ---------- end easy map making ----------
+
+// ---------- GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making, part 2 ----------
+// Map generator with a seed, stamps, drawn rivers / roads / walls, auto paint by height and slope, snow,
+// unit groups, a paths & areas manager, "when ... do ..." rules (scripts without the script editor) and a
+// three-level course whose lessons check the map. Everything writes the ordinary .map structures.
+const PALETTES = {
+  desert: ['SandMediumType11', 'DirtType1', 'CliffLargeType10', 'RocksType1'],
+  europe: ['DirtMediumType1', 'GrassMediumType35', 'CliffMediumType10', 'RocksType2'],
+  snow: ['SnowType1', 'DirtSnowType1', 'CliffLargeType1snow', 'RocksMediumType1Snow'],
+};
+const PAL_NAMES = [['desert', L('صحرا', 'Desert')], ['europe', L('أوروبا', 'Europe')], ['snow', L('تلج', 'Snow')]];
+const PAL_TREES = { desert: ['TreePalm1', 'TreePalm2'], europe: ['TreeOak01', 'TreePine', 'TreeBirch01'], snow: ['TreeFir01', 'TreePine'] };
+const ROAD_TEX = () => T_INDEX.get('AsphaltType1') ?? 0;
+const palIdx = pal => (PALETTES[pal] || PALETTES.desert).map(n => T_INDEX.get(n) ?? T_INDEX.get('SandMediumType11') ?? 0);
+S.pal = 'desert';
+try { const p = localStorage.getItem('zhme.pal'); if (PALETTES[p]) S.pal = p; } catch (e) {}
+const kitSmooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const kitCell = (m, x, y) => m.heights[Math.max(0, Math.min(m.W - 1, Math.round(x))) + m.W * Math.max(0, Math.min(m.H - 1, Math.round(y)))];
+let kitFlags = {};
+try { kitFlags = JSON.parse(localStorage.getItem('zhme.flags') || '{}'); } catch (e) {}
+const kitFlag = k => { kitFlags[k] = 1; try { localStorage.setItem('zhme.flags', JSON.stringify(kitFlags)); } catch (e) {} };
+
+// ---- auto paint: low ground, plain, steep slopes, high ground
+function autoPaint(m, pal) {
+  const [low, mid, steep, high] = palIdx(pal), W = m.W, H = m.H, b = m.border;
+  let mn = 255, mx = 0;
+  for (let y = b; y < H - b; y++) for (let x = b; x < W - b; x++) { const h = m.heights[x + W * y]; if (h < mn) mn = h; if (h > mx) mx = h; }
+  const range = mx - mn, loT = range > 8 ? mn + range * 0.18 : -1, hiT = range > 8 ? mn + range * 0.78 : 999;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = x + W * y, h = m.heights[k];
+    const sl = Math.max(Math.abs(kitCell(m, x + 1, y) - kitCell(m, x - 1, y)), Math.abs(kitCell(m, x, y + 1) - kitCell(m, x, y - 1))) / 2;
+    m.tex[k] = sl >= 3.2 ? steep : h <= loT ? low : h >= hiT ? high : mid;
+  }
+  m.texDirty = true;
+}
+function kitRepaint() { gen++; recountClasses(); computeWater(); renderRect(0, 0, M.W - 1, M.H - 1); updateMeter(); draw(); draftSave(); }
+
+// ---- generator
+function kitHash(seed) { return (x, y) => { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(seed | 0, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
+function kitVNoise(hs, x, y) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, s = t => t * t * (3 - 2 * t), u = s(fx), v = s(fy); const a = hs(xi, yi), b = hs(xi + 1, yi), c = hs(xi, yi + 1), d = hs(xi + 1, yi + 1); return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v; }
+function kitFbm(hs, x, y) { let s = 0, a = 0.5, f = 1, n = 0; for (let i = 0; i < 4; i++) { s += a * kitVNoise(hs, x * f, y * f); n += a; a *= 0.5; f *= 2; } return s / n; }
+S.gen = { size: 250, players: 2, layout: 'auto', hills: 50, water: 20, trees: 40, roads: 30, rocks: 30, pal: 'desert', seed: 1234, snow: false };
+function genRandom(o) {
+  const size = o.size, m = newMap('Gen' + o.seed, size, size, 30, 16, 0), W = m.W, H = m.H, b = m.border, pw = size, cx = (W - 1) / 2, cy = (H - 1) / 2, N = o.players;
+  const layout = o.layout === 'auto' ? (N === 2 ? 'diag' : N === 4 ? 'corners' : 'ring') : o.layout === 'sides' && N % 2 ? 'ring' : o.layout;
+  const rot = a => (x, y) => { const dx = x - cx, dy = y - cy, c = Math.cos(a), s = Math.sin(a); return [cx + dx * c - dy * s, cy + dx * s + dy * c]; };
+  const fold = layout === 'corners' ? 4 : layout === 'ring' ? N : 2, TR = Array.from({ length: fold }, (_, k) => rot(2 * Math.PI * k / fold));
+  let starts;
+  if (layout === 'diag') starts = [[b + 0.2 * pw, b + 0.2 * pw], [W - 1 - b - 0.2 * pw, H - 1 - b - 0.2 * pw]];
+  else if (layout === 'corners') starts = [0, 1, 2, 3].map(k => rot(Math.PI / 2 * k)(b + 0.18 * pw, b + 0.18 * pw));
+  else if (layout === 'sides') { const half = N / 2; starts = []; for (let i = 0; i < half; i++) { const p = [b + 0.15 * pw, b + pw * (half === 1 ? 0.5 : 0.2 + 0.6 * i / (half - 1))]; starts.push(p, rot(Math.PI)(...p)); } }
+  else starts = Array.from({ length: N }, (_, k) => { const a = -3 * Math.PI / 4 + 2 * Math.PI * k / N; return [cx + Math.cos(a) * pw * 0.36, cy + Math.sin(a) * pw * 0.36]; });
+  const h1 = kitHash(o.seed), h2 = kitHash(o.seed + 7), h3 = kitHash(o.seed + 13), sc = 1 / 38;
+  const sym = (fn, x, y) => { let s = 0; for (const t of TR) { const [u, v] = t(x, y); s += fn(u, v); } return s / TR.length; };
+  const baseR = Math.max(12, pw * 0.075), seaH = 10;
+  const segD = (x, y, ax, ay, bx, by) => { const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(x - ax - vx * t, y - ay - vy * t); };
+  const laneW = 3 + o.roads / 100 * 4, cliff = new Uint8Array(W * H), lane = new Uint8Array(W * H), hf = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = x + W * y;
+    let h = 16 + (sym((u, v) => kitFbm(h1, u * sc, v * sc), x, y) - 0.5) * 2 * 40 * o.hills / 100;
+    if (o.rocks > 0) { const r = sym((u, v) => 1 - Math.abs(2 * kitFbm(h2, u * sc * 1.3, v * sc * 1.3) - 1), x, y), thr = 1 - o.rocks / 100 * 0.22; if (r > thr) { h += (r - thr) / (1 - thr) * 45; cliff[k] = 1; } }
+    if (o.water > 0) { const w = sym((u, v) => kitFbm(h3, u * sc * 0.6, v * sc * 0.6), x, y), thr = 0.3 + o.water / 100 * 0.2; if (w < thr) h = h + (3 - h) * kitSmooth(0, 0.06, thr - w); }
+    const dl = Math.min(...starts.map(([sx, sy]) => segD(x, y, sx, sy, cx, cy)));
+    if (dl < laneW + 3) { const t = 1 - kitSmooth(laneW, laneW + 3, dl); h = h + (Math.max(seaH + 4, Math.min(h, 22)) - h) * t; cliff[k] = 0; if (dl < laneW && o.roads > 0) lane[k] = 1; }
+    const db = Math.min(...starts.map(([sx, sy]) => Math.hypot(x - sx, y - sy)));
+    if (db < baseR + 5) { const t = 1 - kitSmooth(baseR, baseR + 5, db); h = h + (18 - h) * t; if (t > 0.5) cliff[k] = 0; }
+    hf[k] = h;
+  }
+  // two soft passes: no single-cell spikes or pits
+  for (let pass = 0; pass < 2; pass++) { const src = hf.slice(); for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const k = x + W * y; hf[k] = (src[k] * 4 + src[k - 1] + src[k + 1] + src[k - W] + src[k + W]) / 8; } }
+  for (let k = 0; k < W * H; k++) m.heights[k] = Math.max(0, Math.min(255, Math.round(hf[k])));
+  autoPaint(m, o.pal);
+  const [, mid] = palIdx(o.pal), road = ROAD_TEX();
+  for (let k = 0; k < W * H; k++) { if (lane[k]) m.tex[k] = road; }
+  for (const [sx, sy] of starts) for (let y = Math.floor(sy - baseR); y <= sy + baseR; y++) for (let x = Math.floor(sx - baseR); x <= sx + baseR; x++) if (x >= 0 && y >= 0 && x < W && y < H && Math.hypot(x - sx, y - sy) < baseR) m.tex[x + W * y] = mid;
+  m.polys = [];
+  if (o.water > 0) { const z = Math.round(seaH * 0.625), g = v => Math.round((v - b) * 10); m.polys.push({ name: 'Water Area 1', layer: '', id: 1, water: true, river: false, riverStart: 0, pts: [[g(0), g(0), z], [g(W - 1), g(0), z], [g(W - 1), g(H - 1), z], [g(0), g(H - 1), z]] }); }
+  m.objects = []; m.waypointLinks = [];
+  const inside = (x, y) => x > b + 2 && y > b + 2 && x < W - b - 3 && y < H - b - 3;
+  const put = (name, gx, gy, a) => { if (inside(gx, gy)) m.objects.push(makeObject(m, name, (gx - b) * 10, (gy - b) * 10, a)); };
+  starts.forEach(([sx, sy], i) => put('Player_' + (i + 1) + '_Start', sx, sy));
+  for (const [sx, sy] of starts) { const dx = cx - sx, dy = cy - sy, d = Math.hypot(dx, dy) || 1; put('SupplyDock', sx - dy / d * baseR * 0.85, sy + dx / d * baseR * 0.85); }
+  put('TechOilDerrick', cx, cy);
+  { const [sx, sy] = starts[0], mx = (sx + cx) / 2, my = (sy + cy) / 2, dx = cx - sx, dy = cy - sy, d = Math.hypot(dx, dy) || 1;
+    for (const t of TR) { const [u, v] = t(mx - dy / d * 14, my + dx / d * 14); put('SupplyPile', u, v); } }
+  const rnd = kitRng(o.seed), trees = PAL_TREES[o.pal] || PAL_TREES.desert, wantT = Math.round(o.trees / 100 * 45);
+  const free = (x, y) => inside(x, y) && starts.every(([sx, sy]) => Math.hypot(x - sx, y - sy) > baseR + 4) && !lane[Math.round(x) + W * Math.round(y)] && !cliff[Math.round(x) + W * Math.round(y)] && kitCell(m, x, y) > seaH + 1;
+  for (let i = 0, made = 0; i < wantT * 4 && made < wantT; i++) {
+    const x = b + 4 + rnd() * (pw - 8), y = b + 4 + rnd() * (pw - 8); if (!free(x, y)) continue;
+    const n = trees[Math.floor(rnd() * trees.length)], a = rnd() * 6.28;
+    for (let j = 0; j < 3; j++) { const ox = x + (rnd() - 0.5) * 6, oy = y + (rnd() - 0.5) * 6; for (const t of TR) { const [u, v] = t(ox, oy); if (free(u, v)) put(n, u, v, a); } }
+    made++;
+  }
+  m.weather = o.snow ? 1 : 0; m.texDirty = true; m.genSeed = o.seed;
+  makeAiPaths(m);
+  return m;
+}
+function genSheet() {
+  const g = S.gen, sl = (id, l, v) => `<div class="row"><label>${l}</label><input type="range" min="0" max="100" value="${v}" data-gs="${id}"><span class="val">${v}</span></div>`;
+  $('#genBody').innerHTML = `<div class="row"><label>${L('اللاعبين', 'Players')}</label><div class="seg">${[2, 3, 4, 5, 6, 7, 8].map(n => `<button data-gp="${n}" class="${g.players === n ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+    <div class="row"><label>${L('التوزيع', 'Layout')}</label><div class="seg">${[['auto', L('تلقائي', 'Auto')], ['ring', L('دايرة', 'Ring')], ['sides', L('فريقين جنب بعض', 'Two sides')]].map(([v, l]) => `<button data-gl="${v}" class="${g.layout === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="row"><label>${L('الألوان', 'Colours')}</label><div class="seg">${PAL_NAMES.map(([v, l]) => `<button data-gc="${v}" class="${g.pal === v ? 'on' : ''}">${l}</button>`).join('')}</div><label class="chk"><input type="checkbox" id="gSnow"${g.snow ? ' checked' : ''}>${L('تلج بيقع', 'Falling snow')}</label></div>
+    ${sl('hills', L('جبال', 'Hills'), g.hills)}${sl('water', L('مية', 'Water'), g.water)}${sl('trees', L('شجر', 'Trees'), g.trees)}${sl('roads', L('طرق', 'Roads'), g.roads)}${sl('rocks', L('صخور', 'Rocks'), g.rocks)}
+    <div class="row"><label>${L('الحجم', 'Size')}</label><select class="search" id="gSize">${[150, 200, 250, 300, 350, 400].map(s => `<option${g.size === s ? ' selected' : ''}>${s}</option>`).join('')}</select><label>${L('الرقم', 'Seed')}</label><input id="gSeed" type="number" value="${g.seed}" style="width:110px" dir="ltr"></div>
+    <p class="hint">${L('نفس الرقم ونفس الإعدادات = نفس الخريطة بالظبط. ابعت الرقم لصاحبك.', 'Same seed and settings = the very same map. Send the seed to a friend.')}</p>
+    <div class="actions"><button class="btn primary" id="gDice">🎲 ${L('زهر', 'Roll')}</button><button class="btn primary" id="gMake">${L('اعمل الخريطة', 'Make the map')}</button><button class="btn" data-close>${L('إغلاق', 'Close')}</button></div>`;
+}
+function genMake() {
+  if (!S.genOk && !confirm(L('الخريطة الحالية هتتقفل وتتعمل واحدة جديدة. احفظها الأول لو محتاجها. نكمّل؟', 'The current map closes and a new one is made. Save it first if you need it. Go on?'))) return;
+  S.genOk = true;
+  const m = genRandom(S.gen); setMap(m); draftSave(); kitFlag('gen'); $('#sheetGen').hidden = true;
+  toast(L('خريطة جديدة، الرقم ', 'New map, seed ') + S.gen.seed);
+}
+
+// ---- stamps
+const STAMPS = [['hill', '⛰', L('تل', 'Hill')], ['plateau', '🟫', L('هضبة', 'Plateau')], ['valley', '🏞', L('وادي', 'Valley')], ['crater', '🕳', L('حفرة', 'Crater')], ['lake', '💧', L('بحيرة', 'Lake')],
+  ['ramp', '📐', L('طلعة', 'Ramp')], ['canyon', '🪨', L('مضيق', 'Canyon')], ['forest', '🌲', L('غابة', 'Forest')], ['village', '🏘', L('قرية', 'Village')], ['oilfield', '🛢', L('حقل بترول', 'Oil field')],
+  ['ruins', '🏛', L('أطلال', 'Ruins')], ['base', '🏁', L('مكان قاعدة', 'Base spot')]];
+S.stamp = 'hill'; S.stR = 14; S.stRot = 0;
+function stampPanel() {
+  return `<p class="hint">${L('اختار قطعة واكبس على الخريطة. بتتكرر بالمراية لو التناظر شغال.', 'Pick a piece and tap the map. It copies with the mirror when symmetry is on.')}</p>
+    <div class="grid">${STAMPS.map(([id, ic, l]) => `<button class="ob${S.stamp === id ? ' on' : ''}" data-st="${id}"><b style="font-size:20px">${ic}</b><small>${l}</small></button>`).join('')}</div>
+    <div class="row"><label>${L('الحجم', 'Size')}</label><input id="stR" type="range" min="5" max="45" value="${S.stR}"><span class="val">${S.stR}</span></div>
+    <div class="row"><label>${L('اللفة', 'Turn')}</label><input id="stRot" type="range" min="0" max="345" step="15" value="${S.stRot}"><span class="val">${S.stRot}°</span></div>
+    <div class="row"><label>${L('الألوان', 'Colours')}</label><div class="seg">${PAL_NAMES.map(([v, l]) => `<button data-pal="${v}" class="${S.pal === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>${symSeg()}`;
+}
+function kitStampTap(gx, gy) {
+  const pts = symPoints(gx, gy), rots = S.sym === 'x' ? [0, 180] : S.sym === 'y' ? [0, 0] : S.sym === 'rot' ? [0, 180] : S.sym === 'quad' ? [0, 180, 0, 180] : [0];
+  const mir = S.sym === 'x' ? [1, -1] : S.sym === 'y' ? [1, -1] : S.sym === 'quad' ? [1, -1, -1, 1] : [1, 1];
+  pts.forEach(([x, y], i) => kitStamp(S.stamp, x, y, S.stR, (mir[i] || 1) * S.stRot + (rots[i] || 0)));
+  kitFlag('stamp'); kitRepaint();
+}
+function kitStamp(kind, cx0, cy0, r, rotDeg) {
+  const m = M, W = m.W, H = m.H, a = rotDeg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), h0 = kitCell(m, cx0, cy0);
+  const [low, mid, steep] = palIdx(S.pal), R = Math.ceil(r * 1.2);
+  const each = fn => { for (let y = Math.max(0, Math.floor(cy0 - R)); y <= Math.min(H - 1, cy0 + R); y++) for (let x = Math.max(0, Math.floor(cx0 - R)); x <= Math.min(W - 1, cx0 + R); x++) { const dx = x - cx0, dy = y - cy0; fn(x + W * y, Math.hypot(dx, dy), dx * ca + dy * sa, -dx * sa + dy * ca); } };
+  const set = (k, h) => { m.heights[k] = Math.max(0, Math.min(255, Math.round(h))); };
+  const put = (name, gx, gy, ang) => { if (gx > m.border && gy > m.border && gx < W - m.border && gy < H - m.border) { const [wx, wy] = gridToWorld(gx, gy); m.objects.push(makeObject(m, name, wx, wy, ang || 0)); } };
+  const flatten = (rr, target, tex) => each((k, d) => { if (d < rr + 3) { const t = 1 - kitSmooth(rr, rr + 3, d); set(k, m.heights[k] + (target - m.heights[k]) * t); if (tex != null && d < rr) m.tex[k] = tex; } });
+  if (kind === 'hill') each((k, d) => { if (d < r) set(k, m.heights[k] + r * 0.9 * (0.5 + 0.5 * Math.cos(Math.PI * d / r))); });
+  else if (kind === 'valley') each((k, d) => { if (d < r) set(k, m.heights[k] - r * 0.6 * (0.5 + 0.5 * Math.cos(Math.PI * d / r))); });
+  else if (kind === 'plateau') each((k, d) => { const t = 1 - kitSmooth(r * 0.7, r, d); if (t > 0) { set(k, m.heights[k] + (h0 + 18 - m.heights[k]) * t); if (t > 0.08 && t < 0.92) m.tex[k] = steep; } });
+  else if (kind === 'crater') each((k, d) => { let h = m.heights[k]; if (d < 0.75 * r) h -= r * 0.5 * (1 - (d / (0.75 * r)) ** 2); h += r * 0.25 * Math.exp(-(((d - 0.8 * r) / (0.12 * r)) ** 2)); set(k, h); });
+  else if (kind === 'lake') {
+    const wl = Math.max(4, h0 - 1), bed = Math.max(0, wl - 8);
+    each((k, d) => { if (d < r) { const t = (d / r) ** 2; set(k, Math.min(m.heights[k], bed + (m.heights[k] - bed) * t)); if (d < r * 0.95) m.tex[k] = low; } });
+    m.polys = m.polys || []; const id = m.polys.reduce((q, p) => Math.max(q, p.id), 0) + 1, z = Math.round(wl * 0.625);
+    m.polys.push({ name: 'Water Area ' + id, layer: '', id, water: true, river: false, riverStart: 0, pts: Array.from({ length: 12 }, (_, i) => { const [wx, wy] = gridToWorld(cx0 + 0.92 * r * Math.cos(i * Math.PI / 6), cy0 + 0.92 * r * Math.sin(i * Math.PI / 6)); return [Math.round(wx), Math.round(wy), z]; }) });
+  } else if (kind === 'ramp') {
+    const hA = kitCell(m, cx0 - ca * r, cy0 - sa * r), hB = kitCell(m, cx0 + ca * r, cy0 + sa * r);
+    each((k, d, u, v) => { if (Math.abs(u) < r && Math.abs(v) < r * 0.5) { const t = 1 - kitSmooth(r * 0.35, r * 0.5, Math.abs(v)); set(k, m.heights[k] + (hA + (hB - hA) * (u + r) / (2 * r) - m.heights[k]) * t); } });
+  } else if (kind === 'canyon') each((k, d, u, v) => { const w = r * 0.35; if (Math.abs(u) < r && Math.abs(v) < w) { const f = (0.5 + 0.5 * Math.cos(Math.PI * v / w)) * (1 - 0.4 * Math.abs(u) / r); set(k, m.heights[k] - r * 0.7 * f); if (f > 0.15 && f < 0.85) m.tex[k] = steep; } });
+  else if (kind === 'forest') { const tr = PAL_TREES[S.pal] || PAL_TREES.desert, n = Math.round(r * 0.9); for (let i = 0; i < n; i++) { const q = Math.sqrt(Math.random()) * r, t = Math.random() * 6.28; put(tr[i % tr.length], cx0 + q * Math.cos(t), cy0 + q * Math.sin(t), Math.random() * 6.28); } }
+  else if (kind === 'village') {
+    flatten(r * 0.8, h0, mid); const road = ROAD_TEX();
+    each((k, d, u, v) => { if (d < r * 0.85 && (Math.abs(u) < 1.6 || Math.abs(v) < 1.6)) m.tex[k] = road; });
+    const blds = ['AsianApartment01', 'AsianOffice01', 'AsianRetailStore01', 'AsianBank', 'AsianHotel01', 'AsianApartmentSingle01'].filter(n => CAT_SORT.has(n));
+    for (let i = 0; i < 4 && blds.length; i++) { const t = a + Math.PI / 4 + i * Math.PI / 2; put(blds[i % blds.length], cx0 + Math.cos(t) * r * 0.5, cy0 + Math.sin(t) * r * 0.5, t); }
+  } else if (kind === 'oilfield') { flatten(r * 0.6, h0, mid); for (let i = 0; i < 3; i++) { const t = a + i * 2.094; put('TechOilDerrick', cx0 + Math.cos(t) * r * 0.4, cy0 + Math.sin(t) * r * 0.4); } put('SupplyPile', cx0, cy0); }
+  else if (kind === 'ruins') { const ru = ['GreekRuin01', 'GreekRuin02', 'GreekRuin03', 'GreekRuin04', 'BurntRubble01', 'BurntRubble02', 'RubbleMound'].filter(n => CAT_SORT.has(n)); for (let i = 0; i < 6 && ru.length; i++) { const q = Math.random() * r * 0.8, t = Math.random() * 6.28; put(ru[i % ru.length], cx0 + q * Math.cos(t), cy0 + q * Math.sin(t), Math.random() * 6.28); } }
+  else if (kind === 'base') { flatten(r, h0, mid); put('SupplyDock', cx0 + ca * r * 0.7, cy0 + sa * r * 0.7); }
+  m.texDirty = true;
+}
+
+// ---- drawn lines: river, road, wall
+S.lMode = 'river'; S.lW = 6; S.lpts = []; S.lFord = true;
+function linePanel() {
+  const modes = [['river', L('〰 نهر', '〰 River')], ['road', L('🛣 طريق', '🛣 Road')], ['wall', L('⛰ حيطة جبل', '⛰ Mountain wall')]];
+  return `<p class="hint">${L('اكبس نقاط ترسم الخط، وبعدين "خلّص". بيتكرر بالمراية لو التناظر شغال.', 'Tap points to draw the line, then "Done". It copies with the mirror when symmetry is on.')}</p>
+    <div class="row"><div class="seg">${modes.map(([v, l]) => `<button data-lm="${v}" class="${S.lMode === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="row"><label>${L('العرض', 'Width')}</label><input id="lW" type="range" min="2" max="20" value="${S.lW}"><span class="val">${S.lW}</span>${S.lMode === 'river' ? `<label class="chk"><input type="checkbox" id="lFord"${S.lFord ? ' checked' : ''}>${L('معدّية في النص', 'Crossing in the middle')}</label>` : ''}</div>
+    <div class="row"><button class="btn primary" data-lp="done"${S.lpts.length < 2 ? ' disabled' : ''}>${L('خلّص', 'Done')} (${S.lpts.length})</button><button class="btn" data-lp="undo">${L('رجّع نقطة', 'Undo point')}</button><button class="btn" data-lp="clear">${L('امسح', 'Clear')}</button></div>${symSeg()}`;
+}
+function kitLineDone() {
+  pushUndo();
+  const per = S.lpts.map(([x, y]) => symPoints(x, y)), copies = per[0].length;
+  for (let c = 0; c < copies; c++) kitLine(per.map(p => p[c]), S.lMode, S.lW);
+  S.lpts = []; kitFlag('line'); kitRepaint(); updatePanel();
+}
+function kitLine(pts, mode, w) {
+  const m = M, W = m.W, H = m.H, [low, , steep] = palIdx(S.pal), road = ROAD_TEX();
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.max(0, Math.floor(Math.min(...xs) - w - 2)), x1 = Math.min(W - 1, Math.ceil(Math.max(...xs) + w + 2)), y0 = Math.max(0, Math.floor(Math.min(...ys) - w - 2)), y1 = Math.min(H - 1, Math.ceil(Math.max(...ys) + w + 2));
+  const segD = (x, y) => { let best = 1e9; for (let i = 1; i < pts.length; i++) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i], vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1))); best = Math.min(best, Math.hypot(x - ax - vx * t, y - ay - vy * t)); } return best; };
+  let wl = 0;
+  if (mode === 'river') { let mn = 255; for (let i = 1; i < pts.length; i++) for (let t = 0; t <= 1; t += 0.1) mn = Math.min(mn, kitCell(m, pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t)); wl = Math.max(4, mn - 2); }
+  const bed = Math.max(0, wl - 6);
+  let mid = null;
+  if (mode === 'river' && S.lFord) { let tot = 0; const L2 = []; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); L2.push(l); tot += l; } let acc = 0; for (let i = 1; i < pts.length; i++) { if (acc + L2[i - 1] >= tot / 2) { const t = (tot / 2 - acc) / (L2[i - 1] || 1); mid = [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]; break; } acc += L2[i - 1]; } }
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const d = segD(x, y), k = x + W * y; if (d >= w) continue;
+    if (mode === 'river') { m.heights[k] = Math.round(Math.min(m.heights[k], bed + (m.heights[k] - bed) * (d / w) ** 2)); m.tex[k] = low; if (mid && Math.hypot(x - mid[0], y - mid[1]) < w * 1.1) m.heights[k] = Math.max(m.heights[k], wl + 2); }
+    else if (mode === 'road') { if (d < w / 2) m.tex[k] = road; }
+    else { m.heights[k] = Math.min(255, Math.round(m.heights[k] + 30 * (0.5 + 0.5 * Math.cos(Math.PI * d / w)))); if (d < w * 0.8) m.tex[k] = steep; }
+  }
+  if (mode === 'river') {
+    const n = pts.length, nrm = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; });
+    const ext = (i, s) => { const dx = pts[i][0] - pts[i + s][0], dy = pts[i][1] - pts[i + s][1], l = Math.hypot(dx, dy) || 1; return [pts[i][0] + dx / l * w * 0.5, pts[i][1] + dy / l * w * 0.5]; };
+    const P = pts.slice(); P[0] = ext(0, 1); P[n - 1] = ext(n - 1, -1);
+    const left = P.map((p, i) => [p[0] + nrm[i][0] * w * 0.9, p[1] + nrm[i][1] * w * 0.9]), right = P.map((p, i) => [p[0] - nrm[i][0] * w * 0.9, p[1] - nrm[i][1] * w * 0.9]).reverse();
+    m.polys = m.polys || []; const id = m.polys.reduce((q, p) => Math.max(q, p.id), 0) + 1, z = Math.round(wl * 0.625);
+    m.polys.push({ name: 'Water Area ' + id, layer: '', id, water: true, river: false, riverStart: 0, pts: left.concat(right).map(([x, y]) => { const [wx, wy] = gridToWorld(x, y); return [Math.round(wx), Math.round(wy), z]; }) });
+  }
+  m.texDirty = true;
+}
+
+// ---- tools, panels, input hooks
+TOOLS.splice(TOOLS.findIndex(t => t[0] === 'erase'), 0, ['stamp', L('قطع', 'Stamps')], ['line', L('خطوط', 'Lines')]);
+ICONS.stamp = '<rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M9 13V9a3 3 0 0 1 6 0v4M8 4h8"/>';
+ICONS.line = '<path d="M3 17c4-8 7 2 10-4s5-6 8-6"/><circle cx="3" cy="17" r="1.5"/><circle cx="21" cy="7" r="1.5"/>';
+EASY_TOOLS.push('stamp');
+const kitUpdatePanel0 = updatePanel;
+updatePanel = function () {
+  if (S.tool === 'stamp' || S.tool === 'line') { $('#panel').innerHTML = S.tool === 'stamp' ? stampPanel() : linePanel(); return; }
+  kitUpdatePanel0();
+  if (S.tool === 'paint') $('#panel').insertAdjacentHTML('afterbegin', `<div class="row"><div class="seg">${PAL_NAMES.map(([v, l]) => `<button data-pal="${v}" class="${S.pal === v ? 'on' : ''}">${l}</button>`).join('')}</div><button class="btn primary" data-autopaint>🖌 ${L('لوّن الخريطة كلها لوحدها', 'Paint the whole map by itself')}</button></div>`);
+};
+$('#panel').addEventListener('click', e => {
+  const st = e.target.closest('[data-st]'); if (st) { S.stamp = st.dataset.st; updatePanel(); return; }
+  const pl = e.target.closest('[data-pal]'); if (pl) { S.pal = pl.dataset.pal; try { localStorage.setItem('zhme.pal', S.pal); } catch (err) {} updatePanel(); return; }
+  if (e.target.closest('[data-autopaint]')) { pushUndo(); autoPaint(M, S.pal); kitFlag('autopaint'); kitRepaint(); toast(L('اتلوّنت الخريطة', 'Map painted')); return; }
+  const lm = e.target.closest('[data-lm]'); if (lm) { S.lMode = lm.dataset.lm; updatePanel(); return; }
+  const lp = e.target.closest('[data-lp]');
+  if (lp) { const a = lp.dataset.lp; if (a === 'undo') S.lpts.pop(); else if (a === 'clear') S.lpts = []; else if (a === 'done' && S.lpts.length >= 2) { kitLineDone(); return; } updatePanel(); draw(); }
+});
+$('#panel').addEventListener('input', e => {
+  const t = e.target, v = +t.value, show = () => { const s = t.parentElement.querySelector('.val'); if (s) s.textContent = t.id === 'stRot' ? v + '°' : v; };
+  if (t.id === 'stR') { S.stR = v; show(); } else if (t.id === 'stRot') { S.stRot = v; show(); } else if (t.id === 'lW') { S.lW = v; show(); }
+  else if (t.id === 'grpN') { S.grpN = v; show(); }
+});
+$('#panel').addEventListener('change', e => { if (e.target.id === 'lFord') S.lFord = e.target.checked; if (e.target.id === 'grpOwner') S.grpOwner = e.target.value; });
+
+// ---- groups of units
+S.grpN = 1; S.grpOwner = '';
+const kitPlace0 = placeObject;
+placeObject = function (gx, gy) {
+  const name = S.objName === '__custom' ? S.customObj.trim() : S.objName;
+  if (!name || /^Player_\d_Start$/.test(name) || S.grpN <= 1) { const before = M.objects.length; kitPlace0(gx, gy); kitOwner(before); return; }
+  const n = S.grpN, cols = Math.ceil(Math.sqrt(n)), sp = 2.4, before = M.objects.length;
+  for (let k = 0; k < n; k++) kitPlace0(gx + (k % cols - (cols - 1) / 2) * sp, gy + (Math.floor(k / cols) - (Math.ceil(n / cols) - 1) / 2) * sp);
+  kitOwner(before); kitFlag('group');
+};
+function kitOwner(from) { if (!S.grpOwner) return; for (let i = from; i < M.objects.length; i++) { const o = M.objects[i]; if (o.name.startsWith('*')) continue; const e = o.dict.find(d => d[0] === 'originalOwner'); if (e) e[2] = S.grpOwner; } }
+const kitFavRow0 = favRow;
+favRow = function () {
+  const base = kitFavRow0(), name = S.objName === '__custom' ? S.customObj.trim() : S.objName;
+  if (!name || /^Player_\d_Start$/.test(name)) return base;
+  const teams = teamNames();
+  return base + `<div class="row"><label>${L('العدد', 'Count')}</label><input id="grpN" type="range" min="1" max="12" value="${S.grpN}"><span class="val">${S.grpN}</span></div>
+    <div class="row"><label>${L('تبع', 'Owner')}</label><select class="search" id="grpOwner"><option value="">${L('محايد (افتراضي)', 'Neutral (default)')}</option>${teams.filter(t => t !== 'team').map(t => `<option${S.grpOwner === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
+};
+
+// ---- extra drawing: highlighted path / area, line preview
+S.hiPath = ''; S.hiArea = '';
+const kitDraw0 = drawKit;
+drawKit = function (ctx) {
+  kitDraw0(ctx);
+  if (S.tool === 'line' && S.lpts.length) {
+    ctx.strokeStyle = S.lMode === 'river' ? '#6fb7ff' : S.lMode === 'road' ? '#c9c9c9' : '#b08850'; ctx.lineWidth = Math.max(3, S.lW * view.s * 0.8); ctx.globalAlpha = 0.6; ctx.beginPath();
+    S.lpts.forEach(([x, y], i) => { const [sx, sy] = toScreen(x, y); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  if (S.hiPath) {
+    const objs = M.objects.filter(o => dictGet(o, 'waypointPathLabel1') === S.hiPath);
+    ctx.fillStyle = '#ff4fd8'; ctx.strokeStyle = '#ff4fd8'; ctx.lineWidth = 3;
+    const byId = new Map(objs.map(o => [dictGet(o, 'waypointID'), o]));
+    for (const [a, c] of M.waypointLinks || []) { const p = byId.get(a), q = byId.get(c); if (!p || !q) continue; const [x1, y1] = toScreen(p.x / 10 + M.border, p.y / 10 + M.border), [x2, y2] = toScreen(q.x / 10 + M.border, q.y / 10 + M.border); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+    for (const o of objs) { const [sx, sy] = toScreen(o.x / 10 + M.border, o.y / 10 + M.border); ctx.beginPath(); ctx.arc(sx, sy, 5, 0, 7); ctx.fill(); }
+  }
+  if (S.hiArea) {
+    const p = (M.polys || []).find(q => q.name === S.hiArea);
+    if (p) { ctx.fillStyle = 'rgba(255,79,216,.25)'; ctx.strokeStyle = '#ff4fd8'; ctx.lineWidth = 2; ctx.beginPath(); p.pts.forEach(([x, y], i) => { const [sx, sy] = toScreen(x / 10 + M.border, y / 10 + M.border); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  }
+};
+
+// ---- paths & areas manager
+function kitLabels() { const out = new Map(); for (const o of M.objects) { const l = dictGet(o, 'waypointPathLabel1'); if (l) out.set(l, (out.get(l) || 0) + 1); } return [...out.entries()].sort((a, b) => a[0].localeCompare(b[0])); }
+const kitAreas = () => (M.polys || []).filter(p => !p.water);
+const kitIds = label => M.objects.filter(o => dictGet(o, 'waypointPathLabel1') === label).map(o => dictGet(o, 'waypointID'));
+const kitCleanName = s => (s || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 30);
+function pathsSheet() {
+  const labels = kitLabels(), areas = kitAreas(), ai = l => /^(Center|Flank|Backdoor)\d$/.test(l);
+  $('#pathsBody').innerHTML = `<p class="hint">${L('👁 يوريك المسار أو المنطقة بلون بمبي على الخريطة. المسارات اللي اسمها Center/Flank/Backdoor + رقم هي طرق الكمبيوتر. مسار جديد: أداة "أوامر" ← "مسار بس".', '👁 shows the path or area in pink on the map. Paths named Center/Flank/Backdoor + number are the computer\'s roads. New path: "Orders" tool → "Path only".')}</p>
+    <h3>${L('المسارات', 'Paths')} (${labels.length})</h3>${labels.map(([l, n]) => `<div class="scline"><b dir="ltr" style="flex:1">${esc(l)}</b><small>${n} ${L('نقط', 'points')}${ai(l) ? ' · 🤖' : ''}</small>
+      <button class="btn" data-pv="show:${esc(l)}">👁</button><button class="btn" data-pv="ren:${esc(l)}">✏</button><button class="btn" data-pv="rev:${esc(l)}">🔄</button><button class="btn" data-pv="loop:${esc(l)}">⭕</button><button class="btn" data-pv="del:${esc(l)}" style="color:var(--danger)">🗑</button></div>`).join('') || `<p class="hint">${L('مفيش مسارات لسه.', 'No paths yet.')}</p>`}
+    <h3>${L('المناطق', 'Areas')} (${areas.length})</h3>${areas.map(p => `<div class="scline"><b dir="ltr" style="flex:1">${esc(p.name)}</b><button class="btn" data-av="show:${esc(p.name)}">👁</button><button class="btn" data-av="ren:${esc(p.name)}">✏</button><button class="btn" data-av="del:${esc(p.name)}" style="color:var(--danger)">🗑</button></div>`).join('') || `<p class="hint">${L('مفيش مناطق لسه.', 'No areas yet.')}</p>`}
+    <div class="row"><label>${L('منطقة جديدة عند آخر مكان كبسته، نص قطرها', 'New area at the last tapped place, radius')}</label><input id="aR" type="number" value="15" min="3" max="80" style="width:70px" dir="ltr"><button class="btn primary" id="aNew">➕</button></div>
+    <div class="actions"><button class="btn" id="pvClear">${L('شيل التلوين', 'Clear highlight')}</button><button class="btn" data-close>${L('إغلاق', 'Close')}</button></div>`;
+}
+function kitPathAct(op, l) {
+  if (op === 'show') { S.hiPath = l; S.hiArea = ''; $('#sheetPaths').hidden = true; draw(); return; }
+  if (op === 'ren') {
+    const n = kitCleanName(prompt(L('الاسم الجديد (حروف إنجليزي وأرقام):', 'New name (English letters and digits):'), l)); if (!n || n === l) return;
+    if (kitLabels().some(([x]) => x === n)) { toast(L('الاسم موجود', 'Name already used')); return; }
+    pushUndo(); for (const o of M.objects) { const e = o.dict.find(d => d[0] === 'waypointPathLabel1'); if (e && e[2] === l) e[2] = n; }
+  } else if (op === 'rev') { pushUndo(); const ids = new Set(kitIds(l)); M.waypointLinks = (M.waypointLinks || []).map(([a, c]) => ids.has(a) && ids.has(c) ? [c, a] : [a, c]); }
+  else if (op === 'loop') {
+    pushUndo(); const ids = kitIds(l), set = new Set(ids), links = (M.waypointLinks || []).filter(([a, c]) => set.has(a) && set.has(c));
+    const from = new Set(links.map(x => x[0])), to = new Set(links.map(x => x[1])), head = ids.find(i => !to.has(i)), tail = ids.find(i => !from.has(i));
+    if (head != null && tail != null && head !== tail) { M.waypointLinks.push([tail, head]); toast(L('بقى لفة', 'Now a loop')); }
+    else { const cyc = links.find(([a, c]) => { const ix = ids.indexOf(a), jx = ids.indexOf(c); return ix > jx; }); if (cyc) { M.waypointLinks = M.waypointLinks.filter(x => x !== cyc); toast(L('اللفة اتشالت', 'Loop removed')); } }
+  } else if (op === 'del') { if (!confirm(L('تمسح المسار ', 'Delete path ') + l + '?')) return; pushUndo(); kitRemovePath(M, x => x === l); if (S.hiPath === l) S.hiPath = ''; }
+  gen++; kitFlag('paths'); draftSave(); draw(); pathsSheet();
+}
+function kitAreaAct(op, n) {
+  const p = kitAreas().find(q => q.name === n); if (!p) return;
+  if (op === 'show') { S.hiArea = n; S.hiPath = ''; $('#sheetPaths').hidden = true; draw(); return; }
+  if (op === 'ren') { const nn = kitCleanName(prompt(L('الاسم الجديد:', 'New name:'), n)); if (!nn || nn === n) return; if ((M.polys || []).some(q => q.name === nn)) { toast(L('الاسم موجود', 'Name already used')); return; } pushUndo(); p.name = nn; }
+  else if (op === 'del') { if (!confirm(L('تمسح المنطقة ', 'Delete area ') + n + '?')) return; pushUndo(); M.polys = M.polys.filter(q => q !== p); }
+  gen++; draftSave(); draw(); pathsSheet();
+}
+// path tool: "path only" (a named path without an order)
+const kitPathPanel0 = pathPanel;
+pathPanel = function () { return kitPathPanel0().replace(`<button data-po="patrol"`, `<button data-po="none" class="${S.pOrder === 'none' ? 'on' : ''}">${L('مسار بس', 'Path only')}</button><button data-po="patrol"`); };
+const kitMakeOrder0 = makeOrder;
+makeOrder = function () {
+  if (S.pOrder !== 'none') { kitMakeOrder0(); return; }
+  const n = kitCleanName(prompt(L('اسم المسار (حروف إنجليزي وأرقام):', 'Path name (English letters and digits):'), 'Path' + (kitLabels().length + 1))); if (!n) return;
+  if (kitLabels().some(([x]) => x === n)) { toast(L('الاسم موجود', 'Name already used')); return; }
+  pushUndo(); kitAddPath(M, n, S.ppts.map(([gx, gy]) => gridToWorld(gx, gy))); S.ppts = []; gen++; kitFlag('paths'); draftSave(); updatePanel(); draw(); toast(L('اتعمل المسار ', 'Path made: ') + n);
+};
+
+// ---- rules: "when ... do ..."
+const WHENS = [['start', L('أول ما اللعبة تبدأ', 'The game starts'), []], ['time', L('يعدّي وقت', 'Time passes'), ['sec']], ['unitDead', L('وحدة معينة تموت', 'A unit is destroyed'), ['unit']],
+  ['teamDead', L('فريق يتمسح', 'A team is wiped out'), ['team']], ['enters', L('لاعب يدخل منطقة', 'A player enters an area'), ['player', 'area']], ['unitEnters', L('وحدة معينة توصل منطقة', 'A unit reaches an area'), ['unit', 'area']],
+  ['noBuildings', L('لاعب مالوش مباني', 'A player has no buildings'), ['player']], ['counter', L('عداد يوصل رقم', 'A counter reaches a number'), ['counter', 'value']], ['money', L('لاعب معاه فلوس', 'A player has money'), ['player', 'value']]];
+const DOS = [['win', L('🏆 كسبان', '🏆 Win'), []], ['lose', L('💀 خسران', '💀 Lose'), []], ['msg', L('💬 رسالة', '💬 Message'), ['text']], ['spawn', L('🪖 تطلع وحدات', '🪖 Spawn units'), ['unitType', 'count', 'player', 'pt', 'hunt']],
+  ['money', L('💰 فلوس', '💰 Money'), ['player', 'value']], ['reveal', L('👁 اكشف الخريطة', '👁 Reveal the map'), ['player']], ['camera', L('🎥 الكاميرا تروح', '🎥 Camera goes to'), ['pt']],
+  ['order', L('🧭 أمر لفريق', '🧭 Team order'), ['team', 'path', 'how']], ['count', L('➕ زوّد عداد', '➕ Counter +1'), ['counter']], ['enable', L('▶ شغّل قاعدة', '▶ Turn on a rule'), ['rule']]];
+const RULE_GROUP = 'ZHME Rules';
+function kitDefaults(kind, list) {
+  const t = list.find(x => x[0] === kind), o = { k: kind }, d = { player: 1, counter: 'C1', value: 1000, sec: 60, count: 3, unitType: 'GLAInfantryRebel', how: 'move', text: '' };
+  for (const f of t ? t[2] : []) { if (f === 'team') o.team = (kitTeams()[0] || [''])[0]; else if (d[f] !== undefined) o[f] = d[f]; }
+  return o;
+}
+function kitRules() {
+  const side = M.S && M.S.sides[0], g = side && side.items.find(x => x.group === RULE_GROUP), out = [];
+  for (const sc of (g && g.scripts) || []) if ((sc.comment || '').startsWith('ZHMERULE:')) { try { out.push(JSON.parse(sc.comment.slice(9))); } catch (e) {} }
+  return out;
+}
+function kitFieldLabel(f) { return { sec: L('ثواني', 'Seconds'), unit: L('الوحدة', 'Unit'), team: L('الفريق', 'Team'), player: L('اللاعب', 'Player'), area: L('المنطقة', 'Area'), counter: L('العداد', 'Counter'), value: L('الرقم', 'Number'), text: L('النص', 'Text'), unitType: L('نوع الوحدة', 'Unit type'), count: L('العدد', 'Count'), pt: L('المكان', 'Place'), hunt: L('تهاجم', 'Attack'), path: L('المسار', 'Path'), how: L('الأمر', 'Order'), rule: L('القاعدة', 'Rule') }[f] || f; }
+function kitRuleText(r) {
+  const w = WHENS.find(x => x[0] === r.when.k), part = (o, fs) => fs.map(f => f === 'pt' ? (o.pt ? '📍' : '') : f === 'hunt' ? (o.hunt ? '⚔' : '') : o[f] != null && o[f] !== '' ? (f === 'player' ? L('لاعب ', 'P') + o[f] : o[f]) : '').filter(Boolean).join(' ');
+  return `${L('لما', 'When')} ${w ? w[1] : '?'} ${part(r.when, w ? w[2] : [])} ← ${r.dos.map(d => { const t = DOS.find(x => x[0] === d.k); return (t ? t[1] : '?') + ' ' + part(d, t ? t[2] : []); }).join(' + ') || '…'}${r.repeat ? ' 🔁' : ''}${r.off ? ' ⏸' : ''}`;
+}
+S.rule = null;
+function rulesSheet() {
+  const rules = kitRules();
+  if (!S.rule) {
+    $('#rulesBody').innerHTML = `<p class="hint">${L('كل قاعدة: "لما يحصل كذا ← اعمل كذا". بتتحول لسكربتات عادية بتشتغل في اللعب ضد الكمبيوتر. تقدر تربط القواعد: قاعدة تشغّل قاعدة.', 'Each rule: "when this happens → do that". They become ordinary scripts that run in games against the computer. Chain them: a rule can turn on another.')}</p>
+      ${rules.map(r => `<div class="scline"><span style="flex:1">#${r.id} ${esc(kitRuleText(r))}</span><button class="btn" data-rv="edit:${r.id}">✏</button><button class="btn" data-rv="dup:${r.id}">⧉</button><button class="btn" data-rv="del:${r.id}" style="color:var(--danger)">🗑</button></div>`).join('') || `<p class="hint">${L('مفيش قواعد لسه.', 'No rules yet.')}</p>`}
+      <div class="actions"><button class="btn primary" data-rv="new">+ ${L('قاعدة جديدة', 'New rule')}</button><button class="btn" data-close>${L('إغلاق', 'Close')}</button></div>`;
+    return;
+  }
+  const r = S.rule, units = kitUnits(), teams = kitTeams(), areas = kitAreas().map(p => p.name), paths = kitLabels().map(x => x[0]);
+  const tapTxt = focus3d ? `${focus3d[0]},${focus3d[1]}` : L('اكبس على الخريطة الأول', 'tap the map first');
+  const field = (o, f, key) => {
+    const id = `data-rf="${key}:${f}"`, v = o[f];
+    if (f === 'sec' || f === 'value' || f === 'count') return `<input type="number" ${id} value="${v ?? (f === 'count' ? 3 : f === 'sec' ? 60 : 1000)}" style="width:90px" dir="ltr">`;
+    if (f === 'text') return `<input class="search" ${id} value="${esc(v || '')}" dir="auto">`;
+    if (f === 'counter') return `<input class="search" ${id} value="${esc(v || 'C1')}" style="width:90px" dir="ltr">`;
+    if (f === 'player') return `<select class="search" ${id}>${[1, 2, 3, 4, 5, 6, 7, 8].map(i => `<option value="${i}"${+(v || 1) === i ? ' selected' : ''}>${L('لاعب ', 'Player ')}${i}</option>`).join('')}</select>`;
+    if (f === 'unit') return `<select class="search" ${id}><option value="">—</option>${units.map(([i, l]) => `<option value="${i}"${v != null && (dictGet(M.objects[i], 'objectName') || '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    if (f === 'team') return `<select class="search" ${id}>${teams.map(([t, l]) => `<option value="${esc(t)}"${v === t ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    if (f === 'area') return `<select class="search" ${id}><option value="">—</option><option value="__new">➕ ${L('منطقة جديدة هنا', 'New area here')} (${tapTxt})</option>${areas.map(a => `<option${v === a ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>`;
+    if (f === 'path') return `<select class="search" ${id}><option value="">—</option>${paths.map(a => `<option${v === a ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>`;
+    if (f === 'unitType') return `<input class="search" ${id} value="${esc(v || 'GLAInfantryRebel')}" list="kitUnitTypes" dir="ltr">`;
+    if (f === 'how') return `<select class="search" ${id}><option value="move"${v !== 'hunt' ? ' selected' : ''}>${L('يمشي على المسار', 'Walk the path')}</option><option value="hunt"${v === 'hunt' ? ' selected' : ''}>${L('يهاجم', 'Attack')}</option></select>`;
+    if (f === 'hunt') return `<input type="checkbox" ${id}${v ? ' checked' : ''}>`;
+    if (f === 'pt') return `<button class="btn" ${id}>📍 ${o.pt ? `${Math.round(o.pt[0] / 10)},${Math.round(o.pt[1] / 10)}` : L('استخدم آخر مكان كبسته', 'Use the last tapped place')}</button>`;
+    if (f === 'rule') return `<select class="search" ${id}><option value="">—</option>${rules.filter(x => x.id !== r.id).map(x => `<option value="${x.id}"${+v === x.id ? ' selected' : ''}>#${x.id}</option>`).join('')}</select>`;
+    return '';
+  };
+  const w = WHENS.find(x => x[0] === r.when.k) || WHENS[0];
+  $('#rulesBody').innerHTML = `<h3>${L('لما', 'When')}</h3><div class="row"><select class="search" data-rk="when">${WHENS.map(([k, l]) => `<option value="${k}"${r.when.k === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    ${w[2].map(f => `<div class="row"><label>${kitFieldLabel(f)}</label>${field(r.when, f, 'w')}</div>`).join('')}
+    <h3>${L('اعمل', 'Do')}</h3>${r.dos.map((d, i) => { const t = DOS.find(x => x[0] === d.k) || DOS[0]; return `<div class="orblk"><div class="row"><select class="search" data-rk="do:${i}">${DOS.map(([k, l]) => `<option value="${k}"${d.k === k ? ' selected' : ''}>${l}</option>`).join('')}</select><button class="x" data-rv="rmdo:${i}">×</button></div>${t[2].map(f => `<div class="row"><label>${kitFieldLabel(f)}</label>${field(d, f, 'd' + i)}</div>`).join('')}</div>`; }).join('')}
+    <button class="btn" data-rv="adddo">+ ${L('حاجة كمان', 'One more thing')}</button>
+    <div class="row"><label class="chk"><input type="checkbox" data-rf="r:repeat"${r.repeat ? ' checked' : ''}>${L('تتكرر', 'Repeats')}</label><label class="chk"><input type="checkbox" data-rf="r:off"${r.off ? ' checked' : ''}>${L('تبدأ مقفولة (قاعدة تانية تشغّلها)', 'Starts off (another rule turns it on)')}</label></div>
+    <datalist id="kitUnitTypes">${WAVE_UNITS.concat(CATALOG.filter(c => c[1] === 'VEHICLE' || c[1] === 'INFANTRY').map(c => c[0]).slice(0, 300)).map(n => `<option value="${n}">`).join('')}</datalist>
+    <div class="actions"><button class="btn primary" data-rv="save">${L('حفظ القاعدة', 'Save rule')}</button><button class="btn" data-rv="cancel">${L('رجوع', 'Back')}</button></div>`;
+}
+function kitCompileRules(rules) {
+  const sc = [], P = 'ZHME_R', pl = n => 'player' + ((+n || 1) - 1);
+  M.objects = M.objects.filter(o => !/^ZHME_R\d+_Cam$/.test(dictGet(o, 'waypointName') || ''));
+  for (const r of rules) {
+    const name = 'ZHME Rule ' + r.id, w = r.when, acts = [], conds = [];
+    if (w.k === 'start') conds.push(['CONDITION_TRUE']);
+    else if (w.k === 'time') { sc.push(kScript(name + ' timer', !r.off, [['CONDITION_TRUE']], [['SET_MILLISECOND_TIMER', [kP(4, P + r.id + 'T'), kP(1, +w.sec || 60)]]])); conds.push(['TIMER_EXPIRED', [kP(4, P + r.id + 'T')]]); if (r.repeat) acts.push(['SET_MILLISECOND_TIMER', [kP(4, P + r.id + 'T'), kP(1, +w.sec || 60)]]); }
+    else if (w.k === 'unitDead') conds.push(['NAMED_DESTROYED', [kP(14, w.unit || '')]]);
+    else if (w.k === 'teamDead') conds.push(['TEAM_DESTROYED', [kP(3, w.team || '')]]);
+    else if (w.k === 'enters') conds.push(['SKIRMISH_PLAYER_HAS_UNITS_IN_AREA', [kP(11, pl(w.player)), kP(9, w.area || '')]]);
+    else if (w.k === 'unitEnters') conds.push(['NAMED_INSIDE_AREA', [kP(14, w.unit || ''), kP(9, w.area || '')]]);
+    else if (w.k === 'noBuildings') conds.push(['PLAYER_HAS_N_OR_FEWER_BUILDINGS', [kP(11, pl(w.player)), kP(0, 0)]]);
+    else if (w.k === 'counter') conds.push(['COUNTER', [kP(4, w.counter || 'C1'), kP(6, 3), kP(0, +w.value || 0)]]);
+    else if (w.k === 'money') conds.push(['PLAYER_HAS_CREDITS', [kP(0, +w.value || 0), kP(6, 3), kP(11, pl(w.player))]]);
+    for (const d of r.dos) {
+      if (d.k === 'win') acts.push(['VICTORY']); else if (d.k === 'lose') acts.push(['DEFEAT']);
+      else if (d.k === 'msg') acts.push(['SHOW_MILITARY_CAPTION', [kP(10, d.text || ''), kP(0, 6000)]]);
+      else if (d.k === 'spawn' && d.pt) { const team = 'team' + pl(d.player), z = kitGroundZ(M, d.pt[0], d.pt[1]), n = Math.max(1, Math.min(20, +d.count || 1)); for (let k = 0; k < n; k++) { const a = k * 2.4, rr = 12 + 6 * k; acts.push(['CREATE_OBJECT', [kP(15, d.unitType || 'GLAInfantryRebel'), kP(3, team), { t: 16, c: [d.pt[0] + rr * Math.cos(a), d.pt[1] + rr * Math.sin(a), z] }, kP(17, 0)]]); } if (d.hunt) acts.push(['TEAM_HUNT', [kP(3, team)]]); }
+      else if (d.k === 'money') acts.push(['PLAYER_GIVE_MONEY', [kP(11, pl(d.player)), kP(0, +d.value || 0)]]);
+      else if (d.k === 'reveal') acts.push(['MAP_REVEAL_ALL', [kP(11, pl(d.player))]]);
+      else if (d.k === 'camera' && d.pt) { const wpn = P + r.id + '_Cam'; if (!M.objects.some(o => dictGet(o, 'waypointName') === wpn)) M.objects.push(makeWaypoint(M, wpn, d.pt[0], d.pt[1])); acts.push(['MOVE_CAMERA_TO', [kP(7, wpn), kP(1, 2), kP(1, 0), kP(1, 0.5), kP(1, 0.5)]]); }
+      else if (d.k === 'order' && d.team) acts.push(d.how === 'hunt' || !d.path ? ['TEAM_HUNT', [kP(3, d.team)]] : ['TEAM_FOLLOW_WAYPOINTS', [kP(3, d.team), kP(24, d.path), kP(8, 1)]]);
+      else if (d.k === 'count') acts.push(['INCREMENT_COUNTER', [kP(0, 1), kP(4, d.counter || 'C1')]]);
+      else if (d.k === 'enable' && d.rule) { acts.push(['ENABLE_SCRIPT', [kP(2, 'ZHME Rule ' + d.rule)]]); const tr = rules.find(x => String(x.id) === String(d.rule)); if (tr && tr.when.k === 'time') acts.push(['ENABLE_SCRIPT', [kP(2, 'ZHME Rule ' + d.rule + ' timer')]]); }
+    }
+    const s = kScript(name, !r.off, conds, acts, !r.repeat, r.repeat ? 1 : 0);
+    s.comment = 'ZHMERULE:' + JSON.stringify(r); sc.push(s);
+  }
+  if (sc.length) kitSetGroup(M, RULE_GROUP, sc); else if (M.S) M.S.sides[0].items = M.S.sides[0].items.filter(x => x.group !== RULE_GROUP);
+  kitEnsureChunks(M); gen++; draftSave(); draw();
+}
+function kitRuleField(key, f, el) {
+  const r = S.rule, o = key === 'w' ? r.when : key === 'r' ? r : r.dos[+key.slice(1)];
+  if (f === 'repeat' || f === 'off' || f === 'hunt') { o[f] = el.checked; return; }
+  if (f === 'player' || f === 'sec' || f === 'value' || f === 'count') { o[f] = +el.value; return; }
+  if (f === 'pt') { if (!focus3d) { toast(L('اكبس على مكان بالخريطة الأول', 'Tap a place on the map first')); return; } o.pt = gridToWorld(focus3d[0], focus3d[1]); rulesSheet(); return; }
+  if (f === 'unit') { o.unit = el.value === '' ? '' : kitNameUnit(+el.value, 'ZHME_Unit'); return; }
+  if (f === 'area' && el.value === '__new') { if (!focus3d) { toast(L('اكبس على مكان بالخريطة الأول', 'Tap a place on the map first')); el.value = ''; return; } let n = 1; while ((M.polys || []).some(p => p.name === 'ZHME_Area' + n)) n++; const [wx, wy] = gridToWorld(focus3d[0], focus3d[1]); kitArea(M, 'ZHME_Area' + n, wx, wy, 150); o.area = 'ZHME_Area' + n; rulesSheet(); return; }
+  o[f] = f === 'counter' || f === 'path' ? kitCleanName(el.value) : el.value;
+}
+
+// ---- sheets + menu
+document.body.insertAdjacentHTML('beforeend', `<div class="sheet" id="sheetGen" hidden><div class="card"><h2>🎲 ${L('مولّد الخرايط', 'Map generator')}</h2><div id="genBody"></div></div></div>
+  <div class="sheet" id="sheetPaths" hidden><div class="card"><h2>🧭 ${L('المسارات والمناطق', 'Paths and areas')}</h2><div id="pathsBody"></div></div></div>
+  <div class="sheet" id="sheetRules" hidden><div class="card wide"><h2>🧱 ${L('قواعد اللعبة', 'Game rules')}</h2><div id="rulesBody"></div></div></div>`);
+$('#sheetGen').addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) { $('#sheetGen').hidden = true; return; }
+  const g = S.gen, p = e.target.closest('[data-gp]'), l = e.target.closest('[data-gl]'), c = e.target.closest('[data-gc]');
+  if (p) g.players = +p.dataset.gp; else if (l) g.layout = l.dataset.gl; else if (c) { g.pal = c.dataset.gc; if (g.pal === 'snow') g.snow = true; }
+  else if (e.target.id === 'gDice') { g.seed = Math.floor(Math.random() * 99999) + 1; genSheet(); genMake(); return; }
+  else if (e.target.id === 'gMake') { genMake(); return; } else return;
+  genSheet();
+});
+$('#sheetGen').addEventListener('input', e => { const t = e.target; if (t.dataset.gs) { S.gen[t.dataset.gs] = +t.value; t.parentElement.querySelector('.val').textContent = t.value; } });
+$('#sheetGen').addEventListener('change', e => { const t = e.target; if (t.id === 'gSize') S.gen.size = +t.value; if (t.id === 'gSeed') S.gen.seed = Math.max(1, parseInt(t.value, 10) || 1); if (t.id === 'gSnow') S.gen.snow = t.checked; });
+$('#sheetPaths').addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) { $('#sheetPaths').hidden = true; return; }
+  const pv = e.target.closest('[data-pv]'), av = e.target.closest('[data-av]');
+  if (pv) { const [op, ...rest] = pv.dataset.pv.split(':'); kitPathAct(op, rest.join(':')); return; }
+  if (av) { const [op, ...rest] = av.dataset.av.split(':'); kitAreaAct(op, rest.join(':')); return; }
+  if (e.target.id === 'pvClear') { S.hiPath = S.hiArea = ''; draw(); return; }
+  if (e.target.id === 'aNew') {
+    if (!focus3d) { toast(L('اكبس على مكان بالخريطة الأول', 'Tap a place on the map first')); return; }
+    pushUndo(); let n = 1; while ((M.polys || []).some(p => p.name === 'ZHME_Area' + n)) n++; const [wx, wy] = gridToWorld(focus3d[0], focus3d[1]);
+    kitArea(M, 'ZHME_Area' + n, wx, wy, Math.max(30, (+$('#aR').value || 15) * 10)); gen++; draftSave(); draw(); pathsSheet();
+  }
+});
+$('#sheetRules').addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) { $('#sheetRules').hidden = true; return; }
+  const rf = e.target.closest('[data-rf]'); if (rf && rf.tagName === 'BUTTON') { const [k, f] = rf.dataset.rf.split(':'); kitRuleField(k, f, rf); return; }
+  const rv = e.target.closest('[data-rv]'); if (!rv) return;
+  const [op, arg] = rv.dataset.rv.split(':'), rules = kitRules();
+  if (op === 'new') { const id = rules.reduce((a, r) => Math.max(a, r.id), 0) + 1; S.rule = { id, when: kitDefaults('start', WHENS), dos: [kitDefaults('msg', DOS)], repeat: false, off: false }; }
+  else if (op === 'edit') S.rule = JSON.parse(JSON.stringify(rules.find(r => r.id === +arg)));
+  else if (op === 'dup') { const src = rules.find(r => r.id === +arg); const c = JSON.parse(JSON.stringify(src)); c.id = rules.reduce((a, r) => Math.max(a, r.id), 0) + 1; pushUndo(); kitCompileRules(rules.concat([c])); }
+  else if (op === 'del') { if (!confirm(L('تمسح القاعدة؟', 'Delete the rule?'))) return; pushUndo(); kitCompileRules(rules.filter(r => r.id !== +arg)); }
+  else if (op === 'adddo') S.rule.dos.push(kitDefaults('msg', DOS));
+  else if (op === 'rmdo') S.rule.dos.splice(+arg, 1);
+  else if (op === 'cancel') S.rule = null;
+  else if (op === 'save') {
+    const r = S.rule, bad = r.dos.find(d => (d.k === 'spawn' || d.k === 'camera') && !d.pt) || ((r.when.k === 'unitDead' || r.when.k === 'unitEnters') && !r.when.unit) || ((r.when.k === 'enters' || r.when.k === 'unitEnters') && !r.when.area);
+    if (bad) { toast(L('كمّل الخانات الفاضية (وحدة / منطقة / مكان)', 'Fill the empty boxes (unit / area / place)')); return; }
+    pushUndo(); const others = rules.filter(x => x.id !== r.id); kitCompileRules(others.concat([r]).sort((a, b) => a.id - b.id)); S.rule = null; kitFlag('rules'); toast(L('اتحفظت القاعدة', 'Rule saved'));
+  }
+  rulesSheet();
+});
+$('#sheetRules').addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.rk) { const [k, i] = t.dataset.rk.split(':'); if (k === 'when') S.rule.when = kitDefaults(t.value, WHENS); else S.rule.dos[+i] = kitDefaults(t.value, DOS); rulesSheet(); return; }
+  if (t.dataset.rf && t.tagName !== 'BUTTON') { const [k, f] = t.dataset.rf.split(':'); kitRuleField(k, f, t); }
+});
+(function kitMenu2() {
+  $('#mMission').insertAdjacentHTML('beforebegin', `<button class="btn primary" id="mGen">🎲 ${L('مولّد خرايط', 'Map generator')}</button><button class="btn" id="mRules">🧱 ${L('قواعد (لما ... اعمل ...)', 'Rules (when ... do ...)')}</button><button class="btn" id="mPaths">🧭 ${L('المسارات والمناطق', 'Paths and areas')}</button><button class="btn" id="mSnow"></button>`);
+  const snowTxt = () => $('#mSnow').textContent = M && M.weather === 1 ? L('❄️ تلج: شغّال', '❄️ Snow: on') : L('❄️ تلج: مطفي', '❄️ Snow: off');
+  $('#mGen').onclick = () => { S.genOk = false; genSheet(); openSheet('#sheetGen'); };
+  $('#mRules').onclick = () => { S.rule = null; rulesSheet(); openSheet('#sheetRules'); };
+  $('#mPaths').onclick = () => { pathsSheet(); openSheet('#sheetPaths'); };
+  $('#mSnow').onclick = () => { pushUndo(); M.weather = M.weather === 1 ? 0 : 1; gen++; draftSave(); snowTxt(); kitFlag('snow'); toast(M.weather ? L('الخريطة بقت بتلج (التلج بيبان في اللعبة)', 'The map now snows (shows in the game)') : L('التلج اتشال', 'Snow off')); };
+  $('#bMenu').addEventListener('click', snowTxt);
+})();
+
+// ---- the course: three levels, lessons that check the map
+const kitPlay = m => { const b = m.border; let mn = 255, mx = 0; for (let y = b; y < m.H - b; y++) for (let x = b; x < m.W - b; x++) { const h = m.heights[x + m.W * y]; mn = Math.min(mn, h); mx = Math.max(mx, h); } return mx - mn; };
+const kitHasLabel = re => M.objects.some(o => re.test(dictGet(o, 'waypointPathLabel1') || ''));
+const COURSE = [
+  [L('مبتدئ', 'Beginner'), [
+    ['pan', L('تتحرك وتكبّر', 'Move and zoom'), L('إصبع واحد مع "تحريك" يحرك. إصبعين يكبّروا ويصغّروا. ⤢ يرجّع الخريطة كاملة.', 'One finger with "Pan" moves. Two fingers zoom. ⤢ shows the whole map.'), 'pan', null, 0],
+    ['hill', L('جبال ووديان', 'Hills and valleys'), L('"رفع" اعمل جبل عالي، و"خفض" احفر وادي، و"تنعيم" نعّم الحواف.', '"Raise" a tall hill, "Lower" a valley, "Smooth" the edges.'), 'raise', () => kitPlay(M) > 30, 1],
+    ['paint', L('لوّن الأرض', 'Paint the ground'), L('"دهان": لوّن بنوعين أرض على الأقل.', '"Paint": use at least two ground kinds.'), 'paint', () => distinctClasses() >= 2, 2],
+    ['starts', L('اللاعبين والفلوس', 'Players and money'), L('"كائنات" ← نقاط البداية: حط لاعب ١ و٢، وجنب كل واحد SupplyDock.', '"Objects" → start points: place players 1 and 2 and a SupplyDock by each.'), 'obj', () => kitStarts(M).length >= 2 && M.objects.filter(o => o.name === 'SupplyDock').length >= 2, 3],
+    ['mirror', L('الرسم بالمراية', 'Mirror painting'), L('شغّل "تناظر: دوران" وحط لاعب ١: لاعب ٢ هيتحط لوحده في الناحية التانية.', 'Turn on "Symmetry: rotate" and place player 1: player 2 appears on the other side.'), 'obj', () => { const s = kitStarts(M); return s.length >= 2 && Math.hypot(s[0].x + s[1].x - (M.W - 2 * M.border - 1) * 10, s[0].y + s[1].y - (M.H - 2 * M.border - 1) * 10) < 60; }, 4],
+    ['water', L('المية', 'Water'), L('"مي": اكبس نقاط حوالين البحيرة وبعدين "إنهاء".', '"Water": tap around the lake, then "Done".'), 'water', () => (M.polys || []).some(p => p.water), 5],
+  ]],
+  [L('متوسط', 'Intermediate'), [
+    ['gen', L('مولّد الخرايط', 'Map generator'), L('القائمة ← 🎲: اختار اللاعبين والإعدادات واكبس زهر لحد ما تعجبك.', 'Menu → 🎲: pick players and settings, roll until you like it.'), '#gen', () => kitFlags.gen, 1],
+    ['stamp', L('القطع الجاهزة', 'Stamps'), L('أداة "قطع": حط هضبة وبحيرة وقرية.', '"Stamps" tool: place a plateau, a lake and a village.'), 'stamp', () => kitFlags.stamp, 1],
+    ['line', L('نهر وطريق', 'River and road'), L('أداة "خطوط": ارسم نهر بمعدّية، وطريق يوصل القواعد.', '"Lines" tool: draw a river with a crossing and a road between the bases.'), 'line', () => kitFlags.line, 5],
+    ['autopaint', L('التلوين لوحده', 'Auto paint'), L('"دهان" ← اختار الألوان ← "لوّن الخريطة كلها لوحدها".', '"Paint" → pick the colours → "Paint the whole map by itself".'), 'paint', () => kitFlags.autopaint, 2],
+    ['ai', L('طرق الكمبيوتر', 'Computer paths'), L('القائمة ← 🤖 طرق الكمبيوتر. شوفها في 🧭.', 'Menu → 🤖 Computer paths. See them in 🧭.'), null, () => kitHasLabel(/^Center\d$/), 6],
+    ['check', L('افحص وصلّح', 'Check and fix'), L('القائمة ← تحقق من الخريطة، وكبس "صلّح" لحد ما كله ✓.', 'Menu → Check the map, tap "Fix" until all ✓.'), '#check', () => !kitChecks().some(x => x[1]), 9],
+  ]],
+  [L('محترف', 'Pro'), [
+    ['paths', L('المسارات والمناطق', 'Paths and areas'), L('"أوامر" ← "مسار بس": ارسم مسار وسمّيه. اعمل منطقة من 🧭.', '"Orders" → "Path only": draw and name a path. Make an area in 🧭.'), 'path', () => kitFlags.paths && kitAreas().length > 0, 7],
+    ['orders', L('أوامر الفرق', 'Team orders'), L('ارسم طريق وخلي فريق يعمل دورية عليه.', 'Draw a road and make a team patrol it.'), 'path', () => kitHasLabel(/^ZHME_Order\d+B$/), 7],
+    ['group', L('جيوش', 'Armies'), L('"كائنات": اختار دبابة، العدد ٥، وحطها مرة واحدة.', '"Objects": pick a tank, count 5, place them at once.'), 'obj', () => kitFlags.group, 3],
+    ['rules', L('القواعد', 'Rules'), L('🧱: "لما يعدّي ٦٠ ثانية ← تطلع وحدات تهاجم"، و"لما لاعب يدخل منطقة ← كسبان".', '🧱: "after 60 s → spawn attacking units", and "a player enters an area → win".'), '#rules', () => { const r = kitRules(); return r.length >= 2 && r.some(x => x.dos.some(d => d.k === 'win')); }, 8],
+    ['snow', L('الجو', 'Weather'), L('القائمة ← ❄️ تلج، ولوّن بألوان التلج.', 'Menu → ❄️ Snow, and paint with the snow colours.'), null, () => M.weather === 1, 2],
+    ['final', L('المشروع النهائي', 'Final project'), L('خريطة كاملة: ٢ لاعبين أو أكتر، طرق الكمبيوتر، قاعدة واحدة على الأقل، والفحص كله ✓. بعدين احفظ في اللعبة والعبها.', 'A full map: 2+ players, computer paths, at least one rule, all checks ✓. Then save to the game and play it.'), null, () => kitStarts(M).length >= 2 && kitHasLabel(/^Center\d$/) && kitRules().length >= 1 && !kitChecks().some(x => x[1]), 9],
+  ]],
+];
+let kitDone = {};
+try { kitDone = JSON.parse(localStorage.getItem('zhme.course') || '{}'); } catch (e) {}
+courseSheet = function () {
+  const all = COURSE.flatMap(l => l[1]), done = all.filter(x => kitDone[x[0]]).length;
+  $('#courseBody').innerHTML = `<div class="row"><b>${done}/${all.length}</b><div style="flex:1;height:8px;background:var(--line);border-radius:4px"><div style="width:${Math.round(done * 100 / all.length)}%;height:8px;background:var(--accent,#e3a72f);border-radius:4px"></div></div></div>
+    ${COURSE.map(([lvl, ls], li) => `<h3>${['🟢', '🟡', '🔴'][li]} ${lvl}</h3>` + ls.map(([id, t, body, tool], i) => { const old = LESSONS[ls[i][5] || 0][0]; return `<div class="row" style="align-items:flex-start;gap:10px;${kitDone[id] ? 'opacity:.75' : ''}">${old}<div style="flex:1"><b>${kitDone[id] ? '✅ ' : ''}${t}</b><p class="hint" style="margin:4px 0">${body}</p>${tool ? `<button class="btn" data-try="${tool}">${L('جرّب', 'Try')}</button>` : ''}<button class="btn" data-chk="${id}">${L('✓ اتأكد', '✓ Check')}</button></div></div>`; }).join('')).join('')}
+    <h3>${L('خرايط أمثلة', 'Example maps')}</h3><div class="actions">${[['desert', 2], ['mountains', 2], ['river', 2], ['islands', 4], ['city', 4]].map(([k, p]) => `<button class="btn" data-ex="${k}:${p}">${PRESETS.find(x => x[0] === k)[1]} · ${p}</button>`).join('')}</div>`;
+};
+$('#sheetCourse').addEventListener('click', e => {
+  const c = e.target.closest('[data-chk]');
+  if (c) {
+    const ls = COURSE.flatMap(l => l[1]).find(x => x[0] === c.dataset.chk), ok = !ls[4] || !!ls[4]();
+    if (ok) { kitDone[ls[0]] = 1; try { localStorage.setItem('zhme.course', JSON.stringify(kitDone)); } catch (err) {} toast(L('✅ تمام! الدرس خلص', '✅ Done! Lesson complete')); }
+    else toast(L('لسه، جرّب تاني: ', 'Not yet, try again: ') + ls[2]);
+    courseSheet(); return;
+  }
+  const t = e.target.closest('[data-try]');
+  if (t && t.dataset.try.startsWith('#')) {
+    e.stopImmediatePropagation(); $('#sheetCourse').hidden = true;
+    const k = t.dataset.try; if (k === '#gen') { genSheet(); openSheet('#sheetGen'); } else if (k === '#rules') { S.rule = null; rulesSheet(); openSheet('#sheetRules'); } else if (k === '#check') { showChecks(); openSheet('#sheetValid'); }
+  }
+}, true);
+// ---------- end easy map making, part 2 ----------
 
 prefsLoad(); buildTools(); fillNewForm();
 new ResizeObserver(() => { resize(); }).observe(cv);
