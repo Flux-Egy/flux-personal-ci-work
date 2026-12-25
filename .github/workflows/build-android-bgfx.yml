@@ -1,6 +1,9 @@
 name: Build Android (bgfx experimental)
 
 on:
+  push:
+    branches:
+      - 'antigravity/v2.0-bgfx-exp'
   workflow_dispatch:
     inputs:
       renderer:
@@ -18,10 +21,11 @@ concurrency:
 
 jobs:
   bgfx-stage1:
-    name: bgfx stage1 (${{ inputs.renderer }}, ${{ github.ref_name }})
+    name: bgfx stage1 (${{ inputs.renderer || 'vulkan' }}, ${{ github.ref_name }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
+      BGFX_RENDERER: ${{ inputs.renderer || 'vulkan' }}
       NDK_VERSION: "27.2.12479018"
       CMDLINE_TOOLS_VERSION: "13114758"
       CMDLINE_TOOLS_SHA1: "5fdcc763663eefb86a5b8879697aa6088b041e70"
@@ -150,12 +154,12 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: /home/runner/.cache/ccache
-          key: ccache-android-bgfx-${{ inputs.renderer }}-${{ github.run_id }}
+          key: ccache-android-bgfx-${{ env.BGFX_RENDERER }}-${{ github.run_id }}
           restore-keys: |
-            ccache-android-bgfx-${{ inputs.renderer }}-
+            ccache-android-bgfx-${{ env.BGFX_RENDERER }}-
             ccache-android-bgfx-
 
-      - name: Configure CMake (bgfx ${{ inputs.renderer }})
+      - name: Configure CMake (bgfx ${{ env.BGFX_RENDERER }})
         run: |
           set -euo pipefail
           mkdir -p logs
@@ -165,9 +169,9 @@ jobs:
           ccache --set-config=sloppiness=pch_defines,time_macros
           ccache --zero-stats
           cmake --preset android-vulkan \
-            -B build/android-bgfx-${{ inputs.renderer }} \
+            -B "build/android-bgfx-${BGFX_RENDERER}" \
             -DGGC_RENDER_BACKEND=bgfx \
-            -DGGC_BGFX_RENDERER=${{ inputs.renderer }} \
+            -DGGC_BGFX_RENDERER="${BGFX_RENDERER}" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DFETCHCONTENT_BASE_DIR=/opt/fetchcontent-src \
@@ -181,25 +185,25 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p logs
-          cmake --build build/android-bgfx-${{ inputs.renderer }} \
+          cmake --build "build/android-bgfx-${BGFX_RENDERER}" \
             --target bgfx bx bimg ggc_bgfx_shaders core_wwlib \
             -- -k 0 2>&1 | tee logs/build_bgfx_stage1.log
           ccache --show-stats
           echo "=== Generated shader headers ==="
-          find build/android-bgfx-${{ inputs.renderer }} -name '*.h' -path '*shader*' | sort | tee logs/shaders.txt
+          find "build/android-bgfx-${BGFX_RENDERER}" -name '*.h' -path '*shader*' | sort | tee logs/shaders.txt
           echo "Shader header count: $(wc -l < logs/shaders.txt)"
 
       - name: Collect logs
         if: always()
         run: |
           mkdir -p logs
-          cp build/android-bgfx-${{ inputs.renderer }}/vcpkg-manifest-install.log logs/ 2>/dev/null || true
+          cp "build/android-bgfx-${BGFX_RENDERER}/vcpkg-manifest-install.log" logs/ 2>/dev/null || true
 
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bgfx-stage1-logs-${{ inputs.renderer }}-${{ github.run_id }}
+          name: bgfx-stage1-logs-${{ env.BGFX_RENDERER }}-${{ github.run_id }}
           path: logs/
           if-no-files-found: warn
           retention-days: 7
@@ -216,4 +220,4 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: /home/runner/.cache/ccache
-          key: ccache-android-bgfx-${{ inputs.renderer }}-${{ github.run_id }}
+          key: ccache-android-bgfx-${{ env.BGFX_RENDERER }}-${{ github.run_id }}
