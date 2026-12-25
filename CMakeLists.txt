@@ -89,6 +89,9 @@ endif()
 
 include(cmake/config.cmake)
 
+# Must come after config.cmake (sets IS_VS6_BUILD) and before Core (selects backend sources).
+include(cmake/render-backend.cmake)
+
 # Must be set here, before any add_subdirectory, so that Core and GeneralsMD are compiled
 # with the same value. GameLogic declares m_frameLegacy/m_frameLegacyLast behind this macro,
 # so a target that disagrees about it disagrees about the class layout.

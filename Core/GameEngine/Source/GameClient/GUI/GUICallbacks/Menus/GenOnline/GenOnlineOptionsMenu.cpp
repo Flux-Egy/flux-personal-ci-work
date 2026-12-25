@@ -947,7 +947,22 @@ static void optionDisplayModeShow(Int mode)
 	{
 		Int width = 0;
 		Int height = 0;
+#if defined(__ANDROID__)
+		// GeneralsX @bugfix Flux Build 25/12/2026 Android defaults to "borderless" in GenOnlineSettings,
+		// so calling optionDesktopSize() here overwrote the launcher's saved resolution with display
+		// mode 0 (native screen size) whenever the Options menu opened. Show the active render size.
+		if (TheDisplay != nullptr)
+		{
+			width = TheDisplay->getWidth();
+			height = TheDisplay->getHeight();
+		}
+		else
+		{
+			optionDesktopSize(width, height);
+		}
+#else
 		optionDesktopSize(width, height);
+#endif
 		const Int ratio = optionAspectRatioOf(width, height);
 		if (aspect != nullptr)
 		{

@@ -264,6 +264,18 @@ Cflags: -I\${includedir}
   message(STATUS "DXVK source directory: ${DXVK_SOURCE_DIR}")
   message(STATUS "DXVK d3d8 library:     ${DXVK_D3D8_LIB}")
 
+elseif(ANDROID AND GGC_RENDER_BACKEND STREQUAL "bgfx")
+  # Experimental Android bgfx backend: only the DXVK native Win32/D3D8 shim headers are needed
+  # (CompatLib's d3d8lib INTERFACE). Skip Meson DXVK compilation, patches, and glslangValidator.
+  set(DXVK_LOCAL_FORK_DIR "${CMAKE_SOURCE_DIR}/references/fbraz3-dxvk")
+  if(NOT EXISTS "${DXVK_LOCAL_FORK_DIR}/include/native/windows/windows_base.h")
+    message(FATAL_ERROR "Android bgfx needs DXVK headers from references/fbraz3-dxvk. Run: git submodule update --init --depth 1 references/fbraz3-dxvk")
+  endif()
+  set(DXVK_SOURCE_DIR "${DXVK_LOCAL_FORK_DIR}")
+  set(DXVK_INCLUDE_DIR "${DXVK_SOURCE_DIR}/include/native" CACHE PATH "DXVK native headers")
+  set(dxvk_SOURCE_DIR "${DXVK_SOURCE_DIR}" CACHE PATH "DXVK source directory (Android bgfx headers-only)")
+  message(STATUS "Android bgfx: using headers-only DXVK include tree at ${DXVK_SOURCE_DIR} (skipping DXVK build)")
+
 elseif(ANDROID)
   # Android: Build DXVK 2.6 from source using Meson + the NDK clang cross toolchain.
   # GeneralsX @build Android port 06/07/2026
