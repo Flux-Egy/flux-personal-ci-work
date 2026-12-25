@@ -1402,4 +1402,5 @@
     <string name="wb_autopaint_snow">Sněg</string>
     <string name="wb_autopaint_done">Namaljevano po visokosti i nagibu. Otměna vraćaje.</string>
     <string name="wb_autopaint_fail">Ne možno: igra ne imaje tyh tekstur.</string>
+    <string name="wb_menu_autopaint">Avtomatično maljevanje</string>
 </resources>

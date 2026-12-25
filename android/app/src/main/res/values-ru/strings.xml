@@ -1404,4 +1404,5 @@
     <string name="wb_autopaint_snow">Снег</string>
     <string name="wb_autopaint_done">Раскрашено по высоте и уклону. Отмена вернёт.</string>
     <string name="wb_autopaint_fail">Не удалось: в игре нет этих текстур.</string>
+    <string name="wb_menu_autopaint">Раскрасить само</string>
 </resources>

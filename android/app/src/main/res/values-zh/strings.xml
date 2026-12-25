@@ -1402,4 +1402,5 @@
     <string name="wb_autopaint_snow">雪地</string>
     <string name="wb_autopaint_done">已按高度和坡度上色。撤销可恢复。</string>
     <string name="wb_autopaint_fail">无法上色：游戏中缺少这些纹理。</string>
+    <string name="wb_menu_autopaint">自动上色</string>
 </resources>

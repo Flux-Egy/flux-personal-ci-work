@@ -1425,4 +1425,5 @@
     <string name="wb_autopaint_fail">Could not paint: this game lacks those textures.</string>
     <string name="setup_bgfx_backend_label">bgfx · Vulkan</string>
     <string name="setup_bgfx_backend_desc">Native bgfx Vulkan renderer (no DXVK/GLES translation layer). Custom Vulkan drivers (Mesa Turnip) are supported on Adreno GPUs.</string>
+    <string name="wb_menu_autopaint">Auto paint</string>
 </resources>

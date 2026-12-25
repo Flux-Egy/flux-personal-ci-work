@@ -1402,4 +1402,5 @@
     <string name="wb_autopaint_snow">Neve</string>
     <string name="wb_autopaint_done">Pintado por altura e inclinação. Desfazer volta.</string>
     <string name="wb_autopaint_fail">Não deu para pintar: faltam essas texturas no jogo.</string>
+    <string name="wb_menu_autopaint">Pintar sozinho</string>
 </resources>

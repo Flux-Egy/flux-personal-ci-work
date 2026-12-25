@@ -1428,4 +1428,5 @@
     <string name="wb_autopaint_fail">ماقدرتش ألوّن: الأرضيات دي مش موجودة في اللعبة.</string>
     <string name="setup_bgfx_backend_label">bgfx · Vulkan</string>
     <string name="setup_bgfx_backend_desc">محرك رسوميات bgfx Vulkan الأصلي (بدون طبقة ترجمة DXVK أو GLES). يتم دعم تعريفات Vulkan المخصصة (Mesa Turnip) على معالجات Adreno.</string>
+    <string name="wb_menu_autopaint">تلوين لوحده</string>
 </resources>

@@ -1402,4 +1402,5 @@
     <string name="wb_autopaint_snow">Śnieg</string>
     <string name="wb_autopaint_done">Pomalowano według wysokości i nachylenia. Cofnij przywraca.</string>
     <string name="wb_autopaint_fail">Nie można pomalować: brak tych tekstur w grze.</string>
+    <string name="wb_menu_autopaint">Maluj automatycznie</string>
 </resources>

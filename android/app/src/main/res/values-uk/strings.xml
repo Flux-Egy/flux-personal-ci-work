@@ -1402,4 +1402,5 @@
     <string name="wb_autopaint_snow">Сніг</string>
     <string name="wb_autopaint_done">Розфарбовано за висотою й нахилом. Скасування поверне.</string>
     <string name="wb_autopaint_fail">Не вдалося: у грі немає цих текстур.</string>
+    <string name="wb_menu_autopaint">Розфарбувати саме</string>
 </resources>

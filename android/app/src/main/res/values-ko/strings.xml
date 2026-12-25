@@ -1402,4 +1402,5 @@
     <string name="wb_autopaint_snow">눈</string>
     <string name="wb_autopaint_done">높이와 경사에 따라 칠했습니다. 실행 취소로 되돌릴 수 있습니다.</string>
     <string name="wb_autopaint_fail">칠할 수 없음: 게임에 해당 텍스처가 없습니다.</string>
+    <string name="wb_menu_autopaint">자동 칠하기</string>
 </resources>
