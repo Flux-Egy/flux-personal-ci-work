@@ -3748,6 +3748,8 @@ void W3DDisplay::takeScreenShot()
 	// Originally this code took the front buffer and tried to lock it. This does not work when the
 	// render view clips outside the desktop boundaries. It crashed the game.
 	SurfaceClass* surface = DX8Wrapper::_Get_DX8_Back_Buffer();
+	if (surface == nullptr)
+		return;
 
 	SurfaceClass::SurfaceDescription surfaceDesc;
 	surface->Get_Description(surfaceDesc);

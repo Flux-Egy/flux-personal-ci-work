@@ -41,6 +41,11 @@
 #include "WW3D2/textureloader.h"
 #include "Common/GlobalData.h"
 #include "GameLogic/PartitionManager.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "WW3D2/Renderer.h"
+#include "WWMath/vector2i.h"
+#include <algorithm>
+#endif
 
 
 //-----------------------------------------------------------------------------
@@ -93,8 +98,14 @@ W3DShroud::~W3DShroud()
 {
 	ReleaseResources();
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	delete [] static_cast<UnsignedShort *>(m_srcTextureData);
+	m_srcTextureData = nullptr;
+	m_srcTexturePitch = 0;
+#else
 	if (m_pSrcTexture)
 		m_pSrcTexture->Release();
+#endif
 
 	delete [] m_finalFogData;
 	delete [] m_currentFogData;
@@ -155,6 +166,14 @@ void W3DShroud::init(WorldHeightMap *pMap, Real worldCellSizeX, Real worldCellSi
  	memset(m_finalFogData,0,srcWidth*srcHeight);
 #endif
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (srcWidth != 0 && srcHeight != 0)
+	{
+		m_srcTexturePitch = srcWidth * sizeof(UnsignedShort);
+		m_srcTextureData = new UnsignedShort[srcWidth * srcHeight];
+		memset(m_srcTextureData, 0, m_srcTexturePitch * srcHeight);
+	}
+#else
 #if defined(RTS_DEBUG)
 	if (TheGlobalData && TheGlobalData->m_fogOfWarOn)
 		m_pSrcTexture = DX8Wrapper::_Create_DX8_Surface(srcWidth,srcHeight, WW3D_FORMAT_A4R4G4B4);
@@ -178,6 +197,7 @@ void W3DShroud::init(WorldHeightMap *pMap, Real worldCellSizeX, Real worldCellSi
 
 	//clear entire texture to black
 	memset(m_srcTextureData,0,m_srcTexturePitch*srcHeight);
+#endif
 
 #if defined(RTS_DEBUG)
 	if (TheGlobalData && TheGlobalData->m_fogOfWarOn)
@@ -203,11 +223,17 @@ void W3DShroud::init(WorldHeightMap *pMap, Real worldCellSizeX, Real worldCellSi
 void W3DShroud::reset()
 {
 	//Free old shroud data since it may no longer fit new map.
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	delete [] static_cast<UnsignedShort *>(m_srcTextureData);
+	m_srcTextureData = nullptr;
+	m_srcTexturePitch = 0;
+#else
 	if (m_pSrcTexture)
 	{
 		m_pSrcTexture->Release();
 		m_pSrcTexture=nullptr;
 	}
+#endif
 
 	delete [] m_finalFogData;
 	m_finalFogData=nullptr;
@@ -262,10 +288,15 @@ Bool W3DShroud::ReAcquireResources()
 //-----------------------------------------------------------------------------
 W3DShroudLevel W3DShroud::getShroudLevel(Int x, Int y)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (!m_srcTextureData || x < 0 || y < 0)
+		return 0;
+#else
 	DEBUG_ASSERTCRASH( m_pSrcTexture != nullptr, ("Reading empty shroud"));
 	// GeneralsX @bugfix Copilot 23/04/2026 Prevent invalid shroud sampling during campaign water rendering.
 	if (!m_pSrcTexture || !m_srcTextureData || x < 0 || y < 0)
 		return 0;
+#endif
 
 	if (x < m_numCellsX && y < m_numCellsY)
 	{
@@ -286,10 +317,15 @@ W3DShroudLevel W3DShroud::getShroudLevel(Int x, Int y)
 //-----------------------------------------------------------------------------
 void W3DShroud::setShroudLevel(Int x, Int y, W3DShroudLevel level, Bool textureOnly)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (!m_srcTextureData)
+		return;
+#else
 	DEBUG_ASSERTCRASH( m_pSrcTexture != nullptr, ("Writing empty shroud.  Usually means that map failed to load."));
 
 	if (!m_pSrcTexture)
 		return;
+#endif
 
 	if (x < m_numCellsX && y < m_numCellsY)
 	{
@@ -458,6 +494,24 @@ void W3DShroud::fillBorderShroudData(W3DShroudLevel level, SurfaceClass* pDestSu
 	for (x=0; x<m_numCellsX; x++)
 			ptr[x]=pixel;
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (pDestSurface)
+	{
+		Int dstPitch = 0;
+		UnsignedShort *dst = static_cast<UnsignedShort *>(pDestSurface->Lock(&dstPitch));
+		if (dst)
+		{
+			const Int pitchWords = dstPitch >> 1;
+			for (y = 0; y < m_dstTextureHeight; ++y)
+			{
+				UnsignedShort *row = dst + y * pitchWords;
+				for (x = 0; x < m_dstTextureWidth; ++x)
+					row[x] = pixel;
+			}
+			pDestSurface->Unlock();
+		}
+	}
+#else
 	//Fill destination texture with border color
 
 	RECT	srcRect;
@@ -503,6 +557,7 @@ void W3DShroud::fillBorderShroudData(W3DShroudLevel level, SurfaceClass* pDestSu
 			srcRect.right = oldVal;
 		}
 	}
+#endif
 
 }
 
@@ -526,11 +581,19 @@ TextureClass *DummyTexture=nullptr;
 /** Updates video memory surface with currently visible shroud data */
 void W3DShroud::render(CameraClass *cam)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (!m_srcTextureData || !m_pDstTexture)
+		return;
+
+	if (Renderer::Is_Device_Lost())
+		return;
+#else
 	if (!m_pSrcTexture)
 		return; //nothing to update from.  Must be in reset state.
 
 	if (DX8Wrapper::_Get_D3D_Device8() && (DX8Wrapper::_Get_D3D_Device8()->TestCooperativeLevel()) != D3D_OK)
 		return;	//device not ready to render anything
+#endif
 
 #if defined(RTS_DEBUG)
 	if (TheGlobalData && TheGlobalData->m_fogOfWarOn != m_drawFogOfWar)
@@ -545,7 +608,9 @@ void W3DShroud::render(CameraClass *cam)
 	}
 #endif
 
+#if !defined(GGC_RENDER_BACKEND_BGFX)
 	DEBUG_ASSERTCRASH( m_pSrcTexture != nullptr, ("Updating unallocated shroud texture"));
+#endif
 
 #ifdef LOAD_DUMMY_SHROUD
 
@@ -712,6 +777,52 @@ void W3DShroud::render(CameraClass *cam)
 		fillBorderShroudData(m_boderShroudLevel, pDestSurface);
 	}
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (pDestSurface)
+	{
+		const Int copyWidth = std::min((Int)(m_dstTextureWidth - dstPoint.x), (Int)(srcRect.right - srcRect.left));
+		const Int copyHeight = std::min((Int)(m_dstTextureHeight - dstPoint.y), (Int)(srcRect.bottom - srcRect.top));
+		if (copyWidth > 0 && copyHeight > 0)
+		{
+			Int dstPitch = 0;
+			char *dst = static_cast<char *>(pDestSurface->Lock(&dstPitch, Vector2i(dstPoint.x, dstPoint.y), Vector2i(dstPoint.x + copyWidth, dstPoint.y + copyHeight)));
+			if (dst != nullptr)
+			{
+				const char *src = static_cast<const char *>(m_srcTextureData) + srcRect.left * sizeof(UnsignedShort) + srcRect.top * m_srcTexturePitch;
+				for (Int row = 0; row < copyHeight; ++row)
+				{
+					memcpy(dst, src, copyWidth * sizeof(UnsignedShort));
+					dst += dstPitch;
+					src += m_srcTexturePitch;
+				}
+				pDestSurface->Unlock();
+			}
+		}
+	}
+
+	REF_PTR_RELEASE (pDestSurface);
+
+	if (Renderer::Has_Shader_Pipeline())
+	{
+		UnsignedShort borderPixel = 0;
+		if (m_srcTextureData)
+		{
+			const UnsignedShort *borderRow = reinterpret_cast<const UnsignedShort *>(
+				static_cast<const char *>(m_srcTextureData) + m_numCellsY * m_srcTexturePitch);
+			borderPixel = borderRow[0];
+		}
+		Renderer::Capture_Shroud_Texture(
+			m_pDstTexture,
+			m_srcTextureData,
+			m_dstTextureWidth, m_dstTextureHeight,
+			visEndX - visStartX, visEndY - visStartY,
+			visStartX, visStartY,
+			dstPoint.x, dstPoint.y,
+			m_srcTexturePitch,
+			m_pDstTexture->Get_Texture_Format(),
+			borderPixel);
+	}
+#else
 	{
 		//USE_PERF_TIMER(shroudCopy)
 		DX8Wrapper::_Copy_DX8_Rects(
@@ -723,6 +834,7 @@ void W3DShroud::render(CameraClass *cam)
 	}
 
 	REF_PTR_RELEASE (pDestSurface);
+#endif
 }
 
 #define FOG_INTERPOLATION_RATE	(255.0f/1000.0f)	//take one second to go from black to fully lit.
@@ -791,6 +903,9 @@ void W3DShroudMaterialPassClass::Install_Materials() const
 	{
  		W3DShaderManager::setTexture(0,TheTerrainRenderObject->getShroud()->getShroudTexture());
 		W3DShaderManager::setShader(W3DShaderManager::ST_SHROUD_TEXTURE, 0);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		Renderer::Set_Object_Shroud_Texture_Pass_Active(m_isTransparentObjectPass);
+#endif
 	}
 }
 
@@ -798,6 +913,10 @@ void W3DShroudMaterialPassClass::Install_Materials() const
 ///Restore render states that W3D doesn't know about.
 void W3DShroudMaterialPassClass::UnInstall_Materials() const
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Object_Shroud_Texture_Pass_Active(false);
+	Renderer::Set_Object_Shroud_Alpha_Mask_Texture(nullptr);
+#endif
 	W3DShaderManager::resetShader(W3DShaderManager::ST_SHROUD_TEXTURE);
 }
 
