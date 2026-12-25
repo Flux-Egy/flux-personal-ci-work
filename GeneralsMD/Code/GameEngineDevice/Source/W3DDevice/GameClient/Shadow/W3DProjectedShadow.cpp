@@ -37,6 +37,9 @@
 #include "WW3D2/camera.h"
 #include "WW3D2/light.h"
 #include "WW3D2/dx8wrapper.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "WW3D2/Renderer.h"
+#endif
 #include "WW3D2/hlod.h"
 #include "WW3D2/mesh.h"
 #include "WW3D2/meshmdl.h"
@@ -88,8 +91,15 @@ W3DProjectedShadowManager *TheW3DProjectedShadowManager=nullptr;	//global single
 ProjectedShadowManager	*TheProjectedShadowManager;				//global singleton with simpler interface.
 extern const FrustumClass *shadowCameraFrustum;	//defined in W3DShadow.
 ///@todo: Externs from volumetric shadow renderer - these need to be moved into W3DBufferManager
+#if defined(GGC_RENDER_BACKEND_BGFX)
+extern DX8VertexBufferClass *shadowVertexBuffer;
+extern DX8IndexBufferClass *shadowIndexBuffer;
+static LPDIRECT3DVERTEXBUFFER8 shadowVertexBufferD3D=nullptr;
+static LPDIRECT3DINDEXBUFFER8	shadowIndexBufferD3D=nullptr;
+#else
 extern LPDIRECT3DVERTEXBUFFER8 shadowVertexBufferD3D;		///<D3D vertex buffer
 extern LPDIRECT3DINDEXBUFFER8	shadowIndexBufferD3D;	///<D3D index buffer
+#endif
 extern int nShadowVertsInBuf;	//model vetices in vertex buffer
 extern int nShadowStartBatchVertex;
 extern int nShadowIndicesInBuf;	//model vetices in vertex buffer
@@ -107,8 +117,27 @@ struct SHADOW_DECAL_VERTEX	//vertex structure passed to D3D
 
 #define SHADOW_DECAL_FVF	D3DFVF_XYZ|D3DFVF_TEX1|D3DFVF_DIFFUSE
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+enum ShadowDecalBufferSet
+{
+	SHADOW_DECAL_BUFFER_SET_SHADOW,
+	SHADOW_DECAL_BUFFER_SET_BLOB,
+	SHADOW_DECAL_BUFFER_SET_DECAL_LIST,
+	SHADOW_DECAL_BUFFER_SET_COUNT
+};
+static DX8VertexBufferClass *shadowDecalVertexBufferSet[SHADOW_DECAL_BUFFER_SET_COUNT];
+static DX8IndexBufferClass *shadowDecalIndexBufferSet[SHADOW_DECAL_BUFFER_SET_COUNT];
+static int shadowDecalVertsInBufSet[SHADOW_DECAL_BUFFER_SET_COUNT];
+static int shadowDecalIndicesInBufSet[SHADOW_DECAL_BUFFER_SET_COUNT];
+static int activeShadowDecalBufferSet=SHADOW_DECAL_BUFFER_SET_SHADOW;
+DX8VertexBufferClass *shadowDecalVertexBuffer=nullptr;
+DX8IndexBufferClass *shadowDecalIndexBuffer=nullptr;
+static LPDIRECT3DVERTEXBUFFER8 shadowDecalVertexBufferD3D=nullptr;
+static LPDIRECT3DINDEXBUFFER8	shadowDecalIndexBufferD3D=nullptr;
+#else
 LPDIRECT3DVERTEXBUFFER8 shadowDecalVertexBufferD3D=nullptr;		///<D3D vertex buffer
 LPDIRECT3DINDEXBUFFER8	shadowDecalIndexBufferD3D=nullptr;	///<D3D index buffer
+#endif
 int nShadowDecalVertsInBuf=0;	//model vetices in vertex buffer
 int nShadowDecalStartBatchVertex=0;
 int nShadowDecalIndicesInBuf=0;	//model vetices in vertex buffer
@@ -116,7 +145,22 @@ int nShadowDecalStartBatchIndex=0;
 int	nShadowDecalPolysInBatch=0;
 int	nShadowDecalVertsInBatch=0;
 int SHADOW_DECAL_VERTEX_SIZE=32768;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+int SHADOW_DECAL_INDEX_SIZE=65535;
+static void resetShadowDecalBufferSets()
+{
+	for (Int i=0; i<SHADOW_DECAL_BUFFER_SET_COUNT; i++)
+	{
+		shadowDecalVertsInBufSet[i]=0xffff;
+		shadowDecalIndicesInBufSet[i]=0xffff;
+	}
+	activeShadowDecalBufferSet=SHADOW_DECAL_BUFFER_SET_SHADOW;
+	shadowDecalVertexBuffer=shadowDecalVertexBufferSet[SHADOW_DECAL_BUFFER_SET_SHADOW];
+	shadowDecalIndexBuffer=shadowDecalIndexBufferSet[SHADOW_DECAL_BUFFER_SET_SHADOW];
+}
+#else
 int SHADOW_DECAL_INDEX_SIZE=65536;
+#endif
 
 
 class W3DShadowTexture;	//forward reference
@@ -280,6 +324,25 @@ Bool W3DProjectedShadowManager::ReAcquireResources()
 			m_dynamicRenderTarget=DX8Wrapper::Create_Render_Target (DEFAULT_RENDER_TARGET_WIDTH, DEFAULT_RENDER_TARGET_HEIGHT);
 	}
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	for (Int i=0; i<SHADOW_DECAL_BUFFER_SET_COUNT; i++)
+	{
+		if (shadowDecalIndexBufferSet[i] == nullptr)
+		{
+			shadowDecalIndexBufferSet[i]=NEW_REF(DX8IndexBufferClass,(static_cast<unsigned short>(SHADOW_DECAL_INDEX_SIZE),DX8IndexBufferClass::USAGE_DYNAMIC));
+			if (shadowDecalIndexBufferSet[i] == nullptr)
+				return FALSE;
+		}
+		if (shadowDecalVertexBufferSet[i] == nullptr)
+		{
+			shadowDecalVertexBufferSet[i]=NEW_REF(DX8VertexBufferClass,(SHADOW_DECAL_FVF,static_cast<unsigned short>(SHADOW_DECAL_VERTEX_SIZE),DX8VertexBufferClass::USAGE_DYNAMIC));
+			if (shadowDecalVertexBufferSet[i] == nullptr)
+				return FALSE;
+		}
+	}
+	resetShadowDecalBufferSets();
+	return TRUE;
+#else
 	LPDIRECT3DDEVICE8 m_pDev=DX8Wrapper::_Get_D3D_Device8();
 
 	DEBUG_ASSERTCRASH(m_pDev, ("Trying to ReAcquireResources on W3DProjectedShadowManager without device"));
@@ -310,18 +373,29 @@ Bool W3DProjectedShadowManager::ReAcquireResources()
 	}
 
 	return TRUE;
+#endif
 }
 
 void W3DProjectedShadowManager::ReleaseResources()
 {
 	invalidateCachedLightPositions();	//textures need to be updated
 	REF_PTR_RELEASE(m_dynamicRenderTarget);	//need to create a new render target
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	for (Int i=0; i<SHADOW_DECAL_BUFFER_SET_COUNT; i++)
+	{
+		REF_PTR_RELEASE(shadowDecalIndexBufferSet[i]);
+		REF_PTR_RELEASE(shadowDecalVertexBufferSet[i]);
+	}
+	shadowDecalIndexBuffer=nullptr;
+	shadowDecalVertexBuffer=nullptr;
+#else
 	if (shadowDecalIndexBufferD3D)
 		shadowDecalIndexBufferD3D->Release();
 	if (shadowDecalVertexBufferD3D)
 		shadowDecalVertexBufferD3D->Release();
 	shadowDecalIndexBufferD3D=nullptr;
 	shadowDecalVertexBufferD3D=nullptr;
+#endif
 }
 
 void W3DProjectedShadowManager::invalidateCachedLightPositions()
@@ -353,6 +427,11 @@ void W3DProjectedShadowManager::updateRenderTargetTextures()
 ///Renders shadow on part of terrain covered by world-space bounding box.
 Int W3DProjectedShadowManager::renderProjectedTerrainShadow(W3DProjectedShadow *shadow, AABoxClass &box)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// Directional sun shadows are handled natively by bgfx; D3D8 projected terrain shadow buffers are unused.
+	(void)shadow; (void)box;
+	return 0;
+#endif
 	static	Matrix4x4 mWorld(true);	//initialize to identity matrix
 	struct SHADOW_VOLUME_VERTEX	//vertex structure passed to D3D
 	{
