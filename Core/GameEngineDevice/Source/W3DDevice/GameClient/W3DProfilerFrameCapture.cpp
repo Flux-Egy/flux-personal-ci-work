@@ -37,7 +37,8 @@ W3DProfilerFrameCapture::~W3DProfilerFrameCapture()
 {
 	if (m_swizzleShader)
 	{
-		DX8Wrapper::_Get_D3D_Device8()->DeletePixelShader(m_swizzleShader);
+		if (DX8Wrapper::_Get_D3D_Device8())
+			DX8Wrapper::_Get_D3D_Device8()->DeletePixelShader(m_swizzleShader);
 		m_swizzleShader = 0;
 	}
 }
@@ -81,6 +82,8 @@ void W3DProfilerFrameCapture::Capture(UnsignedInt displayWidth, UnsignedInt disp
 		if (FAILED(hr))
 			return;
 
+		if (!DX8Wrapper::_Get_D3D_Device8())
+			return;
 		hr = DX8Wrapper::_Get_D3D_Device8()->CreatePixelShader((DWORD *)compiledShader->GetBufferPointer(), &m_swizzleShader);
 		compiledShader->Release();
 
@@ -124,6 +127,8 @@ void W3DProfilerFrameCapture::Capture(UnsignedInt displayWidth, UnsignedInt disp
 	}
 
 	// allocate intermediate texture
+	if (!DX8Wrapper::_Get_D3D_Device8())
+		return;
 	IDirect3DTexture8 *intermediateTexture = nullptr;
 	hr = DX8Wrapper::_Get_D3D_Device8()->CreateTexture(
 		backBufferSurfaceDesc.Width,

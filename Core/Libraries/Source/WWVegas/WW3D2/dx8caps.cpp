@@ -41,6 +41,9 @@
 #include "dx8caps.h"
 #include "dx8wrapper.h"
 #include "formconv.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "Renderer.h"
+#endif
 #pragma warning (disable : 4201)		// nonstandard extension - nameless struct
 #include <windows.h>
 #include <mmsystem.h>
@@ -515,6 +518,44 @@ void DX8Caps::Shutdown()
 
 void DX8Caps::Init_Caps(IDirect3DDevice8* D3DDevice)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (D3DDevice == nullptr)
+	{
+		::ZeroMemory(&Caps, sizeof(Caps));
+		Caps.DeviceType = D3DDEVTYPE_HAL;
+		Caps.DevCaps = D3DDEVCAPS_HWTRANSFORMANDLIGHT | D3DDEVCAPS_TLVERTEXSYSTEMMEMORY | D3DDEVCAPS_TLVERTEXVIDEOMEMORY;
+		Caps.PrimitiveMiscCaps = D3DPMISCCAPS_COLORWRITEENABLE | D3DPMISCCAPS_CULLNONE | D3DPMISCCAPS_CULLCW | D3DPMISCCAPS_CULLCCW;
+		Caps.RasterCaps = D3DPRASTERCAPS_ZBIAS | D3DPRASTERCAPS_FOGRANGE | D3DPRASTERCAPS_MIPMAPLODBIAS;
+		Caps.ZCmpCaps = 0xFF;
+		Caps.SrcBlendCaps = 0x1FFF;
+		Caps.DestBlendCaps = 0x1FFF;
+		Caps.AlphaCmpCaps = 0xFF;
+		Caps.TextureCaps = D3DPTEXTURECAPS_PERSPECTIVE | D3DPTEXTURECAPS_ALPHA | D3DPTEXTURECAPS_MIPMAP | D3DPTEXTURECAPS_CUBEMAP;
+		Caps.TextureFilterCaps = D3DPTFILTERCAPS_MINFPOINT | D3DPTFILTERCAPS_MINFLINEAR | D3DPTFILTERCAPS_MAGFPOINT | D3DPTFILTERCAPS_MAGFLINEAR
+			| D3DPTFILTERCAPS_MIPFPOINT | D3DPTFILTERCAPS_MIPFLINEAR | D3DPTFILTERCAPS_MINFANISOTROPIC | D3DPTFILTERCAPS_MAGFANISOTROPIC;
+		Caps.TextureOpCaps = D3DTEXOPCAPS_DISABLE | D3DTEXOPCAPS_SELECTARG1 | D3DTEXOPCAPS_SELECTARG2 | D3DTEXOPCAPS_MODULATE
+			| D3DTEXOPCAPS_MODULATE2X | D3DTEXOPCAPS_ADD | D3DTEXOPCAPS_ADDSIGNED | D3DTEXOPCAPS_ADDSIGNED2X | D3DTEXOPCAPS_SUBTRACT
+			| D3DTEXOPCAPS_ADDSMOOTH | D3DTEXOPCAPS_BLENDTEXTUREALPHA | D3DTEXOPCAPS_BLENDCURRENTALPHA | D3DTEXOPCAPS_MODULATEALPHA_ADDCOLOR
+			| D3DTEXOPCAPS_DOTPRODUCT3 | D3DTEXOPCAPS_BUMPENVMAP | D3DTEXOPCAPS_BUMPENVMAPLUMINANCE;
+		const unsigned maxTex = static_cast<unsigned>(Renderer::Get_Max_Texture_Size());
+		Caps.MaxTextureWidth = maxTex > 0 ? maxTex : 4096;
+		Caps.MaxTextureHeight = maxTex > 0 ? maxTex : 4096;
+		Caps.MaxVolumeExtent = 256;
+		Caps.MaxTextureAspectRatio = maxTex > 0 ? maxTex : 4096;
+		Caps.MaxAnisotropy = 16;
+		Caps.MaxActiveLights = 8;
+		Caps.MaxUserClipPlanes = 6;
+		Caps.MaxVertexBlendMatrices = 4;
+		Caps.MaxTextureBlendStages = static_cast<DWORD>(Renderer::Get_Max_Textures_Per_Pass());
+		Caps.MaxSimultaneousTextures = static_cast<DWORD>(Renderer::Get_Max_Textures_Per_Pass());
+		Caps.MaxPointSize = 64.0f;
+		Caps.VertexShaderVersion = D3DVS_VERSION(1, 1);
+		Caps.PixelShaderVersion = D3DPS_VERSION(2, 0);
+		Caps.MaxVertexShaderConst = 96;
+		SupportTnL = true;
+		return;
+	}
+#endif
 	D3DDevice->SetRenderState(D3DRS_SOFTWAREVERTEXPROCESSING,TRUE);
 	DX8CALL(GetDeviceCaps(&Caps));
 
@@ -713,6 +754,11 @@ void DX8Caps::Check_Texture_Format_Support(WW3DFormat display_format,const D3DCA
 		}
 		else {
 			WW3DFormat format=(WW3DFormat)i;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+			if (Direct3D == nullptr) {
+				SupportTextureFormat[i] = Renderer::Supports_Texture_Format(format);
+			} else
+#endif
 			SupportTextureFormat[i]=SUCCEEDED(
 				Direct3D->CheckDeviceFormat(
 					caps.AdapterOrdinal,
@@ -745,6 +791,11 @@ void DX8Caps::Check_Render_To_Texture_Support(WW3DFormat display_format,const D3
 		}
 		else {
 			WW3DFormat format=(WW3DFormat)i;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+			if (Direct3D == nullptr) {
+				SupportRenderToTextureFormat[i] = (format == WW3D_FORMAT_A8R8G8B8 || format == WW3D_FORMAT_X8R8G8B8);
+			} else
+#endif
 			SupportRenderToTextureFormat[i]=SUCCEEDED(
 				Direct3D->CheckDeviceFormat(
 					caps.AdapterOrdinal,
@@ -788,6 +839,11 @@ void DX8Caps::Check_Depth_Stencil_Support(WW3DFormat display_format, const D3DCA
 		else
 		{
 			WW3DZFormat format=(WW3DZFormat)i;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+			if (Direct3D == nullptr) {
+				SupportDepthStencilFormat[i] = (format == WW3D_ZFORMAT_D24S8 || format == WW3D_ZFORMAT_D24X8 || format == WW3D_ZFORMAT_D16);
+			} else
+#endif
 			SupportDepthStencilFormat[i]=SUCCEEDED
 			(
 				Direct3D->CheckDeviceFormat

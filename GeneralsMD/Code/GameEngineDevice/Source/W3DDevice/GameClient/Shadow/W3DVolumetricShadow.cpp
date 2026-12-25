@@ -4162,6 +4162,8 @@ Bool W3DVolumetricShadowManager::ReAcquireResources()
 	LPDIRECT3DDEVICE8 m_pDev=DX8Wrapper::_Get_D3D_Device8();
 
 	DEBUG_ASSERTCRASH(m_pDev, ("Trying to ReAcquireResources on W3DVolumetricShadowManager without device"));
+	if (!m_pDev)
+		return FALSE;
 
 	if (FAILED(m_pDev->CreateIndexBuffer
 	(

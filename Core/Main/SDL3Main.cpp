@@ -170,7 +170,12 @@ extern Int GameMain();
  */
 static bool UseVulkanBackend()
 {
-#if defined(__ANDROID__)
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GeneralsX @bugfix Flux Build 25/12/2026 bgfx Vulkan requires an SDL_WINDOW_VULKAN surface
+	// and Vulkan loader initialization (plus any user Turnip driver); never fall through to the
+	// legacy d3d8gles default (GLES3), which would create an SDL_WINDOW_OPENGL window.
+	return true;
+#elif defined(__ANDROID__)
 	return d3d8gles_ShouldUseVulkanBackend();
 #else
 	return true;
@@ -1074,7 +1079,11 @@ int main(int argc, char* argv[])
 
 	fprintf(stderr, "=================================================\n");
 	fprintf(stderr, " " GX_GAME_TITLE " (%s)\n", SDL_GetPlatform());
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	fprintf(stderr, " SDL3 + bgfx Vulkan Build\n");
+#else
 	fprintf(stderr, " SDL3 + DXVK Build\n");
+#endif
 	// GeneralsX @feature Android port 12/07/2026 Print the CI run number
 	// (matches the "runNNN" in the release APK's filename) so a crash log
 	// or bug report unambiguously proves which build produced it -- we've
@@ -1182,8 +1191,10 @@ int main(int argc, char* argv[])
 		}
 
 		if (useVulkan) {
+#if !defined(GGC_RENDER_BACKEND_BGFX)
 			// Set DXVK WSI driver before loading Vulkan
 			setenv("DXVK_WSI_DRIVER", "SDL3", 1);
+#endif
 
 			// GeneralsX @bugfix BenderAI 06/03/2026 - Exclude LLVMpipe Vulkan ICD before loading Vulkan.
 			// libvulkan_lvp.so crashes during static initialization with LLVM 20.x when the Vulkan

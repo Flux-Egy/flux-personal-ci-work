@@ -350,6 +350,8 @@ Bool W3DSmudgeManager::testHardwareSupport()
 		v[3].color = UNIQUE_COLOR;
 
 		LPDIRECT3DDEVICE8 pDev=DX8Wrapper::_Get_D3D_Device8();
+		if (!pDev)
+			goto error;
 
 		//draw polygons like this is very inefficient but for only 2 triangles, it's
 		//not worth bothering with index/vertex buffers.

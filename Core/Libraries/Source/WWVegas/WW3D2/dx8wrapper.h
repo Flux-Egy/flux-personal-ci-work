@@ -684,15 +684,50 @@ protected:
 	static bool Set_Device_Resolution(int width=-1,int height=-1,int bits=-1,int windowed=-1, bool resize_window=false);
 	static void Get_Device_Resolution(int & set_w,int & set_h,int & set_bits,bool & set_windowed);
 	static void Get_Render_Target_Resolution(int & set_w,int & set_h,int & set_bits,bool & set_windowed);
-	static int	Get_Device_Resolution_Width() { return ResolutionWidth; }
-	static int	Get_Device_Resolution_Height() { return ResolutionHeight; }
+	static int	Get_Device_Resolution_Width()
+	{
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		return Renderer::Get_Device_Resolution_Width();
+#else
+		return ResolutionWidth;
+#endif
+	}
+	static int	Get_Device_Resolution_Height()
+	{
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		return Renderer::Get_Device_Resolution_Height();
+#else
+		return ResolutionHeight;
+#endif
+	}
 
 	static bool Registry_Save_Render_Device( const char *sub_key, int device, int width, int height, int depth, bool windowed, int texture_depth);
 	static bool Registry_Load_Render_Device( const char * sub_key, char *device, int device_len, int &width, int &height, int &depth, int &windowed, int &texture_depth);
-	static bool Is_Windowed() { return IsWindowed; }
+	static bool Is_Windowed()
+	{
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		return Renderer::Is_Windowed();
+#else
+		return IsWindowed;
+#endif
+	}
 
-	static void	Set_Texture_Bitdepth(int depth)	{ WWASSERT(depth==16 || depth==32); TextureBitDepth = depth; }
-	static int	Get_Texture_Bitdepth()			{ return TextureBitDepth; }
+	static void	Set_Texture_Bitdepth(int depth)
+	{
+		WWASSERT(depth==16 || depth==32);
+		TextureBitDepth = depth;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		Renderer::Set_Texture_Bitdepth(depth);
+#endif
+	}
+	static int	Get_Texture_Bitdepth()
+	{
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		return Renderer::Get_Texture_Bitdepth();
+#else
+		return TextureBitDepth;
+#endif
+	}
 
 	static void Set_MSAA_Mode(D3DMULTISAMPLE_TYPE mode) { MultiSampleAntiAliasing = mode; }
 	static D3DMULTISAMPLE_TYPE Get_MSAA_Mode() { return MultiSampleAntiAliasing; }
@@ -929,6 +964,11 @@ WWINLINE void DX8Wrapper::_Get_DX8_Transform(D3DTRANSFORMSTATETYPE transform, Ma
 
 WWINLINE void DX8Wrapper::Set_Index_Buffer_Index_Offset(unsigned offset)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	render_state.index_base_offset=offset;
+	Renderer::Set_Index_Buffer_Index_Offset(offset);
+	return;
+#endif
 	if (render_state.index_base_offset==offset) return;
 	render_state.index_base_offset=offset;
 	render_state_changed|=INDEX_BUFFER_CHANGED;
@@ -952,6 +992,11 @@ WWINLINE void DX8Wrapper::Set_Fog(bool enable, const Vector3 &color, float start
 	// depend on the global fog settings as well as the actual shader settings)
 	ShaderClass::Invalidate();
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Fog(enable, color, start, end);
+	Renderer::Set_Fog_Enable(enable);
+	Renderer::Set_Fog_Color(FogColor);
+#endif
 	// Set renderstates which are not affected by the shader
 	Set_DX8_Render_State(D3DRS_FOGSTART, *(DWORD *)(&start));
 	Set_DX8_Render_State(D3DRS_FOGEND,   *(DWORD *)(&end));
@@ -961,6 +1006,9 @@ WWINLINE void DX8Wrapper::Set_Fog(bool enable, const Vector3 &color, float start
 WWINLINE void DX8Wrapper::Set_Ambient(const Vector3& color)
 {
 	Ambient_Color=color;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Ambient(color);
+#endif
 	Set_DX8_Render_State(D3DRS_AMBIENT, DX8Wrapper::Convert_Color(color,0.0f));
 }
 
@@ -977,22 +1025,41 @@ WWINLINE void DX8Wrapper::Set_DX8_Material(const D3DMATERIAL8* mat)
 	DX8_RECORD_MATERIAL_CHANGE();
 	WWASSERT(mat);
 	SNAPSHOT_SAY(("DX8 - SetMaterial"));
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	RenderMaterialState ms;
+	ms.diffuse[0] = mat->Diffuse.r; ms.diffuse[1] = mat->Diffuse.g; ms.diffuse[2] = mat->Diffuse.b; ms.diffuse[3] = mat->Diffuse.a;
+	ms.ambient[0] = mat->Ambient.r; ms.ambient[1] = mat->Ambient.g; ms.ambient[2] = mat->Ambient.b; ms.ambient[3] = mat->Ambient.a;
+	ms.specular[0] = mat->Specular.r; ms.specular[1] = mat->Specular.g; ms.specular[2] = mat->Specular.b; ms.specular[3] = mat->Specular.a;
+	ms.emissive[0] = mat->Emissive.r; ms.emissive[1] = mat->Emissive.g; ms.emissive[2] = mat->Emissive.b; ms.emissive[3] = mat->Emissive.a;
+	ms.power = mat->Power;
+	Renderer::Apply_Material_State(ms);
+#else
 	DX8CALL(SetMaterial(mat));
+#endif
 }
 
 WWINLINE void DX8Wrapper::Set_DX8_Light(int index, D3DLIGHT8* light)
 {
 	if (light) {
 		DX8_RECORD_LIGHT_CHANGE();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		// Lights are forwarded via Set_Light(index, LightClass) / Set_Light_Environment();
+		// preserve the enable shadow here without dereferencing a null D3DDevice.
+#else
 		DX8CALL(SetLight(index,light));
 		DX8CALL(LightEnable(index,TRUE));
+#endif
 		CurrentDX8LightEnables[index]=true;
 		SNAPSHOT_SAY(("DX8 - SetLight %d",index));
 	}
 	else if (CurrentDX8LightEnables[index]) {
 		DX8_RECORD_LIGHT_CHANGE();
 		CurrentDX8LightEnables[index]=false;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		if (index >= 0) Renderer::Clear_Light(static_cast<unsigned>(index));
+#else
 		DX8CALL(LightEnable(index,FALSE));
+#endif
 		SNAPSHOT_SAY(("DX8 - DisableLight %d",index));
 	}
 }
@@ -1317,6 +1384,11 @@ WWINLINE void DX8Wrapper::Get_Shader(ShaderClass& shader)
 WWINLINE void DX8Wrapper::Set_Texture(unsigned stage,TextureBaseClass* texture)
 {
 	WWASSERT(stage<(unsigned int)CurrentCaps->Get_Max_Textures_Per_Pass());
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	REF_PTR_SET(render_state.Textures[stage],texture);
+	Renderer::Set_Texture(stage, texture);
+	return;
+#endif
 	if (texture==render_state.Textures[stage]) return;
 	REF_PTR_SET(render_state.Textures[stage],texture);
 	render_state_changed|=(TEXTURE0_CHANGED<<stage);
@@ -1334,12 +1406,22 @@ WWINLINE void DX8Wrapper::Set_Material(const VertexMaterialClass* material)
 //		return;
 //	}
 	REF_PTR_SET(render_state.material,const_cast<VertexMaterialClass*>(material));
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Material(material);
+	SNAPSHOT_SAY(("DX8Wrapper::Set_Material(%s)",material ? material->Get_Name() : "null"));
+	return;
+#endif
 	render_state_changed|=MATERIAL_CHANGED;
 	SNAPSHOT_SAY(("DX8Wrapper::Set_Material(%s)",material ? material->Get_Name() : "null"));
 }
 
 WWINLINE void DX8Wrapper::Set_Shader(const ShaderClass& shader)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	render_state.shader=shader;
+	Renderer::Set_Shader(shader);
+	return;
+#endif
 	if (!ShaderClass::ShaderDirty && ((unsigned&)shader==(unsigned&)render_state.shader)) {
 		return;
 	}
@@ -1359,6 +1441,10 @@ WWINLINE void DX8Wrapper::Set_Projection_Transform_With_Z_Bias(const Matrix4x4& 
 	ZNear=znear;
 	ProjectionMatrix=matrix.Transpose();
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Projection_Transform_With_Z_Bias(matrix, znear, zfar);
+	return;
+#endif
 	if (!Get_Current_Caps()->Support_ZBias() && ZNear!=ZFar) {
 		Matrix4x4 tmp=ProjectionMatrix;
 		float tmp_zbias=ZBias;
@@ -1379,6 +1465,10 @@ WWINLINE void DX8Wrapper::Set_DX8_ZBias(int zbias)
 	if (zbias<0) zbias=0;
 	ZBias=zbias;
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Z_Bias(ZBias);
+	return;
+#endif
 	if (!Get_Current_Caps()->Support_ZBias() && ZNear!=ZFar) {
 		// GeneralsX @refactor BenderAI 10/02/2026
 		// Changed D3DMATRIX → Matrix4x4 to match ProjectionMatrix type change
@@ -1403,24 +1493,38 @@ WWINLINE void DX8Wrapper::Set_Transform(D3DTRANSFORMSTATETYPE transform,const Ma
 		render_state.world=m.Transpose();
 		render_state_changed|=(unsigned)WORLD_CHANGED;
 		render_state_changed&=~(unsigned)WORLD_IDENTITY;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		Renderer::Set_Transform(RenderTransform_World, m);
+#endif
 		break;
 	case D3DTS_VIEW:
 		render_state.view=m.Transpose();
 		render_state_changed|=(unsigned)VIEW_CHANGED;
 		render_state_changed&=~(unsigned)VIEW_IDENTITY;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		Renderer::Set_Transform(RenderTransform_View, m);
+#endif
 		break;
 	case D3DTS_PROJECTION:
 		{
 			Matrix4x4 ProjectionMatrix=m.Transpose();
 			ZFar=0.0f;
 			ZNear=0.0f;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+			Renderer::Set_Transform(RenderTransform_Projection, m);
+#else
 			DX8CALL(SetTransform(D3DTS_PROJECTION,(D3DMATRIX*)&ProjectionMatrix));
+#endif
 		}
 		break;
 	default:
 		DX8_RECORD_MATRIX_CHANGE();
 		Matrix4x4 m2=m.Transpose();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		Bgfx_Set_Legacy_Transform((unsigned)transform,*((const D3DMATRIX*)&m2));
+#else
 		DX8CALL(SetTransform(transform,(D3DMATRIX*)&m2));
+#endif
 		break;
 	}
 }
@@ -1434,16 +1538,26 @@ WWINLINE void DX8Wrapper::Set_Transform(D3DTRANSFORMSTATETYPE transform,const Ma
 		render_state.world=Matrix4x4(m).Transpose();
 		render_state_changed|=(unsigned)WORLD_CHANGED;
 		render_state_changed&=~(unsigned)WORLD_IDENTITY;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		Renderer::Set_Transform(RenderTransform_World, m);
+#endif
 		break;
 	case D3DTS_VIEW:
 		render_state.view=Matrix4x4(m).Transpose();
 		render_state_changed|=(unsigned)VIEW_CHANGED;
 		render_state_changed&=~(unsigned)VIEW_IDENTITY;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		Renderer::Set_Transform(RenderTransform_View, m);
+#endif
 		break;
 	default:
 		DX8_RECORD_MATRIX_CHANGE();
 		Matrix4x4 m2=Matrix4x4(m).Transpose();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		Bgfx_Set_Legacy_Transform((unsigned)transform,*((const D3DMATRIX*)&m2));
+#else
 		DX8CALL(SetTransform(transform,(D3DMATRIX*)&m2));
+#endif
 		break;
 	}
 }
@@ -1474,7 +1588,11 @@ WWINLINE void DX8Wrapper::Get_Transform(D3DTRANSFORMSTATETYPE transform, Matrix4
 		else m=render_state.view.Transpose();
 		break;
 	default:
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		FixedFunctionState::Cached_Transform((unsigned)transform, mat);
+#else
 		DX8CALL(GetTransform(transform,&mat));
+#endif
 		m=*(Matrix4x4*)&mat;
 		m=m.Transpose();
 		break;
@@ -1522,6 +1640,19 @@ WWINLINE void DX8Wrapper::Set_Render_State(const RenderStateStruct& state)
 			render_state.vertex_buffers[i]->Add_Engine_Ref();
 		}
 	}
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Shader(render_state.shader);
+	Renderer::Set_Material(render_state.material);
+	for (i=0;i<static_cast<int>(MAX_TEXTURE_STAGES);++i) {
+		Renderer::Set_Texture(static_cast<unsigned>(i), render_state.Textures[i]);
+	}
+	for (i=0;i<static_cast<int>(MAX_VERTEX_STREAMS);++i) {
+		Renderer::Set_Vertex_Buffer(render_state.vertex_buffers[i], static_cast<unsigned>(i));
+	}
+	Renderer::Set_Index_Buffer(render_state.index_buffer, render_state.index_base_offset);
+	Renderer::Set_Transform(RenderTransform_World, render_state.world.Transpose());
+	Renderer::Set_Transform(RenderTransform_View, render_state.view.Transpose());
+#endif
 }
 
 WWINLINE void DX8Wrapper::Release_Render_State()

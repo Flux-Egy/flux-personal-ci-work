@@ -5784,6 +5784,12 @@ bool BgfxBackend::Set_Render_Device(int dev, int width, int height, int bits, in
         // subsystem _Init() calls allocate static buffers captured into the bgfx caches, so the
         // backend must be live first (see the original Do_Onetime_Device_Dependent_Inits note).
         Initialize(g_device.window, g_device.width, g_device.height);
+        if (!g_device.initialized)
+        {
+            std::fprintf(stderr, "[BgfxBackend] Set_Render_Device FAILED: bgfx device did not initialize.\n");
+            std::fflush(stderr);
+            return false;
+        }
         WW3DDeviceInit::Init_Subsystems();
         m_deviceCreated = true;
     }

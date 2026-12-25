@@ -1201,11 +1201,11 @@ void W3DTreeBuffer::freeTreeBuffers()
 		REF_PTR_RELEASE(m_indexTree[i]);
 	}
 
-	if (m_dwTreePixelShader)
+	if (m_dwTreePixelShader && DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->DeletePixelShader(m_dwTreePixelShader);
 	m_dwTreePixelShader = 0;
 
-	if (m_dwTreeVertexShader)
+	if (m_dwTreeVertexShader && DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->DeleteVertexShader(m_dwTreeVertexShader);
 	m_dwTreeVertexShader = 0;
 }
@@ -1863,7 +1863,7 @@ void W3DTreeBuffer::drawTrees(CameraClass * camera, RefRenderObjListIterator *pD
 		DX8Wrapper::Set_Vertex_Buffer(m_vertexTree[bNdx]);
 		// Render the waving grass
 		DX8Wrapper::Apply_Render_State_Changes();
-		if (m_dwTreeVertexShader) {
+		if (m_dwTreeVertexShader && DX8Wrapper::_Get_D3D_Device8()) {
 			DX8Wrapper::_Get_D3D_Device8()->SetVertexShader(m_dwTreeVertexShader);
 			DX8Wrapper::_Get_D3D_Device8()->SetTextureStageState(0,  D3DTSS_TEXCOORDINDEX, 0);
 			DX8Wrapper::_Get_D3D_Device8()->SetTextureStageState(1,  D3DTSS_TEXCOORDINDEX, 1);

@@ -54,7 +54,7 @@
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) && !defined(GGC_RENDER_BACKEND_BGFX)
 // GeneralsX @build Android port GLES experiment - declares Direct3DCreate8_GLES
 #include "d3d8gles.h"
 #endif
@@ -247,6 +247,13 @@ static bool DisplayModeKeep()
 
 bool DX8Wrapper::Pillarbox_Setup(int gameW, int gameH)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	(void)gameW; (void)gameH;
+	s_pillarboxEnabled = false;
+	s_pillarboxActive = false;
+	s_glesLetterbox = false;
+	return false;
+#endif
 	Pillarbox_Cleanup();
 
 	// Determine backbuffer dimensions from the active present parameters first.
@@ -271,7 +278,7 @@ bool DX8Wrapper::Pillarbox_Setup(int gameW, int gameH)
 	if (renderW <= 0) renderW = gameW;
 	if (renderH <= 0) renderH = gameH;
 
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) && !defined(GGC_RENDER_BACKEND_BGFX)
 	// GeneralsX @feature Android port 01/10/2026 On the native GLES backend a game resolution below the
 	// window's is a virtual backbuffer in the translator (d3d8gles_SetVirtualBackbuffer): every draw
 	// to the backbuffer lands in a target of the game's size, stretched to the window at present
@@ -390,6 +397,9 @@ bool DX8Wrapper::Pillarbox_Setup(int gameW, int gameH)
 
 void DX8Wrapper::Pillarbox_Begin()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return;
+#endif
 	if (!s_pillarboxEnabled || !s_offscreenSurf || !s_depthSurf) return;
 	// GeneralsX @bugfix GitHub Copilot 10/05/2026 Route pillarbox target switches through the DX8Wrapper cache so render-target size queries stay correct during the frame.
 	Set_Render_Target(s_offscreenSurf, s_depthSurf);
@@ -425,6 +435,9 @@ void DX8Wrapper::Pillarbox_Begin()
 
 void DX8Wrapper::Pillarbox_End()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return;
+#endif
 	if (!s_pillarboxActive || !s_offscreenTex) return;
 	s_pillarboxActive = false;
 
@@ -518,7 +531,9 @@ void DX8Wrapper::Pillarbox_End()
 	// window space and texture storage are both top-origin there, matching
 	// D3D already -- which is exactly why the same unmodified quad code has
 	// never shown this on DXVK.
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) && !defined(GGC_RENDER_BACKEND_BGFX)
+	// GeneralsX @bugfix Android port 08/30/2026 OpenGL texture row order (see the
+	// matching comment in d3d8gles) -- keep DX8 offscreen blits matching GLES.
 	const bool flipForGLTextureStorage = !d3d8gles_ShouldUseVulkanBackend();
 #else
 	const bool flipForGLTextureStorage = false;
@@ -567,6 +582,9 @@ void DX8Wrapper::Pillarbox_End()
 // with no changes needed on the UI side at all.
 void DX8Wrapper::Pillarbox_Begin_UI()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return;
+#endif
 	if (!s_pillarboxEnabled) return;
 	D3DVIEWPORT8 vp = {(DWORD)s_dstX, (DWORD)s_dstY, (DWORD)s_dstW, (DWORD)s_dstH, 0.0f, 1.0f};
 	D3DDevice->SetViewport(&vp);
@@ -574,7 +592,7 @@ void DX8Wrapper::Pillarbox_Begin_UI()
 
 void DX8Wrapper::Upscale_Scene_Begin_UI()
 {
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) && !defined(GGC_RENDER_BACKEND_BGFX)
 	if (!d3d8gles_ShouldUseVulkanBackend())
 		d3d8gles_UpscaleSceneNow();
 #endif
@@ -582,6 +600,10 @@ void DX8Wrapper::Upscale_Scene_Begin_UI()
 
 bool DX8Wrapper::Pillarbox_Get_Rect(int& x, int& y, int& w, int& h)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	(void)x; (void)y; (void)w; (void)h;
+	return false;
+#endif
 	if (!s_pillarboxEnabled && !s_glesLetterbox) return false;
 	x = (int)(s_dstX / s_pixelDensity);
 	y = (int)(s_dstY / s_pixelDensity);
@@ -735,6 +757,9 @@ DX8_Stats	 DX8Wrapper::stats;
 // changed since last frame and reconfigures pillarbox accordingly.
 void DX8Wrapper::Pillarbox_Process_Resize()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return;
+#endif
 	if (!D3DDevice) return;
 
 	int physW = 0, physH = 0;
@@ -874,11 +899,24 @@ bool DX8Wrapper::Init(void * hwnd, bool lite)
 
 	Invalidate_Cached_Render_States();
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	fprintf(stderr, "DEBUG: DX8Wrapper::Init() - Routing to bgfx Renderer::Init (hwnd=%p, lite=%d)\n", hwnd, lite ? 1 : 0);
+	if (!Renderer::Init(hwnd, lite)) {
+		fprintf(stderr, "ERROR: DX8Wrapper::Init() - Renderer::Init failed\n");
+		return false;
+	}
+	IsInitted = Renderer::Is_Initialized();
+	CurRenderDevice = -1;
+	DisplayFormat = D3DFMT_A8R8G8B8;
+	::ZeroMemory(&CurrentAdapterIdentifier, sizeof(CurrentAdapterIdentifier));
+	return IsInitted;
+#else
+
 	if (!lite) {
 		// GeneralsX @build BenderAI 10/02/2026 - Platform-specific DLL/SO/DYLIB loading (Phase 5: macOS)
 #ifdef _WIN32
 		D3D8Lib = LoadLibrary("D3D8.DLL");
-#elif defined(__ANDROID__)
+#elif defined(__ANDROID__) && !defined(GGC_RENDER_BACKEND_BGFX)
 		// GeneralsX @build Android port render-backend picker 07/09/2026 -
 		// runtime backend switch (see d3d8gles_ShouldUseVulkanBackend() in
 		// d3d8gles.h/d3d8gles.cpp for the single source of truth this and
@@ -990,10 +1028,24 @@ bool DX8Wrapper::Init(void * hwnd, bool lite)
 	}
 
 	return(true);
+#endif // !defined(GGC_RENDER_BACKEND_BGFX)
 }
 
 void DX8Wrapper::Shutdown()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (CurrentCaps) {
+		delete CurrentCaps;
+		CurrentCaps = nullptr;
+	}
+	Renderer::Shutdown();
+	_RenderDeviceNameTable.Clear();
+	_RenderDeviceShortNameTable.Clear();
+	_RenderDeviceDescriptionTable.Clear();
+	DX8Caps::Shutdown();
+	IsInitted = false;
+	return;
+#endif
 	if (D3DDevice) {
 
 		Set_Render_Target ((IDirect3DSurface8 *)nullptr);
@@ -1275,6 +1327,9 @@ bool DX8Wrapper::Create_Device()
 
 bool DX8Wrapper::Reset_Device(bool reload_assets)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return Renderer::Set_Render_Device(Renderer::Get_Render_Device(), -1, -1, -1, -1, false, true, reload_assets);
+#endif
 	WWDEBUG_SAY(("Resetting device."));
 	DX8_THREAD_ASSERT();
 	if ((IsInitted) && (D3DDevice != nullptr)) {
@@ -1328,6 +1383,10 @@ bool DX8Wrapper::Reset_Device(bool reload_assets)
 
 void DX8Wrapper::Release_Device()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Pillarbox_Cleanup();
+	return;
+#endif
 	Pillarbox_Cleanup();
 
 	if (D3DDevice) {
@@ -1477,6 +1536,23 @@ void DX8Wrapper::Enumerate_Devices()
 
 bool DX8Wrapper::Set_Any_Render_Device()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// Ensure CurrentCaps exists before BgfxBackend::Set_Render_Device calls WW3DDeviceInit::Init_Subsystems()
+	// (TextureFilterClass::_Init_Filters reads DX8Wrapper::Get_Current_Caps()).
+	if (CurrentCaps == nullptr) {
+		Compute_Caps(Renderer::Get_Back_Buffer_Format());
+	}
+	const bool ok = Renderer::Set_Any_Render_Device();
+	if (ok) {
+		CurRenderDevice = Renderer::Get_Render_Device();
+		Compute_Caps(Renderer::Get_Back_Buffer_Format());
+		Set_Default_Global_Render_States();
+		Renderer::Get_Device_Resolution(ResolutionWidth, ResolutionHeight, BitDepth, IsWindowed);
+		DX8Wrapper_IsWindowed = IsWindowed;
+		Render2DClass::Set_Screen_Resolution(RectClass(0, 0, ResolutionWidth, ResolutionHeight));
+	}
+	return ok;
+#endif
 	// Try fullscreen first
 	int dev_number = 0;
 	for (; dev_number < _RenderDeviceNameTable.Count(); dev_number++) {
@@ -1505,6 +1581,21 @@ bool DX8Wrapper::Set_Render_Device
 	bool resize_window
 )
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (CurrentCaps == nullptr) {
+		Compute_Caps(Renderer::Get_Back_Buffer_Format());
+	}
+	const bool ok = Renderer::Set_Render_Device(dev_name, width, height, bits, windowed, resize_window);
+	if (ok) {
+		CurRenderDevice = Renderer::Get_Render_Device();
+		Compute_Caps(Renderer::Get_Back_Buffer_Format());
+		Set_Default_Global_Render_States();
+		Renderer::Get_Device_Resolution(ResolutionWidth, ResolutionHeight, BitDepth, IsWindowed);
+		DX8Wrapper_IsWindowed = IsWindowed;
+		Render2DClass::Set_Screen_Resolution(RectClass(0, 0, ResolutionWidth, ResolutionHeight));
+	}
+	return ok;
+#endif
 	for ( int dev_number = 0; dev_number < _RenderDeviceNameTable.Count(); dev_number++) {
 		if ( strcmp( dev_name, _RenderDeviceNameTable[dev_number]) == 0) {
 			return Set_Render_Device( dev_number, width, height, bits, windowed, resize_window );
@@ -1652,6 +1743,21 @@ void DX8Wrapper::Resize_And_Position_Window()
 bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int windowed,
 								   bool resize_window,bool reset_device, bool restore_assets)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (CurrentCaps == nullptr) {
+		Compute_Caps(Renderer::Get_Back_Buffer_Format());
+	}
+	const bool ok = Renderer::Set_Render_Device(dev, width, height, bits, windowed, resize_window, reset_device, restore_assets);
+	if (ok) {
+		CurRenderDevice = Renderer::Get_Render_Device();
+		Compute_Caps(Renderer::Get_Back_Buffer_Format());
+		Set_Default_Global_Render_States();
+		Renderer::Get_Device_Resolution(ResolutionWidth, ResolutionHeight, BitDepth, IsWindowed);
+		DX8Wrapper_IsWindowed = IsWindowed;
+		Render2DClass::Set_Screen_Resolution(RectClass(0, 0, ResolutionWidth, ResolutionHeight));
+	}
+	return ok;
+#endif
 	WWASSERT(IsInitted);
 	WWASSERT(dev >= -1);
 	WWASSERT(dev < _RenderDeviceNameTable.Count());
@@ -1825,7 +1931,7 @@ bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int
 	// a mode the device cannot do for both the backbuffer and the depth format falls back to the next
 	// lower one (16 -> 8 -> 4 -> 2 -> off) instead of switching MSAA off. External code still reads the
 	// mode that was set (WW3D::Get_MSAA_Mode). The GLES translator answers from GL_MAX_SAMPLES_EXT.
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) && !defined(GGC_RENDER_BACKEND_BGFX)
 	// GeneralsX @tweak Flux Build 08/11/2026 v1.4.2 round 4 MSAA removed (owner): it still caused problems
 	// on the testers' phones. GeneralsX @feature Flux Build 13/11/2026 v1.4.5 12193 Back on the system GLES
 	// driver only (owner: the failures were on ANGLE): ANGLE and Vulkan/DXVK keep no multisampling. The
@@ -1904,12 +2010,18 @@ bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int
 
 bool DX8Wrapper::Set_Next_Render_Device()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return Renderer::Set_Next_Render_Device();
+#endif
 	int new_dev = (CurRenderDevice + 1) % _RenderDeviceNameTable.Count();
 	return Set_Render_Device(new_dev);
 }
 
 bool DX8Wrapper::Toggle_Windowed()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return Renderer::Toggle_Windowed();
+#endif
 #ifdef WW3D_DX8
 	// State OK?
 	assert (IsInitted);
@@ -1957,6 +2069,10 @@ bool DX8Wrapper::Toggle_Windowed()
 
 void DX8Wrapper::Set_Swap_Interval(int swap)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Swap_Interval(swap);
+	return;
+#endif
 	switch (swap) {
 		case 0: _PresentParameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE; break;
 		case 1: _PresentParameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_ONE ; break;
@@ -1971,11 +2087,17 @@ void DX8Wrapper::Set_Swap_Interval(int swap)
 
 int DX8Wrapper::Get_Swap_Interval()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return Renderer::Get_Swap_Interval();
+#endif
 	return _PresentParameters.FullScreen_PresentationInterval;
 }
 
 bool DX8Wrapper::Has_Stencil()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return Renderer::Has_Stencil();
+#endif
 	bool has_stencil = (_PresentParameters.AutoDepthStencilFormat == D3DFMT_D24S8 ||
 						_PresentParameters.AutoDepthStencilFormat == D3DFMT_D24X4S4);
 	return has_stencil;
@@ -1983,17 +2105,26 @@ bool DX8Wrapper::Has_Stencil()
 
 int DX8Wrapper::Get_Render_Device_Count()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return Renderer::Get_Render_Device_Count();
+#endif
 	return _RenderDeviceNameTable.Count();
 
 }
 int DX8Wrapper::Get_Render_Device()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return Renderer::Get_Render_Device();
+#endif
 	assert(IsInitted);
 	return CurRenderDevice;
 }
 
 const RenderDeviceDescClass & DX8Wrapper::Get_Render_Device_Desc(int deviceidx)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return Renderer::Get_Render_Device_Desc(deviceidx);
+#endif
 	WWASSERT(IsInitted);
 
 	if ((deviceidx == -1) && (CurRenderDevice == -1)) {
@@ -2025,12 +2156,26 @@ const RenderDeviceDescClass & DX8Wrapper::Get_Render_Device_Desc(int deviceidx)
 
 const char * DX8Wrapper::Get_Render_Device_Name(int device_index)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return Renderer::Get_Render_Device_Name(device_index);
+#endif
 	device_index = device_index % _RenderDeviceShortNameTable.Count();
 	return _RenderDeviceShortNameTable[device_index];
 }
 
 bool DX8Wrapper::Set_Device_Resolution(int width,int height,int bits,int windowed, bool resize_window)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	const bool ok = Renderer::Set_Device_Resolution(width, height, bits, windowed, resize_window);
+	if (ok) {
+		if (width != -1) ResolutionWidth = width;
+		if (height != -1) ResolutionHeight = height;
+		if (bits != -1) BitDepth = bits;
+		if (windowed != -1) IsWindowed = (windowed != 0);
+		DX8Wrapper_IsWindowed = IsWindowed;
+	}
+	return ok;
+#endif
 	if (D3DDevice != nullptr) {
 
 		if (width != -1) ResolutionWidth = width;
@@ -2062,6 +2207,10 @@ bool DX8Wrapper::Set_Device_Resolution(int width,int height,int bits,int windowe
 
 void DX8Wrapper::Get_Device_Resolution(int & set_w,int & set_h,int & set_bits,bool & set_windowed)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Get_Device_Resolution(set_w, set_h, set_bits, set_windowed);
+	return;
+#endif
 	WWASSERT(IsInitted);
 
 	set_w = ResolutionWidth;
@@ -2072,6 +2221,10 @@ void DX8Wrapper::Get_Device_Resolution(int & set_w,int & set_h,int & set_bits,bo
 
 void DX8Wrapper::Get_Render_Target_Resolution(int & set_w,int & set_h,int & set_bits,bool & set_windowed)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Get_Render_Target_Resolution(set_w, set_h, set_bits, set_windowed);
+	return;
+#endif
 	WWASSERT(IsInitted);
 
 	if (CurrentRenderTarget != nullptr) {
@@ -2464,13 +2617,22 @@ unsigned long DX8Wrapper::Get_FrameCount() {return FrameCount;}
 
 void DX8_Assert()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	WWASSERT(Renderer::Is_Initialized());
+#else
 	WWASSERT(DX8Wrapper::_Get_D3D8());
+#endif
 	DX8_THREAD_ASSERT();
 }
 
 void DX8Wrapper::Begin_Scene()
 {
 	DX8_THREAD_ASSERT();
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Begin_Scene();
+	return;
+#endif
 
 #if ENABLE_EMBEDDED_BROWSER
 	DX8WebBrowser::Update();
@@ -2487,6 +2649,21 @@ void DX8Wrapper::Begin_Scene()
 void DX8Wrapper::End_Scene(bool flip_frames)
 {
 	DX8_THREAD_ASSERT();
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::End_Scene(flip_frames);
+	if (flip_frames) {
+		IsDeviceLost = false;
+		FrameCount++;
+	}
+	Set_Vertex_Buffer(nullptr);
+	Set_Index_Buffer(nullptr, 0);
+	if (CurrentCaps) {
+		for (int i = 0; i < CurrentCaps->Get_Max_Textures_Per_Pass(); ++i) Set_Texture(i, nullptr);
+	}
+	Set_Material(nullptr);
+	return;
+#endif
 
 	// Pillarbox: restore backbuffer + blit offscreen, all within the current scene
 	if (s_pillarboxActive && s_offscreenTex) {
@@ -2572,6 +2749,9 @@ void DX8Wrapper::End_Scene(bool flip_frames)
 
 void DX8Wrapper::Flip_To_Primary()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return;
+#endif
 	// If we are fullscreen and the current frame is odd then we need
 	// to force a page flip to ensure that the first buffer in the flipping
 	// chain is the one visible.
@@ -2630,6 +2810,11 @@ void DX8Wrapper::Clear(bool clear_color, bool clear_z_stencil, const Vector3 &co
 {
 	DX8_THREAD_ASSERT();
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Clear(clear_color, clear_z_stencil, color, dest_alpha, z, stencil);
+	return;
+#endif
+
 	// If we try to clear a stencil buffer which is not there, the entire call will fail
 	// KJM fixed this to get format from back buffer (incase render to texture is used)
 	/*bool has_stencil = (	_PresentParameters.AutoDepthStencilFormat == D3DFMT_D15S1 ||
@@ -2669,6 +2854,19 @@ void DX8Wrapper::Clear(bool clear_color, bool clear_z_stencil, const Vector3 &co
 void DX8Wrapper::Set_Viewport(CONST D3DVIEWPORT8* pViewport)
 {
 	DX8_THREAD_ASSERT();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (pViewport) {
+		RenderViewport vp;
+		vp.x = pViewport->X;
+		vp.y = pViewport->Y;
+		vp.width = pViewport->Width;
+		vp.height = pViewport->Height;
+		vp.min_z = pViewport->MinZ;
+		vp.max_z = pViewport->MaxZ;
+		Renderer::Set_Viewport(vp);
+	}
+	return;
+#endif
 	DX8CALL(SetViewport(pViewport));
 }
 
@@ -2695,7 +2893,11 @@ void DX8Wrapper::Set_Vertex_Buffer(const VertexBufferClass* vb, unsigned stream)
 	else {
 		render_state.vertex_buffer_types[stream]=BUFFER_TYPE_INVALID;
 	}
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Vertex_Buffer(vb, stream);
+#else
 	render_state_changed|=VERTEX_BUFFER_CHANGED;
+#endif
 }
 
 // ----------------------------------------------------------------------------
@@ -2721,7 +2923,11 @@ void DX8Wrapper::Set_Index_Buffer(const IndexBufferClass* ib,unsigned short inde
 	else {
 		render_state.index_buffer_type=BUFFER_TYPE_INVALID;
 	}
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Index_Buffer(ib, index_base_offset);
+#else
 	render_state_changed|=INDEX_BUFFER_CHANGED;
+#endif
 }
 
 // ----------------------------------------------------------------------------
@@ -2744,8 +2950,12 @@ void DX8Wrapper::Set_Vertex_Buffer(const DynamicVBAccessClass& vba_)
 	render_state.vba_count=vba.Get_Vertex_Count();
 	REF_PTR_SET(render_state.vertex_buffers[0],vba.VertexBuffer);
 	render_state.vertex_buffers[0]->Add_Engine_Ref();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Vertex_Buffer(vba_);
+#else
 	render_state_changed|=VERTEX_BUFFER_CHANGED;
 	render_state_changed|=INDEX_BUFFER_CHANGED;		// vba_offset changes so index buffer needs to be reset as well.
+#endif
 }
 
 // ----------------------------------------------------------------------------
@@ -2764,7 +2974,11 @@ void DX8Wrapper::Set_Index_Buffer(const DynamicIBAccessClass& iba_,unsigned shor
 	render_state.iba_offset=iba.IndexBufferOffset;
 	REF_PTR_SET(render_state.index_buffer,iba.IndexBuffer);
 	render_state.index_buffer->Add_Engine_Ref();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Index_Buffer(iba_, index_base_offset);
+#else
 	render_state_changed|=INDEX_BUFFER_CHANGED;
+#endif
 }
 
 // ----------------------------------------------------------------------------
@@ -2842,12 +3056,22 @@ void DX8Wrapper::Draw_Sorting_IB_VB(
 	DX8_RECORD_INDEX_BUFFER_CHANGE();
 
 	DX8_RECORD_DRAW_CALLS();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Vertex_Buffer(dyn_vb_access);
+	Renderer::Set_Index_Buffer(dyn_ib_access, 0);
+	if (primitive_type == D3DPT_TRIANGLESTRIP) {
+		Renderer::Draw_Strip(0, polygon_count, 0, vertex_count);
+	} else {
+		Renderer::Draw_Triangles(0, polygon_count, 0, vertex_count);
+	}
+#else
 	DX8CALL(DrawIndexedPrimitive(
 		D3DPT_TRIANGLELIST,
 		0,		// start vertex
 		vertex_count,
 		dyn_ib_access.IndexBufferOffset,
 		polygon_count));
+#endif
 
 	DX8_RECORD_RENDER(polygon_count,vertex_count,render_state.shader);
 }
@@ -2956,12 +3180,20 @@ void DX8Wrapper::Draw(
 				}*/
 				DX8_RECORD_RENDER(polygon_count,vertex_count,render_state.shader);
 				DX8_RECORD_DRAW_CALLS();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+				if (primitive_type == D3DPT_TRIANGLESTRIP) {
+					Renderer::Draw_Strip(start_index, polygon_count, min_vertex_index, vertex_count);
+				} else {
+					Renderer::Draw_Triangles(start_index, polygon_count, min_vertex_index, vertex_count);
+				}
+#else
 				DX8CALL(DrawIndexedPrimitive(
 					(D3DPRIMITIVETYPE)primitive_type,
 					min_vertex_index,
 					vertex_count,
 					start_index+render_state.iba_offset,
 					polygon_count));
+#endif
 			}
 			break;
 		case BUFFER_TYPE_SORTING:
@@ -3055,6 +3287,39 @@ void DX8Wrapper::Draw_Strip(
 void DX8Wrapper::Apply_Render_State_Changes()
 {
 	SNAPSHOT_SAY(("DX8Wrapper::Apply_Render_State_Changes()"));
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (!render_state_changed) return;
+	if (render_state_changed&SHADER_CHANGED) {
+		Renderer::Set_Shader(render_state.shader);
+	}
+	unsigned bgfx_mask=TEXTURE0_CHANGED;
+	const int bgfx_max_tex = CurrentCaps ? CurrentCaps->Get_Max_Textures_Per_Pass() : static_cast<int>(MAX_TEXTURE_STAGES);
+	for (int i=0;i<bgfx_max_tex;++i,bgfx_mask<<=1) {
+		if (render_state_changed&bgfx_mask) {
+			Renderer::Set_Texture(static_cast<unsigned>(i), render_state.Textures[i]);
+		}
+	}
+	if (render_state_changed&MATERIAL_CHANGED) {
+		Renderer::Set_Material(render_state.material);
+	}
+	if (render_state_changed&WORLD_CHANGED) {
+		Renderer::Set_Transform(RenderTransform_World, render_state.world.Transpose());
+	}
+	if (render_state_changed&VIEW_CHANGED) {
+		Renderer::Set_Transform(RenderTransform_View, render_state.view.Transpose());
+	}
+	if (render_state_changed&VERTEX_BUFFER_CHANGED) {
+		for (int i=0;i<static_cast<int>(MAX_VERTEX_STREAMS);++i) {
+			Renderer::Set_Vertex_Buffer(render_state.vertex_buffers[i], static_cast<unsigned>(i));
+		}
+	}
+	if (render_state_changed&INDEX_BUFFER_CHANGED) {
+		Renderer::Set_Index_Buffer(render_state.index_buffer, render_state.index_base_offset + render_state.vba_offset);
+	}
+	render_state_changed&=((unsigned)WORLD_IDENTITY|(unsigned)VIEW_IDENTITY);
+	return;
+#endif
 
 	if (!render_state_changed) return;
 	if (render_state_changed&SHADER_CHANGED) {
@@ -3844,7 +4109,11 @@ void DX8Wrapper::Compute_Caps(WW3DFormat display_format)
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
 	delete CurrentCaps;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	CurrentCaps = new DX8Caps(nullptr, static_cast<IDirect3DDevice8*>(nullptr), display_format, Get_Current_Adapter_Identifier());
+#else
 	CurrentCaps=new DX8Caps(_Get_D3D8(),D3DDevice,display_format,Get_Current_Adapter_Identifier());
+#endif
 }
 
 
@@ -3856,12 +4125,18 @@ void DX8Wrapper::Set_Light(unsigned index, const D3DLIGHT8* light)
 	}
 	else {
 		render_state.LightEnable[index]=false;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		Renderer::Clear_Light(index);
+#endif
 	}
 	render_state_changed|=(LIGHT0_CHANGED<<index);
 }
 
 void DX8Wrapper::Set_Light(unsigned index,const LightClass &light)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Light(index, light);
+#endif
 	D3DLIGHT8 dlight;
 	Vector3 temp;
 	memset(&dlight,0,sizeof(D3DLIGHT8));
@@ -3941,6 +4216,10 @@ void DX8Wrapper::Set_Light_Environment(LightEnvironmentClass* light_env)
 {
 	// Shader light environment support															*
 	Light_Environment=light_env;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Light_Environment(light_env);
+	return;
+#endif
 
 	if (light_env)
 	{
@@ -4062,6 +4341,9 @@ SurfaceClass * DX8Wrapper::_Get_DX8_Back_Buffer(unsigned int num)
 TextureClass *
 DX8Wrapper::Create_Render_Target (int width, int height, WW3DFormat format)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return Renderer::Create_Render_Target(width, height, format);
+#endif
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
 	DX8_RECORD_DX8_CALLS();
@@ -4209,6 +4491,11 @@ void DX8Wrapper::Set_Render_Target_With_Z
 	ZTextureClass* ztexture
 )
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Render_Target_With_Z(texture, ztexture);
+	IsRenderToTexture = (texture != nullptr);
+	return;
+#endif
 	WWASSERT(texture!=nullptr);
 	IDirect3DSurface8 * d3d_surf = texture->Get_D3D_Surface_Level();
 	WWASSERT(d3d_surf != nullptr);
@@ -4262,6 +4549,13 @@ DX8Wrapper::Set_Render_Target(IDirect3DSwapChain8 *swap_chain)
 void
 DX8Wrapper::Set_Render_Target(IDirect3DSurface8 *render_target, bool use_default_depth_buffer)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (render_target == nullptr || render_target == DefaultRenderTarget) {
+		Renderer::Set_Default_Render_Target();
+		IsRenderToTexture = false;
+	}
+	return;
+#endif
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
 
@@ -4388,6 +4682,13 @@ void DX8Wrapper::Set_Render_Target
 	IDirect3DSurface8* depth_buffer
 )
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (render_target == nullptr || render_target == DefaultRenderTarget) {
+		Renderer::Set_Default_Render_Target();
+		IsRenderToTexture = false;
+	}
+	return;
+#endif
 	DX8_THREAD_ASSERT();
 	DX8_Assert();
 
@@ -4544,6 +4845,10 @@ unsigned int DX8Wrapper::Get_Free_Texture_RAM()
 // Contrast - controls the difference between the maximum and the minimum of the curve
 void DX8Wrapper::Set_Gamma(float gamma,float bright,float contrast,bool calibrate,bool uselimit)
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Gamma(gamma, bright, contrast, calibrate, uselimit);
+	return;
+#endif
 	gamma=Bound(gamma,0.6f,6.0f);
 	bright=Bound(bright,-0.5f,0.5f);
 	contrast=Bound(contrast,0.5f,2.0f);
@@ -4610,6 +4915,12 @@ void D3DMatrixIdentity(D3DMATRIX* dxm)
 
 void DX8Wrapper::Set_World_Identity()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	render_state.world.Make_Identity();
+	render_state_changed|=(unsigned)WORLD_CHANGED|(unsigned)WORLD_IDENTITY;
+	Renderer::Set_World_Identity();
+	return;
+#endif
 	if (render_state_changed&(unsigned)WORLD_IDENTITY)
 		return;
 	// GeneralsX @build fbraz 10/02/2026 Use Matrix4x4 native method
@@ -4619,6 +4930,12 @@ void DX8Wrapper::Set_World_Identity()
 
 void DX8Wrapper::Set_View_Identity()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	render_state.view.Make_Identity();
+	render_state_changed|=(unsigned)VIEW_CHANGED|(unsigned)VIEW_IDENTITY;
+	Renderer::Set_View_Identity();
+	return;
+#endif
 	if (render_state_changed&(unsigned)VIEW_IDENTITY)
 		return;
 	// GeneralsX @build fbraz 10/02/2026 Use Matrix4x4 native method
@@ -5366,5 +5683,8 @@ const char* DX8Wrapper::Get_DX8_Blend_Op_Name(unsigned value)
 
 WW3DFormat	DX8Wrapper::getBackBufferFormat()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return Renderer::Get_Back_Buffer_Format();
+#endif
 	return D3DFormat_To_WW3DFormat( _PresentParameters.BackBufferFormat );
 }

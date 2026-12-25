@@ -431,6 +431,7 @@ Int ScreenBWFilter::set(FilterModes mode)
 		DX8Wrapper::Set_DX8_Render_State(D3DRS_ZWRITEENABLE,FALSE);
 		DX8Wrapper::Apply_Render_State_Changes();	//force update of view and projection matrices
 
+		if (!DX8Wrapper::_Get_D3D_Device8()) return false;
 		hr=DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBWPixelShader);
 		DX8Wrapper::_Get_D3D_Device8()->SetPixelShaderConstant(0,   D3DXVECTOR4(0.3f, 0.59f, 0.11f, 1.0f), 1);
 
@@ -477,13 +478,14 @@ Int ScreenBWFilter::set(FilterModes mode)
 void ScreenBWFilter::reset()
 {
 	DX8Wrapper::Set_DX8_Texture(0,nullptr);	//previously rendered frame inside this texture
-	DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(0);	//turn off pixel shader
+	if (DX8Wrapper::_Get_D3D_Device8())
+		DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(0);	//turn off pixel shader
 	DX8Wrapper::Invalidate_Cached_Render_States();
 }
 
 Int ScreenBWFilter::shutdown()
 {
-	if (m_dwBWPixelShader)
+	if (m_dwBWPixelShader && DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->DeletePixelShader(m_dwBWPixelShader);
 
 	m_dwBWPixelShader=0;
@@ -1964,13 +1966,13 @@ void TerrainShader8Stage::reset()
 
 Int TerrainShaderPixelShader::shutdown()
 {
-	if (m_dwBasePixelShader)
+	if (m_dwBasePixelShader && DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->DeletePixelShader(m_dwBasePixelShader);
 
-	if (m_dwBaseNoise1PixelShader)
+	if (m_dwBaseNoise1PixelShader && DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->DeletePixelShader(m_dwBaseNoise1PixelShader);
 
-	if (m_dwBaseNoise2PixelShader)
+	if (m_dwBaseNoise2PixelShader && DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->DeletePixelShader(m_dwBaseNoise2PixelShader);
 
 	m_dwBasePixelShader=0;
@@ -2120,7 +2122,7 @@ Int TerrainShaderPixelShader::set(Int pass)
 			DX8Wrapper::Set_DX8_Texture_Stage_State(3,  D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 			DX8Wrapper::Set_DX8_Texture(2, W3DShaderManager::getShaderTexture(2)->Peek_D3D_Texture());
 			DX8Wrapper::Set_DX8_Texture(3, W3DShaderManager::getShaderTexture(3)->Peek_D3D_Texture());
-			DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBaseNoise2PixelShader);
+			if (DX8Wrapper::_Get_D3D_Device8()) DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBaseNoise2PixelShader);
 
 			DX8Wrapper::Set_DX8_Texture_Stage_State(2, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 			DX8Wrapper::Set_DX8_Texture_Stage_State(2, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
@@ -2140,7 +2142,7 @@ Int TerrainShaderPixelShader::set(Int pass)
 		}
 		else
 		{	//single noise texture shader
-			DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBaseNoise1PixelShader);
+			if (DX8Wrapper::_Get_D3D_Device8()) DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBaseNoise1PixelShader);
 
 			if (W3DShaderManager::getCurrentShader() == W3DShaderManager::ST_TERRAIN_BASE_NOISE1)
 			{	//cloud map
@@ -2161,7 +2163,7 @@ Int TerrainShaderPixelShader::set(Int pass)
 	}
 	else
 	{	//just base texturing
-		DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBasePixelShader);
+		if (DX8Wrapper::_Get_D3D_Device8()) DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBasePixelShader);
 	}
 
 	return TRUE;
@@ -2172,7 +2174,8 @@ void TerrainShaderPixelShader::reset()
 	DX8Wrapper::Set_DX8_Texture(2,nullptr);	//release reference to any texture
 	DX8Wrapper::Set_DX8_Texture(3,nullptr);	//release reference to any texture
 
-	DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(0);	//turn off pixel shader
+	if (DX8Wrapper::_Get_D3D_Device8())
+		DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(0);	//turn off pixel shader
 
 	DX8Wrapper::Set_DX8_Texture(0, nullptr);
 	DX8Wrapper::Set_DX8_Texture(1, nullptr);
@@ -2295,7 +2298,7 @@ W3DShaderInterface *RoadShaderList[]=
 
 Int RoadShaderPixelShader::shutdown()
 {
-	if (m_dwBaseNoise2PixelShader)
+	if (m_dwBaseNoise2PixelShader && DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->DeletePixelShader(m_dwBaseNoise2PixelShader);
 
 	m_dwBaseNoise2PixelShader=0;
@@ -2395,7 +2398,7 @@ Int RoadShaderPixelShader::set(Int pass)
 	DX8Wrapper::Set_Texture(1,W3DShaderManager::getShaderTexture(1));
 	DX8Wrapper::Set_Texture(2,W3DShaderManager::getShaderTexture(2));
 
-	DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBaseNoise2PixelShader);
+	if (DX8Wrapper::_Get_D3D_Device8()) DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBaseNoise2PixelShader);
 
 	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 	DX8Wrapper::Set_DX8_Texture_Stage_State(1, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
@@ -2419,7 +2422,8 @@ Int RoadShaderPixelShader::set(Int pass)
 void RoadShaderPixelShader::reset()
 {
 
-	DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(0);	//turn off pixel shader
+	if (DX8Wrapper::_Get_D3D_Device8())
+		DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(0);	//turn off pixel shader
 
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_PASSTHRU|0);
@@ -2714,6 +2718,7 @@ void W3DShaderManager::init()
 	// is who unbinds the FBO between preRender() and postRender() -- WW3D::Begin_Render and
 	// the 3D scene pass are the obvious suspects, since they run in between and both touch
 	// the render target.
+#if !defined(GGC_RENDER_BACKEND_BGFX)
 	if ((res=W3DShaderManager::getChipset()) != 0)
 	{
 		m_currentChipset = res;	//cache the current chipset.
@@ -2759,6 +2764,10 @@ void W3DShaderManager::init()
 			}
 		}
 	}
+#else
+	res = W3DShaderManager::getChipset();
+	m_currentChipset = res;
+#endif
 
 	W3DShaderInterface **shaders;
 
@@ -3140,6 +3149,10 @@ ChipsetType W3DShaderManager::getChipset()
 	if (TheGlobalData && TheGlobalData->m_chipSetType != DC_UNKNOWN)
 		return (ChipsetType)TheGlobalData->m_chipSetType;
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	return DC_GENERIC_PIXEL_SHADER_2_0;
+#endif
+
 	ChipsetType chip=DC_UNKNOWN;
 	IDirect3D8* d3d8Interface=DX8Wrapper::_Get_D3D8();
 
@@ -3296,10 +3309,12 @@ HRESULT W3DShaderManager::LoadAndCreateD3DShader(const char* strFilePath, const 
 
 		if (ShaderType) // SHADERTYPE_VERTEX
 		{
+			if (!DX8Wrapper::_Get_D3D_Device8()) { delete[] pShader; return E_FAIL; }
 			hr = DX8Wrapper::_Get_D3D_Device8()->CreateVertexShader(pDeclaration, pShader, pHandle, Usage);
 		}
 		else // SHADERTYPE_PIXEL
 		{
+			if (!DX8Wrapper::_Get_D3D_Device8()) { delete[] pShader; return E_FAIL; }
 			hr = DX8Wrapper::_Get_D3D_Device8()->CreatePixelShader(pShader, pHandle);
 		}
 
@@ -3743,16 +3758,16 @@ Int FlatTerrainShader2Stage::set(Int pass)
 
 Int FlatTerrainShaderPixelShader::shutdown()
 {
-	if (m_dwBasePixelShader)
+	if (m_dwBasePixelShader && DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->DeletePixelShader(m_dwBasePixelShader);
 
-	if (m_dwBase0PixelShader)
+	if (m_dwBase0PixelShader && DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->DeletePixelShader(m_dwBase0PixelShader);
 
-	if (m_dwBaseNoise1PixelShader)
+	if (m_dwBaseNoise1PixelShader && DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->DeletePixelShader(m_dwBaseNoise1PixelShader);
 
-	if (m_dwBaseNoise2PixelShader)
+	if (m_dwBaseNoise2PixelShader && DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->DeletePixelShader(m_dwBaseNoise2PixelShader);
 
 	m_dwBasePixelShader=0;
@@ -3961,13 +3976,13 @@ Int FlatTerrainShaderPixelShader::set(Int pass)
 		if (curStage==1) curStage++;
 	}
 	if (curStage<2) {
-		DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBase0PixelShader);
+		if (DX8Wrapper::_Get_D3D_Device8()) DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBase0PixelShader);
 	}	else if (curStage==2) {
-		DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBasePixelShader);
+		if (DX8Wrapper::_Get_D3D_Device8()) DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBasePixelShader);
 	}	else if (curStage==3) {
-		DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBaseNoise1PixelShader);
+		if (DX8Wrapper::_Get_D3D_Device8()) DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBaseNoise1PixelShader);
 	}else if (curStage==4) {
-		DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBaseNoise2PixelShader);
+		if (DX8Wrapper::_Get_D3D_Device8()) DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBaseNoise2PixelShader);
 	}
 #if defined(GGC_RENDER_BACKEND_BGFX)
 	Renderer::Set_Alpha_Blend_Enable(false);
@@ -3984,7 +3999,8 @@ void FlatTerrainShaderPixelShader::reset()
 	DX8Wrapper::Set_DX8_Texture(2,nullptr);	//release reference to any texture
 	DX8Wrapper::Set_DX8_Texture(3,nullptr);	//release reference to any texture
 
-	DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(0);	//turn off pixel shader
+	if (DX8Wrapper::_Get_D3D_Device8())
+		DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(0);	//turn off pixel shader
 
 	DX8Wrapper::Set_DX8_Texture(0, nullptr);
 	DX8Wrapper::Set_DX8_Texture(1, nullptr);

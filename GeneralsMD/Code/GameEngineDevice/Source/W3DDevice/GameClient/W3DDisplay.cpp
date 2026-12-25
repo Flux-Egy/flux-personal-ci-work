@@ -2376,7 +2376,11 @@ AGAIN:
 		if (gxPerfTrace) gxdT0 = std::chrono::steady_clock::now();
 
 		// update all views of the world - recomputes data which will affect drawing
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		if (DX8Wrapper::Is_Initted())
+#else
 		if (DX8Wrapper::_Get_D3D_Device8() && (DX8Wrapper::_Get_D3D_Device8()->TestCooperativeLevel()) == D3D_OK)
+#endif
 		{	//Checking if we have the device before updating views because the heightmap crashes otherwise while
 			//trying to refresh the visible terrain geometry.
 //			if(TheGlobalData->m_loadScreenRender != TRUE)
