@@ -17,6 +17,8 @@
 */
 
 // TheSuperHackers @build bobtista 05/12/2026 The D3DX matrix functions the bgfx build calls, so it links without d3dx8.
+// Android builds link GeneralsMD/Code/CompatLib's libd3dx8.a which already defines these 5 symbols.
+#if !defined(__ANDROID__)
 
 #include <cstring>
 
@@ -35,6 +37,7 @@ extern "C" D3DXMATRIX * WINAPI D3DXMatrixTranspose(D3DXMATRIX * out, CONST D3DXM
 	*out = tmp;
 	return out;
 }
+#endif
 
 extern "C" D3DXMATRIX * WINAPI D3DXMatrixMultiply(D3DXMATRIX * out, CONST D3DXMATRIX * a, CONST D3DXMATRIX * b)
 {
@@ -53,6 +56,7 @@ extern "C" D3DXMATRIX * WINAPI D3DXMatrixMultiply(D3DXMATRIX * out, CONST D3DXMA
 	*out = tmp;
 	return out;
 }
+#endif
 
 extern "C" D3DXMATRIX * WINAPI D3DXMatrixScaling(D3DXMATRIX * out, FLOAT sx, FLOAT sy, FLOAT sz)
 {
@@ -63,6 +67,7 @@ extern "C" D3DXMATRIX * WINAPI D3DXMatrixScaling(D3DXMATRIX * out, FLOAT sx, FLO
 	out->_44 = 1.0f;
 	return out;
 }
+#endif
 
 extern "C" D3DXMATRIX * WINAPI D3DXMatrixTranslation(D3DXMATRIX * out, FLOAT x, FLOAT y, FLOAT z)
 {
@@ -73,6 +78,7 @@ extern "C" D3DXMATRIX * WINAPI D3DXMatrixTranslation(D3DXMATRIX * out, FLOAT x, 
 	out->_43 = z;
 	return out;
 }
+#endif
 
 extern "C" D3DXMATRIX * WINAPI D3DXMatrixInverse(D3DXMATRIX * out, FLOAT * det_out, CONST D3DXMATRIX * in)
 {
@@ -128,3 +134,4 @@ extern "C" D3DXMATRIX * WINAPI D3DXMatrixInverse(D3DXMATRIX * out, FLOAT * det_o
 	}
 	return out;
 }
+#endif

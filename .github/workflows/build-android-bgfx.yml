@@ -205,7 +205,10 @@ jobs:
           cmake --build "build/android-bgfx-${BGFX_RENDERER}" \
             --target bgfx bx bimg ggc_bgfx_shaders core_wwlib z_ww3d2 z_generals \
             -- -k 0 2>&1 | tee logs/build_bgfx_stage2.log
-          # Build World Builder (FluxWB) with auto-paint & AI paths; keep non-fatal if optional target needs extra deps.
+          # Build adrenotools hook shims required by Custom Vulkan Driver (Turnip) packaging.
+          cmake --build "build/android-bgfx-${BGFX_RENDERER}" \
+            --target main_hook file_redirect_hook gsl_alloc_hook hook_impl 2>&1 | tee logs/build_adrenotools_hooks.log
+          # Build World Builder (FluxWB) with auto-paint & AI paths.
           cmake --build "build/android-bgfx-${BGFX_RENDERER}" \
             --target fluxwb 2>&1 | tee logs/build_fluxwb.log || echo "WARNING: fluxwb build failed (optional)"
           ccache --show-stats
