@@ -1510,6 +1510,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 		}
 	} else {
 		if (m_gameMode == GAME_SINGLE_PLAYER)	{
+			if (TheGameInfo == TheSkirmishGameInfo)
+				TheGameInfo = nullptr;
 			delete TheSkirmishGameInfo;
 			TheSkirmishGameInfo = nullptr;
 		}

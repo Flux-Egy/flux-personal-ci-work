@@ -498,6 +498,8 @@ void CampaignManager::xfer( Xfer *xfer )
 		}
 		else
 		{
+			if (TheGameInfo == TheChallengeGameInfo)
+				TheGameInfo = nullptr;
 			delete TheChallengeGameInfo;
 			TheChallengeGameInfo = nullptr;
 		}

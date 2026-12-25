@@ -1376,6 +1376,9 @@
     <string name="go_update_progress">Updating the Generals Online data… %1$d%%</string>
     <string name="go_update_done">Generals Online data updated to %1$s</string>
     <string name="go_update_failed">Could not update the Generals Online data (%1$s). Starting with the current data.</string>
+    <string name="go_patch_progress">Downloading Community Patch 1.0.1… %1$d%%</string>
+    <string name="go_patch_done">Community Patch %1$s installed and verified</string>
+    <string name="go_patch_failed">Could not download Community Patch 1.0.1 (%1$s). Starting without updating it.</string>
     <!-- GeneralsX @feature Flux Build 13/12/2026 GeneralsOnline screen: in-game sign-in, real pack and patch versions, smart Update -->
     <string name="online_signin_in_game">You sign in inside the game: tap Online in the game\'s menu, sign in on GeneralsOnline\'s page in the browser, then go back to the game. The game remembers you after that.</string>
     <string name="online_signin_status_saved">Signed in to GeneralsOnline on this device. The game keeps the session.</string>
@@ -1398,6 +1401,9 @@
     <string name="online_update_go_done">Updated the GeneralsOnline pack to %1$s.</string>
     <string name="online_update_go_current">Up to date. GeneralsOnline pack %1$s is the newest on the server.</string>
     <string name="online_update_patch_kept">The community patch was left as it is: the phone can\'t check for a newer patch yet.</string>
+    <string name="online_update_patch_current">Community Patch %1$s is already installed and verified.</string>
+    <string name="online_update_patch_done">Community Patch %1$s downloaded and verified.</string>
+    <string name="online_update_patch_failed">Couldn\'t download Community Patch 1.0.1 (%1$s).</string>
     <string name="online_datapacks_chip_patch_missing">Community patch 1.0.1 missing</string>
     <string name="online_datapacks_chip_patch_other">Patch won\'t match PC rooms</string>
     <string name="setup_card_gameplay">Gameplay</string>

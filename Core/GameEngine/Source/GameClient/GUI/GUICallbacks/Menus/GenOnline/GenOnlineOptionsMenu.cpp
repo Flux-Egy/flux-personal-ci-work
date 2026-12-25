@@ -45,6 +45,7 @@
 #include "GameClient/LookAtXlat.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/Mouse.h"
+#include "GameLogic/GameLogic.h"
 #include "GameNetwork/GenOnline/GenOnlineInit.h"
 #include "GameNetwork/GenOnline/GenOnlineOptionValues.h"
 #include <algorithm>
@@ -930,10 +931,16 @@ static void optionResolutionOfRatio(Int aspect, Int &width, Int &height)
 	}
 }
 
+static Bool optionIsInActiveMatch()
+{
+	return TheGameLogic != nullptr && TheGameLogic->isInGame() && TheGameLogic->getGameMode() != GAME_SHELL;
+}
+
 // Borderless runs at the desktop resolution, so it shows that resolution and locks the aspect ratio and resolution boxes.
 static void optionDisplayModeShow(Int mode)
 {
 	OptionUpdateScope scope;
+	GameWindow *display = optionControl("ComboBoxDisplayMode");
 	GameWindow *aspect = optionControl("ComboBoxAspectRatio");
 	GameWindow *resolution = optionControl("ComboBoxResolution");
 	if (mode == OptionDisplayMode_Borderless)
@@ -948,7 +955,16 @@ static void optionDisplayModeShow(Int mode)
 		}
 		optionResolutionFill(ratio, width, height);
 	}
-	const Bool changeable = optionResolutionChangeable && mode != OptionDisplayMode_Borderless;
+	const Bool inMatch = optionIsInActiveMatch();
+#if defined(__ANDROID__)
+	// GeneralsX @bugfix Flux Build 25/12/2026 Android is always immersive fullscreen; lock display/resolution
+	// controls during a match so mid-game changes never trigger a GLES device reset / black screen.
+	if (display != nullptr && inMatch)
+	{
+		display->winEnable(FALSE);
+	}
+#endif
+	const Bool changeable = optionResolutionChangeable && !inMatch && mode != OptionDisplayMode_Borderless;
 	if (aspect != nullptr)
 	{
 		aspect->winEnable(changeable);
@@ -982,6 +998,12 @@ static void optionDisplayModeApply(Int mode)
 		settings.Render_SetBorderless(mode == OptionDisplayMode_Borderless);
 	}
 	TheWritableGlobalData->m_windowed = windowed;
+#if defined(__ANDROID__)
+	// GeneralsX @bugfix Flux Build 25/12/2026 Android always occupies the full screen; never call
+	// TheDisplay->setDisplayMode() here (which triggers DX8Wrapper::Reset_Device and can black-screen GLES3).
+	(void)oldWindowed;
+	(void)oldBorderless;
+#else
 	if (!TheDisplay->setDisplayMode(TheDisplay->getWidth(), TheDisplay->getHeight(), TheDisplay->getBitDepth(), windowed))
 	{
 		TheWritableGlobalData->m_windowed = oldWindowed;
@@ -989,6 +1011,7 @@ static void optionDisplayModeApply(Int mode)
 		settings.Render_SetBorderless(oldBorderless);
 		return;
 	}
+#endif
 	// The resolution change of the options menu skips a locked box, so the desktop resolution of borderless needs it unlocked.
 	GameWindow *resolution = optionControl("ComboBoxResolution");
 	if (mode == OptionDisplayMode_Borderless && optionResolutionChangeable && resolution != nullptr)
@@ -1211,10 +1234,16 @@ static void optionAntiAliasingApply()
 		return;
 	}
 	TheWritableGlobalData->m_antiAliasLevel = level;
+#if defined(__ANDROID__)
+	// GeneralsX @bugfix Flux Build 25/12/2026 Defer MSAA change safely on Android (especially mid-match)
+	// instead of calling setDisplayMode() -> DX8Wrapper::Reset_Device(), which causes a black screen on GLES3.
+	(void)oldLevel;
+#else
 	if (!TheDisplay->setDisplayMode(TheDisplay->getWidth(), TheDisplay->getHeight(), TheDisplay->getBitDepth(), TheGlobalData->m_windowed))
 	{
 		TheWritableGlobalData->m_antiAliasLevel = oldLevel;
 	}
+#endif
 }
 
 // The display reads the vsync setting at every mode change, so the same mode applies it to the running device.
@@ -1226,10 +1255,12 @@ static void optionVSyncApply(Bool vsync)
 		return;
 	}
 	settings.Graphics_SetVSync(vsync);
+#if !defined(__ANDROID__)
 	if (!TheDisplay->setDisplayMode(TheDisplay->getWidth(), TheDisplay->getHeight(), TheDisplay->getBitDepth(), TheGlobalData->m_windowed))
 	{
 		settings.Graphics_SetVSync(!vsync);
 	}
+#endif
 }
 
 // The filter tables apply at every texture bind, so the new filtering shows at once on both renderers.

@@ -54,6 +54,7 @@
 #include "GameClient/WindowVideoManager.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptEngine.h"
+#include "GameNetwork/GameInfo.h"
 
 
 SkirmishGameInfo *TheChallengeGameInfo = nullptr;
@@ -472,6 +473,8 @@ void ChallengeMenuShutdown( WindowLayout *layout, void *userData )
 	TheTransitionHandler->reverse("ChallengeMenuFade");
 	isShuttingDown = TRUE;
 
+	if (TheGameInfo == TheChallengeGameInfo)
+		TheGameInfo = nullptr;
 	delete TheChallengeGameInfo;
 	TheChallengeGameInfo = nullptr;
 
