@@ -19,6 +19,10 @@
 #pragma once
 
 #include "always.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "texture.h"
+#include <vector>
+#endif
 
 struct IDirect3DTexture8;
 struct IDirect3DSurface8;
@@ -39,4 +43,7 @@ public:
 	// the scene is broken.
 	static void _Note_Substitution(const char* reason, const char* name);
 	static IDirect3DSurface8* _Create_Missing_Surface();	// Create new surface which contain missing texture image
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	static void Build_CPU_Texture_Mips(std::vector<TextureBaseClass::TextureMipSnapshot> &mips);
+#endif
 };

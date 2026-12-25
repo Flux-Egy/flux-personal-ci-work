@@ -95,6 +95,11 @@ public:
 	static ShaderTypes getCurrentShader() {return m_currentShader;}
 	/// Loads a .vso file and creates a vertex shader for it
 	static HRESULT LoadAndCreateD3DShader(const char* strFilePath, const DWORD* pDeclaration, DWORD Usage, Bool ShaderType, DWORD* pHandle);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	static void pushCloudShadowToBackend(Bool enabled, TextureClass *cloudTexture);
+	static struct RenderGroundMaps getGroundMaps(TextureClass *cloudTexture, TextureClass *lightMapTexture);
+	static struct RenderShroud getShroud();
+#endif
 
 	static Bool testMinimumRequirements(ChipsetType *videoChipType, CpuType *cpuType, Int *cpuFreq, MemValueType *numRAM, Real *intBenchIndex, Real *floatBenchIndex, Real *memBenchIndex);
 	static StaticGameLODLevel getGPUPerformanceIndex();

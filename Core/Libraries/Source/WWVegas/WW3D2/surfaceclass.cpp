@@ -16,6 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+#if !defined(GGC_RENDER_BACKEND_BGFX)
 /***********************************************************************************************
  ***              C O N F I D E N T I A L  ---  W E S T W O O D  S T U D I O S               ***
  ***********************************************************************************************
@@ -936,3 +937,5 @@ void SurfaceClass::Hue_Shift(const Vector3 &hsv_shift)
 
 	Unlock();
 }
+
+#endif // !defined(GGC_RENDER_BACKEND_BGFX)

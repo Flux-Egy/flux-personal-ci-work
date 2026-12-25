@@ -47,6 +47,9 @@
 #include "bittype.h"
 #include "wwdebug.h"
 #include "mutex.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "GgcRuntimeFlags.h"
+#endif
 #include <new>
 #include <stdlib.h>
 #include <stddef.h>
@@ -199,6 +202,12 @@ ObjectPoolClass<T,BLOCK_SIZE>::ObjectPoolClass() :
 template<class T,int BLOCK_SIZE>
 ObjectPoolClass<T,BLOCK_SIZE>::~ObjectPoolClass()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (!GgcFlags::Enabled(GgcFlag_StrictPoolShutdown))
+	{
+		return;
+	}
+#endif
 	// assert that the user gave back all of the memory he was using
 	WWASSERT(FreeObjectCount == TotalObjectCount);
 
