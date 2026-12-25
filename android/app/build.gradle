@@ -27,7 +27,7 @@ android {
     }
 
     defaultConfig {
-        applicationId 'com.generalsx.flux.community'
+        applicationId (project.hasProperty('androidApplicationId') ? project.androidApplicationId : 'com.generalsx.flux.community')
         // API 28 (Android 9): floor that still covers the Redmi Note 8 Pro
         // line while giving bionic glob(3) and stable Vulkan loader behavior.
         // The real graphics gate is the GPU driver, not the OS version — see

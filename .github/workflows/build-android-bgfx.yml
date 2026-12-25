@@ -1,5 +1,8 @@
 name: Build Android (bgfx experimental)
 
+permissions:
+  contents: write
+
 on:
   push:
     branches:
@@ -34,6 +37,7 @@ jobs:
       SDL3_IMAGE_TAG: "release-3.4.0"
       OPENAL_SOFT_TAG: "1.24.2"
       BGFX_CMAKE_TAG: "c480227693fccc749c36994d175bace20ba2fce2"
+      GRADLE_VERSION: "8.9"
       CCACHE_MAXSIZE: 4G
       CCACHE_DIR: /home/runner/.cache/ccache
 
@@ -59,6 +63,17 @@ jobs:
           git -C references/fbraz3-dxvk submodule update --init --depth 1 include/native/directx
           test -f references/fbraz3-dxvk/include/native/windows/windows_base.h
           test -f references/fbraz3-dxvk/include/native/directx/d3d8.h
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
 
       - name: Install host tools
         run: |
@@ -203,6 +218,74 @@ jobs:
           "${READELF}" -d "${LIBMAIN}" | grep NEEDED | tee logs/libmain_needed.txt
           ! grep -qE "libdxvk|libX11" logs/libmain_needed.txt || { echo "::error::unexpected desktop/DXVK DT_NEEDED"; exit 1; }
           echo "=== libmain.so verified GREEN ==="
+
+      - name: Package experimental bgfx APK (com.generalsx.flux.bgfx)
+        id: apk
+        env:
+          ANDROID_NDK_HOME: /opt/android-sdk/ndk/27.2.12479018
+          ANDROID_HOME: /opt/android-sdk
+          ANDROID_SDK_ROOT: /opt/android-sdk
+          GX_RENDER_BACKEND: bgfx
+          GX_ANDROID_STAGING: ${{ github.workspace }}/android-staging
+          GX_ANDROID_BUILD_DIR: build/android-bgfx-${{ env.BGFX_RENDERER }}
+          GX_ANDROID_APPLICATION_ID: com.generalsx.flux.bgfx
+          GX_ANDROID_VERSION_NAME: "Flux 2.0 bgfx-${{ env.BGFX_RENDERER }} exp"
+          GX_UPDATE_CHANNEL: test
+        run: |
+          set -euo pipefail
+          BUILD_DIR="${PWD}/${GX_ANDROID_BUILD_DIR}"
+          STRIP="$(find /opt/android-sdk/ndk -name llvm-strip | head -1)"
+          mkdir -p out build/symbols
+          # Keep debug symbols archive separately before stripping
+          "${STRIP}" --strip-debug -o build/symbols/libmain-bgfx.sym.so "${BUILD_DIR}/GeneralsMD/Code/Main/libmain.so"
+          for lib in \
+            "${BUILD_DIR}/GeneralsMD/Code/Main/libmain.so" \
+            "${BUILD_DIR}/_deps/sdl3-build/libSDL3.so" \
+            "${BUILD_DIR}/_deps/sdl3_image-build/libSDL3_image.so" \
+            "${BUILD_DIR}/_deps/openal_soft-build/libopenal.so" \
+            "${BUILD_DIR}/libgamespy.so" \
+            "${BUILD_DIR}/_deps/adrenotools-build/libadrenotools.so" \
+            "${BUILD_DIR}/_deps/adrenotools-build/src/hook/libgsl_alloc_hook.so" \
+            "${BUILD_DIR}/_deps/adrenotools-build/src/hook/libhook_impl.so" \
+            "${BUILD_DIR}/_deps/adrenotools-build/src/hook/libmain_hook.so" \
+            "${BUILD_DIR}/_deps/adrenotools-build/src/hook/libfile_redirect_hook.so"; do
+            [ -f "$lib" ] && "${STRIP}" --strip-unneeded "$lib"
+          done
+          export GX_ANDROID_BUILD_DIR="${BUILD_DIR}"
+          export GX_ANDROID_VERSION_CODE="$((29000 + GITHUB_RUN_NUMBER))"
+          export GX_ENGINE_BUILD="${GX_ANDROID_VERSION_CODE}"
+          rm -rf android/app/build
+          ./scripts/build/android/package-android-zh.sh
+          SRC_APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          [ -f "${SRC_APK}" ] || { echo "::error::APK not produced"; exit 1; }
+          for lib in libmain.so libSDL3.so libSDL3_image.so libopenal.so libgamespy.so libc++_shared.so libadrenotools.so; do
+            unzip -l "${SRC_APK}" "lib/arm64-v8a/${lib}" >/dev/null || { echo "::error::missing ${lib} in APK"; exit 1; }
+          done
+          ! unzip -l "${SRC_APK}" | grep -q "libdxvk_" || { echo "::error::unexpected libdxvk in bgfx APK"; exit 1; }
+          NAME="Flux-2.0-bgfx-${BGFX_RENDERER}-exp-${GX_ANDROID_VERSION_CODE}.apk"
+          cp "${SRC_APK}" "out/${NAME}"
+          (cd out && sha256sum "${NAME}" > "${NAME}.sha256" && cat "${NAME}.sha256")
+          ls -lh "out/${NAME}"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${GX_ANDROID_VERSION_CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish experimental bgfx APK to pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_NAME: ${{ steps.apk.outputs.name }}
+          CODE: ${{ steps.apk.outputs.code }}
+        run: |
+          set -euo pipefail
+          TAG="ci-antigravity-v2.0-bgfx-exp-${CODE}"
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release create "${TAG}" --target "${GITHUB_SHA}" --prerelease \
+              --title "Flux 2.0 bgfx-${BGFX_RENDERER} exp (${CODE})" \
+              --notes "Experimental Android arm64-v8a bgfx (${BGFX_RENDERER}) APK built from ${GITHUB_REF_NAME} at ${GITHUB_SHA} (run ${GITHUB_RUN_ID}). Side-by-side package: com.generalsx.flux.bgfx. Runtime untested on physical device."
+          fi
+          gh release upload "${TAG}" "out/${APK_NAME}" "out/${APK_NAME}.sha256" --clobber
+          (cd build && zip -qr "../out/symbols-${TAG}.zip" symbols)
+          gh release upload "${TAG}" "out/symbols-${TAG}.zip" --clobber
+          echo "Release: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Collect logs
         if: always()

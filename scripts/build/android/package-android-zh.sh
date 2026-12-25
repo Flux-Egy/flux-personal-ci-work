@@ -29,7 +29,7 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
-BUILD_DIR="${PROJECT_ROOT}/build/android-vulkan"
+BUILD_DIR="${GX_ANDROID_BUILD_DIR:-${PROJECT_ROOT}/build/android-vulkan}"
 ANDROID_DIR="${PROJECT_ROOT}/android"
 JNILIBS="${ANDROID_DIR}/app/src/main/jniLibs/arm64-v8a"
 JAVA_SDL="${ANDROID_DIR}/app/src/main/java-sdl"
@@ -94,9 +94,13 @@ fi
 
 declare -a REQUIRED_LIBS=(
     "_deps/sdl3-build/libSDL3.so"
-    "libdxvk_d3d8.so"
-    "libdxvk_d3d9.so"
 )
+if [[ "${GX_RENDER_BACKEND:-dx8}" != "bgfx" ]]; then
+    REQUIRED_LIBS+=(
+        "libdxvk_d3d8.so"
+        "libdxvk_d3d9.so"
+    )
+fi
 for rel in "${REQUIRED_LIBS[@]}"; do
     src="${BUILD_DIR}/${rel}"
     if [[ ! -f "${src}" ]]; then
@@ -392,16 +396,19 @@ fi
 # (Plain string, not a bash array: an empty array expanded with "${arr[@]}"
 # under `set -u` throws "unbound variable" on bash < 4.4 — still the default
 # /bin/bash on macOS, which this script also runs on.)
-GRADLE_VERSION_ARG=""
+GRADLE_ARGS=()
+if [[ -n "${GX_ANDROID_APPLICATION_ID:-}" ]]; then
+    GRADLE_ARGS+=("-PandroidApplicationId=${GX_ANDROID_APPLICATION_ID}")
+fi
 if [[ -n "${GX_ANDROID_VERSION_CODE:-}" ]]; then
-    GRADLE_VERSION_ARG="-PandroidVersionCode=${GX_ANDROID_VERSION_CODE}"
+    GRADLE_ARGS+=("-PandroidVersionCode=${GX_ANDROID_VERSION_CODE}")
 fi
 if [[ -n "${GX_ANDROID_VERSION_NAME:-}" ]]; then
-    GRADLE_VERSION_ARG="${GRADLE_VERSION_ARG} -PandroidVersionName=${GX_ANDROID_VERSION_NAME}"
+    GRADLE_ARGS+=("-PandroidVersionName=${GX_ANDROID_VERSION_NAME}")
 fi
 
-echo "==> ${GRADLE_CMD} assembleDebug ${GRADLE_VERSION_ARG}"
-"${GRADLE_CMD}" assembleDebug ${GRADLE_VERSION_ARG}
+echo "==> ${GRADLE_CMD} assembleDebug ${GRADLE_ARGS[*]-}"
+"${GRADLE_CMD}" assembleDebug "${GRADLE_ARGS[@]}"
 
 APK="${ANDROID_DIR}/app/build/outputs/apk/debug/app-debug.apk"
 if [[ ! -f "${APK}" ]]; then
