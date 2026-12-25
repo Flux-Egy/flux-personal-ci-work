@@ -68,6 +68,9 @@
 #include "W3DDevice/GameClient/W3DPoly.h"
 #include "W3DDevice/GameClient/W3DScene.h"
 #include "W3DDevice/GameClient/W3DCustomScene.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "WW3D2/Renderer.h"
+#endif
 
 
 
@@ -203,6 +206,61 @@ void doSkyBoxSet(Bool startDraw)
 #define NOISE_FREQ	(2.0f*PI/WAVE_FREQ)
 
 #define NOISE_REPEAT_FACTOR ((float)(1.0f/(16.0f)))
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+// GenOnline @feature bobtista 14/12/2026 The shader pipeline fades standing water at the shore by vertex alpha because its destination alpha mask treats mesh rocks as deep water.
+static inline UnsignedInt W3DWater_ScaleDiffuseAlpha(UnsignedInt diffuse, Real scale)
+{
+	Int alpha = (diffuse >> 24) & 0xff;
+	alpha = static_cast<Int>(alpha * WWMath::Clamp(scale, 0.0f, 1.0f) + 0.5f);
+	return (diffuse & 0x00ffffff) | (static_cast<UnsignedInt>(alpha) << 24);
+}
+
+static inline Real W3DWater_GetShoreAlpha(Real x, Real y, Real waterZ)
+{
+	if (!Renderer::Is_Initialized()
+		|| !Renderer::Has_Shader_Pipeline()
+		|| !TheGlobalData
+		|| !TheGlobalData->m_showSoftWaterEdge
+		|| !TheWaterTransparency
+		|| TheWaterTransparency->m_transparentWaterDepth <= 0.0f
+		|| !TheTerrainRenderObject
+		|| !TheTerrainRenderObject->getMap())
+	{
+		return 1.0f;
+	}
+
+	const Real terrainZ = TheTerrainRenderObject->getHeightMapHeight(x, y, nullptr);
+	const Real depth = waterZ - terrainZ;
+	if (depth <= 0.0f)
+	{
+		return 0.0f;
+	}
+
+	const Real fadeDepth = TheWaterTransparency->m_transparentWaterDepth * 0.75f;
+	const Real alpha = WWMath::Clamp(depth / fadeDepth, 0.0f, 1.0f);
+	return alpha * alpha * (3.0f - 2.0f * alpha);
+}
+
+// GenOnline @feature bobtista 14/12/2026 The bgfx water backend runs the water pixel shader stages from these settings.
+void WaterRenderObjClass::fillWaterDraw(RenderWaterDraw &water)
+{
+	water.surface = RenderWaterSurface_Standing;
+	water.water_texture = m_riverTexture;
+	water.sparkle_texture = m_waterSparklesTexture;
+	water.noise_texture = m_waterNoiseTexture;
+	water.noise_projection.offset_x = 0;
+	water.noise_projection.offset_y = 0;
+	water.noise_projection.scale_x = NOISE_REPEAT_FACTOR;
+	water.noise_projection.scale_y = NOISE_REPEAT_FACTOR;
+	water.noise_projection.bias_u = m_riverVOrigin;
+	water.noise_projection.bias_v = m_riverVOrigin;
+	water.edge_texture = m_riverAlphaEdge;
+	water.shroud = W3DShaderManager::getShroud();
+	water.additive = TheWaterTransparency->m_additiveBlend;
+	water.soft_edge = false;
+}
+#endif
 
 
 static Bool wireframeForDebug = 0;
@@ -827,6 +885,22 @@ void WaterRenderObjClass::ReleaseResources()
 	if (m_waterTrackSystem)
 		m_waterTrackSystem->ReleaseResources();
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (m_dwWavePixelShader)
+		Renderer::Delete_Pixel_Shader(m_dwWavePixelShader);
+
+	if (m_dwWaveVertexShader)
+		Renderer::Delete_Vertex_Shader(m_dwWaveVertexShader);
+
+	if (m_waterPixelShader)
+		Renderer::Delete_Pixel_Shader(m_waterPixelShader);
+
+	if (m_trapezoidWaterPixelShader)
+		Renderer::Delete_Pixel_Shader(m_trapezoidWaterPixelShader);
+
+	if (m_riverWaterPixelShader)
+		Renderer::Delete_Pixel_Shader(m_riverWaterPixelShader);
+#else
 	if (m_dwWavePixelShader)
 		m_pDev->DeletePixelShader(m_dwWavePixelShader);
 
@@ -841,6 +915,7 @@ void WaterRenderObjClass::ReleaseResources()
 
 	if (m_riverWaterPixelShader)
 		m_pDev->DeletePixelShader(m_riverWaterPixelShader);
+#endif
 
 	m_dwWavePixelShader=0;
 	m_dwWaveVertexShader=0;
@@ -1438,9 +1513,11 @@ void WaterRenderObjClass::loadSetting( Setting *setting, TimeOfDay timeOfDay )
 //-------------------------------------------------------------------------------------------------
 void WaterRenderObjClass::updateRenderTargetTextures(CameraClass *cam)
 {
+#if !defined(GGC_RENDER_BACKEND_BGFX)
 	if (m_waterType == WATER_TYPE_2_PVSHADER && getClippedWaterPlane(cam, nullptr) &&
 		TheTerrainRenderObject && TheTerrainRenderObject->getMap())
 		renderMirror(cam);	//generate texture containing reflected scene
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2913,6 +2990,17 @@ void WaterRenderObjClass::drawRiverWater(PolygonTrigger *pTrig)
 	DX8Wrapper::Set_Transform(D3DTS_WORLD,tm);	//position the water surface
 	DX8Wrapper::Set_Index_Buffer(ib_access,0);
 	DX8Wrapper::Set_Vertex_Buffer(vb_access);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @feature bobtista 14/12/2026 The bgfx water backend gives rivers the sparkle, noise and edge alpha stages that the legacy pixel shader handles cannot select on bgfx.
+	{
+		RenderWaterDraw water;
+		fillWaterDraw(water);
+		water.surface = RenderWaterSurface_River;
+		water.shroud.texture = nullptr;
+		Renderer::Draw_Water(water, 0, rectangleCount*2, 0, (rectangleCount+1)*2);
+		return;
+	}
+#endif
 	DX8Wrapper::Set_Texture(0,m_riverTexture);	//set to blue
 
 	setupJbaWaterShader();
@@ -3206,7 +3294,11 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 				wave = (sin(phase) - 1.0f) * amplitude;
 
 				vb->z = (vertex.Z + wave);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+				vb->diffuse = W3DWater_ScaleDiffuseAlpha(customDiffuse, W3DWater_GetShoreAlpha(vertex.X, vertex.Y, vertex.Z));
+#else
 				vb->diffuse = customDiffuse;
+#endif
 				vb->u1 = (vertex.X/waterFactor) + 0.02*cos(11*m_riverVOrigin)*wave;
 				vb->v1 = (vertex.Y/waterFactor) + 0.02*cos(5*m_riverVOrigin)*wave;
 				vb->u2 = vertex.X/BUMP_SIZE;
@@ -3250,7 +3342,11 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 				vb->y=vertex.Y;
 				vb->z=vertex.Z;
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+				vb->diffuse= W3DWater_ScaleDiffuseAlpha(diffuse, W3DWater_GetShoreAlpha(vertex.X, vertex.Y, vertex.Z));
+#else
 				vb->diffuse= diffuse;
+#endif
 				//Old slower version
  				//vb->u1=(vertex.X/waterFactor) + 0.02*cos(11*m_riverVOrigin)*sin(25*m_riverVOrigin+vertex.X*PI/(4*MAP_XY_FACTOR));
  				//vb->v1=(vertex.Y/waterFactor) + 0.02*cos(5*m_riverVOrigin)*sin(25*m_riverVOrigin+vertex.Y*PI/(4*MAP_XY_FACTOR));
@@ -3278,6 +3374,17 @@ void WaterRenderObjClass::drawTrapezoidWater(Vector3 points[4])
 	DX8Wrapper::Set_Index_Buffer(ib_access,0);
 	DX8Wrapper::Set_Vertex_Buffer(vb_access);
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @feature bobtista 14/12/2026 The bgfx water backend gives standing water the sparkle, noise and shroud stages that the legacy pixel shader handles cannot select on bgfx.
+	{
+		RenderWaterDraw water;
+		fillWaterDraw(water);
+		water.surface = RenderWaterSurface_Standing;
+		water.soft_edge = Renderer::Get_Back_Buffer_Format() == WW3D_FORMAT_A8R8G8B8 && TheGlobalData->m_showSoftWaterEdge && TheWaterTransparency->m_transparentWaterDepth !=0;
+		Renderer::Draw_Water(water, 0, rectangleCount*2, 0, (rectangleCount+1)*2);
+		return;
+	}
+#endif
 	setupFlatWaterShader();// lorenzen sez use the alpha shader
 
 	//If video card supports it and it's enabled, feather the water edge using destination alpha

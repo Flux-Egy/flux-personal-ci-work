@@ -183,17 +183,19 @@ jobs:
             -DFETCHCONTENT_SOURCE_DIR_BGFX_CMAKE=/opt/fetchcontent-src/bgfx_cmake-src \
             2>&1 | tee logs/configure_bgfx.log
 
-      - name: Build Stage 2a (bgfx + bx + bimg + 28 Android shaders + core_wwlib + z_ww3d2)
+      - name: Build Stage 2a/2b (bgfx + shaders + z_ww3d2 + z_generals libmain.so)
         run: |
           set -euo pipefail
           mkdir -p logs
           cmake --build "build/android-bgfx-${BGFX_RENDERER}" \
-            --target bgfx bx bimg ggc_bgfx_shaders core_wwlib z_ww3d2 \
-            -- -k 0 2>&1 | tee logs/build_bgfx_stage2a.log
+            --target bgfx bx bimg ggc_bgfx_shaders core_wwlib z_ww3d2 z_generals \
+            -- -k 0 2>&1 | tee logs/build_bgfx_stage2.log
           ccache --show-stats
           echo "=== Generated shader headers ==="
           find "build/android-bgfx-${BGFX_RENDERER}" -name '*.h' -path '*shader*' | sort | tee logs/shaders.txt
           echo "Shader header count: $(wc -l < logs/shaders.txt)"
+          echo "=== Check libmain.so ==="
+          ls -lh "build/android-bgfx-${BGFX_RENDERER}/GeneralsMD/Code/Main/libmain.so" 2>/dev/null || true
 
       - name: Collect logs
         if: always()

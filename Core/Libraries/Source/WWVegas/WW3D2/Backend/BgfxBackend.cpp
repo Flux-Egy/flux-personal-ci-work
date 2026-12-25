@@ -4570,7 +4570,8 @@ void BgfxBackend::Initialize(void * hwnd, int /*width*/, int /*height*/)
     g_device.presentOffsetX = 0;
     g_device.presentOffsetY = 0;
     g_device.letterboxActive = false;
-    DX8Wrapper::GenOnline_Log("[DISPLAY] bgfx starts at %dx%d", g_device.width, g_device.height);
+    std::fprintf(stderr, "[DISPLAY] bgfx starts at %dx%d\n", g_device.width, g_device.height);
+    std::fflush(stderr);
     WWDEBUG_SAY(("[BgfxBackend] Using main game window %p (%dx%d) for bgfx.",
                  g_device.window, g_device.width, g_device.height));
 
@@ -4684,12 +4685,13 @@ void BgfxBackend::Initialize(void * hwnd, int /*width*/, int /*height*/)
 #if defined(__ANDROID__)
     {
         const bgfx::Caps *caps = bgfx::getCaps();
-        DX8Wrapper::GenOnline_Log("[DISPLAY] bgfx Android ready: renderer=%s vendor=0x%04x device=0x%04x maxTex=%u renderThread=%d",
+        std::fprintf(stderr, "[DISPLAY] bgfx Android ready: renderer=%s vendor=0x%04x device=0x%04x maxTex=%u renderThread=%d\n",
             bgfx::getRendererName(bgfx::getRendererType()),
             caps ? (unsigned)caps->vendorId : 0u,
             caps ? (unsigned)caps->deviceId : 0u,
             caps ? (unsigned)caps->limits.maxTextureSize : 0u,
             BgfxUseRenderThread() ? 1 : 0);
+        std::fflush(stderr);
     }
 #endif
 
@@ -6398,7 +6400,8 @@ void BgfxBackend::Begin_Scene()
                 if (now - s_lastSizeLog >= std::chrono::seconds(1))
                 {
                     s_lastSizeLog = now;
-                    DX8Wrapper::GenOnline_Log("[DISPLAY] bgfx renders %dx%d (swapchain %dx%d, letterbox %d)", cw, ch, sw, sh, (int)active);
+                    std::fprintf(stderr, "[DISPLAY] bgfx renders %dx%d (swapchain %dx%d, letterbox %d)\n", cw, ch, sw, sh, (int)active);
+                    std::fflush(stderr);
                 }
                 if (contentChanged)
                 {
@@ -8681,8 +8684,9 @@ void BgfxBackend::Capture_Legacy_Render_State_For_Sorted_Draw(RenderStateStruct 
     }
     if (namedLocalModelDraw || meshLocalModelDraw)
     {
+        static_assert(sizeof(state.world) == sizeof(LegacyTransformMatrix), "world matrix layout mismatch");
         FixedFunctionState::Transform_Matrix(
-            static_cast<unsigned>(RB_TRANSFORM_WORLD), state.world);
+            static_cast<unsigned>(RB_TRANSFORM_WORLD), *reinterpret_cast<LegacyTransformMatrix*>(&state.world));
     }
     else
     {
@@ -15494,9 +15498,9 @@ void BgfxBackend::Set_Pixel_Shader(DWORD pixel_shader)
 //
 namespace {
 
-unsigned __int64 AllocResourceId()
+uint64_t AllocResourceId()
 {
-    const unsigned __int64 id = g_resourceRegistry.next_id++;
+    const uint64_t id = g_resourceRegistry.next_id++;
     if (g_resourceRegistry.next_id == 0) {
         // Roll-over guard — rarely hit; start back at 1 to avoid colliding
         // with kInvalidRenderResource.

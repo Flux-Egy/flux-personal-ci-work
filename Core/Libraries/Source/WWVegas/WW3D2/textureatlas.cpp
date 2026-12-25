@@ -224,7 +224,7 @@ bool TextureAtlasClass::Create_Page()
 	}
 
 	Page page;
-	page.texture.Assign_No_Add_Ref(NEW_REF(TextureClass, (TextureAtlas::PAGE_SIZE, TextureAtlas::PAGE_SIZE, WW3D_FORMAT_A8R8G8B8, (MipCountType)TextureAtlas::MIP_LEVEL_COUNT)));
+	page.texture = RefCountPtr<TextureClass>::Create_NoAddRef(NEW_REF(TextureClass, (TextureAtlas::PAGE_SIZE, TextureAtlas::PAGE_SIZE, WW3D_FORMAT_A8R8G8B8, (MipCountType)TextureAtlas::MIP_LEVEL_COUNT)));
 	page.usedHeight = 0;
 
 	// The device may give a different format, size or mip count than asked for. In that case a page cannot be created.
@@ -271,8 +271,8 @@ bool TextureAtlasClass::Copy_To_Cell(const TextureClass& source, const TextureCl
 
 	// WW3D stores the address mode on the texture and applies it whenever the texture is drawn.
 	// Padding follows the source texture's wrap/clamp addressing modes.
-	const bool wrapU = source.Get_Filter().Get_U_Addr_Mode() == TextureFilterClass::TEXTURE_ADDRESS_REPEAT;
-	const bool wrapV = source.Get_Filter().Get_V_Addr_Mode() == TextureFilterClass::TEXTURE_ADDRESS_REPEAT;
+	const bool wrapU = const_cast<TextureClass&>(source).Get_Filter().Get_U_Addr_Mode() == TextureFilterClass::TEXTURE_ADDRESS_REPEAT;
+	const bool wrapV = const_cast<TextureClass&>(source).Get_Filter().Get_V_Addr_Mode() == TextureFilterClass::TEXTURE_ADDRESS_REPEAT;
 
 	for (int level = 0; level < TextureAtlas::MIP_LEVEL_COUNT; ++level)
 	{
@@ -284,17 +284,16 @@ bool TextureAtlasClass::Copy_To_Cell(const TextureClass& source, const TextureCl
 
 		// If the source has this mip level, copy it, converting to A8R8G8B8. Using the shipped mips keeps sprites looking
 		// as they did. If the source has fewer levels than the page, scale down this cell's level above instead.
-		RefCountPtr<SurfaceClass> destinationSurface;
-		destinationSurface.Assign_No_Add_Ref(page->Get_Surface_Level(level));
+		RefCountPtr<SurfaceClass> destinationSurface = RefCountPtr<SurfaceClass>::Create_NoAddRef(const_cast<TextureClass*>(page)->Get_Surface_Level(level));
 		RefCountPtr<SurfaceClass> sourceSurface;
 		if (level < sourceLevels)
 		{
-			sourceSurface.Assign_No_Add_Ref(source.Get_Surface_Level(level));
+			sourceSurface = RefCountPtr<SurfaceClass>::Create_NoAddRef(const_cast<TextureClass&>(source).Get_Surface_Level(level));
 			destinationSurface->Copy(x, y, 0, 0, width, height, sourceSurface.Peek());
 		}
 		else
 		{
-			sourceSurface.Assign_No_Add_Ref(page->Get_Surface_Level(level - 1));
+			sourceSurface = RefCountPtr<SurfaceClass>::Create_NoAddRef(const_cast<TextureClass*>(page)->Get_Surface_Level(level - 1));
 			destinationSurface->Stretch_Copy(x, y, width, height, x * 2, y * 2, width * 2, height * 2, sourceSurface.Peek());
 		}
 
