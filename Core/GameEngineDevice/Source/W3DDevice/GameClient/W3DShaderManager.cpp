@@ -54,6 +54,9 @@
 //-----------------------------------------------------------------------------
 
 #include "dx8wrapper.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "WW3D2/Renderer.h"
+#endif
 #include "assetmgr.h"
 #include "Lib/BaseType.h"
 #include "Common/file.h"
@@ -1076,9 +1079,15 @@ Bool ScreenMotionBlurFilter::postRender(FilterModes mode, Coord2D &scrollDelta,B
 			v[i].v = ((v[i].v-center.y)*factor) + center.y;
 		}
 	}
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Texture_Alpha_Argument(0, 1, RenderTextureArg_Current);
+	Renderer::Set_Texture_Alpha_Argument(0, 2, RenderTextureArg_Texture);
+	Renderer::Set_Texture_Alpha_Operation(0, RenderTextureOp_SelectArg1);
+#else
 	pDev->SetTextureStageState(0,D3DTSS_ALPHAARG1, D3DTA_CURRENT);
 	pDev->SetTextureStageState(0,D3DTSS_ALPHAARG2, D3DTA_TEXTURE);
 	pDev->SetTextureStageState(0,D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+#endif
 	pDev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, v, sizeof(_TRANS_LIT_TEX_VERTEX));
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_ALPHABLENDENABLE,true);
 
@@ -2296,6 +2305,10 @@ Int RoadShaderPixelShader::shutdown()
 
 Int RoadShaderPixelShader::init()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	roadShader2Stage.init();
+	return FALSE;
+#else
 	Int res;
 
 	//this shader will also use the 2Stage shader for some of the passes so initialize it too.
@@ -2333,6 +2346,7 @@ Int RoadShaderPixelShader::init()
 		}
 	}
 	return FALSE;
+#endif
 }
 
 Int RoadShaderPixelShader::set(Int pass)
@@ -2781,6 +2795,10 @@ void W3DShaderManager::init()
 	        (void*)W3DFilters[FT_VIEW_MOTION_BLUR_FILTER],
 	        (void*)W3DFilters[FT_VIEW_CROSSFADE]);
 	fflush(stderr);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @feature bobtista 14/12/2026 The bgfx water draws need the water pixel shader modes created up front.
+	Renderer::Create_Effect_Resources(getChipset() >= DC_GENERIC_PIXEL_SHADER_1_1);
+#endif
 }
 
 // W3DShaderManager::shutdown =======================================================
@@ -2794,6 +2812,10 @@ void W3DShaderManager::shutdown()
 	SAFE_RELEASE(m_oldDepthSurface);
 	m_currentShader = ST_INVALID;
 	m_currentFilter = FT_NULL_FILTER;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @feature bobtista 14/12/2026 Releases the water pixel shader modes created in init.
+	Renderer::Release_Effect_Resources();
+#endif
 	//release any assets associated with a shader (vertex/pixel shaders, textures, etc.)
 	Int i=0;
 	for (; i<W3DShaderManager::ST_MAX; i++) {
@@ -2827,6 +2849,84 @@ Int W3DShaderManager::getShaderPasses(ShaderTypes shader)
 {
 	return W3DShadersPassCount[shader];
 }
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+static RenderWorldProjection getShroudProjection(W3DShroud *shroud)
+{
+	Real width = shroud->getCellWidth();
+	Real height = shroud->getCellHeight();
+
+	RenderWorldProjection projection;
+	projection.offset_x = 0;
+	projection.offset_y = 0;
+	if (TheTerrainRenderObject->getMap())
+	{
+		projection.offset_x = -(float)shroud->getDrawOriginX() + width;
+		projection.offset_y = -(float)shroud->getDrawOriginY() + height;
+	}
+	projection.scale_x = 1.0f / (width * shroud->getTextureWidth());
+	projection.scale_y = 1.0f / (height * shroud->getTextureHeight());
+	projection.bias_u = 0;
+	projection.bias_v = 0;
+	return projection;
+}
+
+void W3DShaderManager::pushCloudShadowToBackend(Bool enabled, TextureClass *cloudTexture)
+{
+	const float stretch = (float)(1.0 / (63.0 * MAP_XY_FACTOR / 2.0));
+	Renderer::Set_Cloud_Shadow_Params(enabled ? true : false, terrainShader2Stage.m_xOffset, terrainShader2Stage.m_yOffset, stretch, cloudTexture);
+}
+
+static RenderWorldProjection getLightMapProjection()
+{
+	RenderWorldProjection projection;
+	projection.offset_x = 0;
+	projection.offset_y = 0;
+	projection.scale_x = (float)(1.0 / (63.0 * MAP_XY_FACTOR / 2.0));
+	projection.scale_y = projection.scale_x;
+	projection.bias_u = 0;
+	projection.bias_v = 0;
+	return projection;
+}
+
+static RenderWorldProjection getCloudProjection()
+{
+	RenderWorldProjection projection = getLightMapProjection();
+	projection.bias_u = terrainShader2Stage.m_xOffset;
+	projection.bias_v = terrainShader2Stage.m_yOffset;
+	return projection;
+}
+
+RenderShroud W3DShaderManager::getShroud()
+{
+	RenderShroud shroud;
+	shroud.texture = nullptr;
+	shroud.projection.offset_x = 0;
+	shroud.projection.offset_y = 0;
+	shroud.projection.scale_x = 0;
+	shroud.projection.scale_y = 0;
+	shroud.projection.bias_u = 0;
+	shroud.projection.bias_v = 0;
+
+	W3DShroud *terrainShroud = TheTerrainRenderObject ? TheTerrainRenderObject->getShroud() : nullptr;
+	if (terrainShroud)
+	{
+		shroud.texture = terrainShroud->getShroudTexture();
+		shroud.projection = getShroudProjection(terrainShroud);
+	}
+	return shroud;
+}
+
+RenderGroundMaps W3DShaderManager::getGroundMaps(TextureClass *cloudTexture, TextureClass *lightMapTexture)
+{
+	RenderGroundMaps maps;
+	maps.cloud_texture = cloudTexture;
+	maps.cloud_projection = getCloudProjection();
+	maps.light_map_texture = lightMapTexture;
+	maps.light_map_projection = getLightMapProjection();
+	return maps;
+}
+#endif
 
 // W3DShaderManager::setShader =======================================================
 /** Must call this method before each rendering pass in order to perform proper D3D
@@ -3869,7 +3969,11 @@ Int FlatTerrainShaderPixelShader::set(Int pass)
 	}else if (curStage==4) {
 		DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(m_dwBaseNoise2PixelShader);
 	}
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Alpha_Blend_Enable(false);
+#else
 	DX8Wrapper::_Get_D3D_Device8()->SetRenderState(D3DRS_ALPHABLENDENABLE, false);
+#endif
 	DX8Wrapper::Apply_Render_State_Changes();
 	DX8Wrapper::Set_DX8_Texture(curStage, W3DShaderManager::getShaderTexture(3)->Peek_D3D_Texture());
 	return TRUE;

@@ -58,6 +58,9 @@
 #include "WW3D2/dx8renderer.h"
 #include "WW3D2/sortingrenderer.h"
 #include "WW3D2/dx8wrapper.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "WW3D2/Renderer.h"
+#endif
 #include "WW3D2/light.h"
 #include "WW3D2/matpass.h"
 #include "WW3D2/shader.h"
@@ -76,8 +79,13 @@
 // On the GLES backend each phase also reports its draw count, the translator's time for them and
 // the driver's glDraw share ([GX-PERF-SCENE-DRAWS]); the phase's ms minus the translator's is the
 // engine's own CPU. Most of the scene's draws had no source in perf-draws ("other").
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) && !defined(GGC_RENDER_BACKEND_BGFX)
 extern "C" void d3d8gles_GetDrawTotals(unsigned long long *draws, double *drawUs, double *glDrawUs);
+#endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+extern "C" int GGC_GetBgfxSunShadowCullBox(float * center3, float * radius);
+extern "C" void GGC_BgfxSetShadowCasterPass(int active);
+extern "C" int GGC_GetBgfxSunShadowReach(const float * center3, float radius, float * reachCenter3, float * reachRadius);
 #endif
 namespace {
 enum ScenePhase { SP_VIS, SP_UPDATE, SP_TERRAIN, SP_OBJECTS, SP_QUEUE, SP_DECALS, SP_MESHES, SP_OCCLUDED,
@@ -92,7 +100,7 @@ struct DrawTotals
 	double glDrawUs = 0.0;
 	void read()
 	{
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) && !defined(GGC_RENDER_BACKEND_BGFX)
 		d3d8gles_GetDrawTotals(&draws, &drawUs, &glDrawUs);
 #endif
 	}
@@ -636,6 +644,24 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 
    Visibility_Checked = true;
 }
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+// Dynamic point-light shadow casters require W3DDynamicLight shadow extensions not yet ported to Flux;
+// return 0 safely so the directional sun shadow map works cleanly without unresolved link symbols.
+extern "C" int GGC_GetBgfxPointShadowLight(float * /*outPosRange*/, float * /*outDiffuseBias*/,
+	float * /*outShadowStrength*/, int * outIsTrackingLight)
+{
+	if (outIsTrackingLight != nullptr)
+		*outIsTrackingLight = 0;
+	return 0;
+}
+
+extern "C" int GGC_GetBgfxPointShadowLight2(float * /*outPosRange*/, float * /*outDiffuseBias*/,
+	float * /*outShadowStrength*/)
+{
+	return 0;
+}
+#endif
 
 //============================================================================
 // RTS3DScene::renderSingleDrawable
@@ -1324,6 +1350,51 @@ void RTS3DScene::Customized_Render( RenderInfoClass &rinfo )
 	//Don't draw shadows if there is no terrain present.
 	objectsTimer.stop();
 	ScenePhaseTimer queueTimer(SP_QUEUE);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// TheSuperHackers @feature bobtista 18/06/2026 Render off-camera sun-shadow casters so their
+	// shadows stay in the visible footprint (color view GPU-clips them).
+	if (!ShaderClass::Is_Backface_Culling_Inverted() &&
+		Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
+	{
+		float shCullC[3] = { 0.0f, 0.0f, 0.0f };
+		float shCullR = 0.0f;
+		if (GGC_GetBgfxSunShadowCullBox(shCullC, &shCullR) != 0 && shCullR > 0.0f)
+		{
+			GGC_BgfxSetShadowCasterPass(1);
+			RefRenderObjListIterator castIt(&RenderList);
+			for (castIt.First(); !castIt.Is_Done(); castIt.Next())
+			{
+				RenderObjClass *crobj = castIt.Peek_Obj();
+				if (crobj->Class_ID() == RenderObjClass::CLASSID_TILEMAP)
+					continue;
+				DrawableInfo *cdi = (DrawableInfo *)crobj->Get_User_Data();
+				Drawable *cdraw = cdi ? cdi->m_drawable : nullptr;
+				if (cdraw == nullptr
+					|| cdraw->isDrawableEffectivelyHidden()
+					|| cdraw->getFullyObscuredByShroud())
+					continue;
+				const SphereClass &cbs = crobj->Get_Bounding_Sphere();
+				if (!rinfo.Camera.Cull_Sphere(cbs))
+					continue;
+				const float sdx = cbs.Center.X - shCullC[0];
+				const float sdy = cbs.Center.Y - shCullC[1];
+				const float sdz = cbs.Center.Z - shCullC[2];
+				const float sreach = shCullR + cbs.Radius;
+				if ((sdx * sdx + sdy * sdy + sdz * sdz) > sreach * sreach)
+					continue;
+				const float casterCenter[3] = { cbs.Center.X, cbs.Center.Y, cbs.Center.Z };
+				float reachCenter[3];
+				float reachRadius = 0.0f;
+				if (GGC_GetBgfxSunShadowReach(casterCenter, cbs.Radius, reachCenter, &reachRadius) != 0
+					&& rinfo.Camera.Cull_Sphere(SphereClass(Vector3(reachCenter[0], reachCenter[1], reachCenter[2]), reachRadius)))
+					continue;
+				crobj->Render(rinfo);
+			}
+			GGC_BgfxSetShadowCasterPass(0);
+		}
+	}
+#endif
+
 	if (TheW3DShadowManager && terrainObject && !ShaderClass::Is_Backface_Culling_Inverted() &&
 		Get_Extra_Pass_Polygon_Mode() == EXTRA_PASS_DISABLE)
 	{
@@ -1689,7 +1760,12 @@ void RTS3DScene::flushOccludedObjectsIntoStencil(RenderInfoClass & rinfo)
 	//Reset scene ambient because we sometimes mess around with it to make objects
 	//glow, etc. when processing drawables.  This is a good place to do it because this
 	//function gets called right after we flush regular render objects.
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @bugfix bobtista 13/12/2026 The legacy render state cache is never written on bgfx and would drop a black ambient.
+	Renderer::Set_Ambient(this->Get_Ambient_Light());
+#else
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_AMBIENT,DX8Wrapper::Convert_Color(this->Get_Ambient_Light(),0.0f));
+#endif
 }
 
 /*Version which does not require stencil buffer*/
@@ -1762,7 +1838,12 @@ void RTS3DScene::flushOccludedObjects(RenderInfoClass & rinfo)
 	//Reset scene ambient because we sometimes mess around with it to make objects
 	//glow, etc. when processing drawables.  This is a good place to do it because this
 	//function gets called right after we flush regular render objects.
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @bugfix bobtista 13/12/2026 The legacy render state cache is never written on bgfx and would drop a black ambient.
+	Renderer::Set_Ambient(this->Get_Ambient_Light());
+#else
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_AMBIENT,DX8Wrapper::Convert_Color(this->Get_Ambient_Light(),0.0f));
+#endif
 }
 
 void RTS3DScene::flushTranslucentObjects(RenderInfoClass & rinfo)
@@ -1794,7 +1875,12 @@ void RTS3DScene::flushTranslucentObjects(RenderInfoClass & rinfo)
 	//Reset scene ambient because we sometimes mess around with it to make objects
 	//glow, etc. when processing drawables.  This is a good place to do it because this
 	//function gets called right after we flush regular render objects.
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	// GenOnline @bugfix bobtista 13/12/2026 The legacy render state cache is never written on bgfx and would drop a black ambient.
+	Renderer::Set_Ambient(this->Get_Ambient_Light());
+#else
 	DX8Wrapper::Set_DX8_Render_State(D3DRS_AMBIENT,DX8Wrapper::Convert_Color(this->Get_Ambient_Light(),0.0f));
+#endif
 }
 
 //=============================================================================
@@ -2144,6 +2230,24 @@ void RTS3DScene::Visibility_Check(CameraClass * camera)
 
    Visibility_Checked = true;
 }
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+// Dynamic point-light shadow casters require W3DDynamicLight shadow extensions not yet ported to Flux;
+// return 0 safely so the directional sun shadow map works cleanly without unresolved link symbols.
+extern "C" int GGC_GetBgfxPointShadowLight(float * /*outPosRange*/, float * /*outDiffuseBias*/,
+	float * /*outShadowStrength*/, int * outIsTrackingLight)
+{
+	if (outIsTrackingLight != nullptr)
+		*outIsTrackingLight = 0;
+	return 0;
+}
+
+extern "C" int GGC_GetBgfxPointShadowLight2(float * /*outPosRange*/, float * /*outDiffuseBias*/,
+	float * /*outShadowStrength*/)
+{
+	return 0;
+}
+#endif
 
 
  *

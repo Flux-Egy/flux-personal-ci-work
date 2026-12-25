@@ -62,6 +62,9 @@
 #include "camera.h"
 #include "assetmgr.h"
 #include "WW3D2/dx8wrapper.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "WW3D2/Renderer.h"
+#endif
 
 //number of vertex pages allocated - allows double buffering of vertex updates.
 //while one is being rendered, another is being updated.  Improves HW parallelism.
@@ -306,6 +309,20 @@ Int WaterTracksObj::render(DX8VertexBufferClass	*vertexBuffer, Int batchStart)
 	Real	widthFrac;
 	Real	heightFrac;
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (batchStart >= (WATER_VB_PAGES*WATER_STRIP_X*WATER_STRIP_Y-m_x*m_y))
+	{
+		batchStart=0;
+	}
+	vb=static_cast<VertexFormatXYZDUV1 *>(vertexBuffer->Lock_CPU_Buffer_Data(
+		batchStart*vertexBuffer->FVF_Info().Get_FVF_Size(),
+		m_x*m_y*vertexBuffer->FVF_Info().Get_FVF_Size()));
+	if (vb == nullptr)
+	{
+		return batchStart;
+	}
+	VertexFormatXYZDUV1 *vbStart=vb;
+#else
 	if (batchStart < (WATER_VB_PAGES*WATER_STRIP_X*WATER_STRIP_Y-m_x*m_y))
 	{	//we have room in current VB, append new verts
 		if(vertexBuffer->Get_DX8_Vertex_Buffer()->Lock(batchStart*vertexBuffer->FVF_Info().Get_FVF_Size(),m_x*m_y*vertexBuffer->FVF_Info().Get_FVF_Size(),(unsigned char**)&vb,D3DLOCK_NOOVERWRITE) != D3D_OK)
@@ -317,6 +334,7 @@ Int WaterTracksObj::render(DX8VertexBufferClass	*vertexBuffer, Int batchStart)
 			return batchStart;
 		batchStart=0;	//reset start of page to first vertex
 	}
+#endif
 
 	//Adjust wave position in a non-linear way so that it slows down as it hits the target.  Using 1/4 sine wave
 	//seems to work okay since it maxes out at 1.0 at our final position.
@@ -469,7 +487,11 @@ Int WaterTracksObj::render(DX8VertexBufferClass	*vertexBuffer, Int batchStart)
 	vb->v1=1.0f;
 	vb++;
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Upload_Vertex_Buffer_Sub_Range(vertexBuffer, vbStart, batchStart, m_x*m_y*vertexBuffer->FVF_Info().Get_FVF_Size());
+#else
 	vertexBuffer->Get_DX8_Vertex_Buffer()->Unlock();
+#endif
 
 	Int idxCount=(m_y-1)*(m_x*2+2) - 2;	//index count
 
