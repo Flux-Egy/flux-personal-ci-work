@@ -211,11 +211,15 @@ fi
 # not a build this script can reasonably reproduce on every run. Not
 # required for the game to run: d3d8gles falls back to the system's
 # libGLESv3.so at runtime if either file is missing or fails to dlopen.
-ANGLE_PREBUILT="${PROJECT_ROOT}/Core/Libraries/Source/d3d8gles/angle-prebuilt/arm64-v8a"
-if [[ -f "${ANGLE_PREBUILT}/libEGL_angle.so" && -f "${ANGLE_PREBUILT}/libGLESv2_angle.so" ]]; then
-    cp "${ANGLE_PREBUILT}/libEGL_angle.so" "${ANGLE_PREBUILT}/libGLESv2_angle.so" "${JNILIBS}/"
+if [[ "${GX_RENDER_BACKEND:-dx8}" == "bgfx" ]]; then
+    echo "==> GX_RENDER_BACKEND=bgfx: skipping unused prebuilt ANGLE libraries."
 else
-    echo "WARNING: prebuilt ANGLE libraries not found at ${ANGLE_PREBUILT} -- GLES backend will fall back to the system GLES driver."
+    ANGLE_PREBUILT="${PROJECT_ROOT}/Core/Libraries/Source/d3d8gles/angle-prebuilt/arm64-v8a"
+    if [[ -f "${ANGLE_PREBUILT}/libEGL_angle.so" && -f "${ANGLE_PREBUILT}/libGLESv2_angle.so" ]]; then
+        cp "${ANGLE_PREBUILT}/libEGL_angle.so" "${ANGLE_PREBUILT}/libGLESv2_angle.so" "${JNILIBS}/"
+    else
+        echo "WARNING: prebuilt ANGLE libraries not found at ${ANGLE_PREBUILT} -- GLES backend will fall back to the system GLES driver."
+    fi
 fi
 
 # Opt-in Vulkan validation layer (SDL3Main.cpp dxvk_validation.txt marker,

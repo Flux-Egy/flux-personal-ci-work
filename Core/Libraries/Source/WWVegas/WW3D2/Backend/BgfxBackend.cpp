@@ -610,6 +610,12 @@ static bool BgfxUseRenderThread()
     static int cached = -1;
     if (cached < 0)
     {
+#if defined(__ANDROID__)
+        // Android ANativeWindow can be torn down asynchronously on pause/dialog/rotation;
+        // run bgfx single-threaded inline by default unless GGC_BGFX_RENDER_THREAD=1 is set.
+        const char *rtEnv = std::getenv("GGC_BGFX_RENDER_THREAD");
+        cached = (rtEnv != nullptr && rtEnv[0] != '\0' && rtEnv[0] != '0') ? 1 : 0;
+#else
         // TheSuperHackers @performance bobtista 05/06/2026 Default the render thread ON for
         // Windows/DX11 too (measured +27% on save 67, 24.75 -> 31.56 fps): it overlaps the
         // next frame's CPU encode with the current frame's DX11 submit. The single-bgfx-API-thread
@@ -617,6 +623,7 @@ static bool BgfxUseRenderThread()
         // on the Begin/End_Scene thread; the texture loader worker is CPU-only). Opt out via
         // GGC_BGFX_NO_RENDER_THREAD.
         cached = (!GgcFlags::Enabled(GgcFlag_BgfxNoRenderThread)) ? 1 : 0;
+#endif
     }
     return cached != 0;
 }
@@ -4600,12 +4607,26 @@ void BgfxBackend::Initialize(void * hwnd, int /*width*/, int /*height*/)
     }
 #elif defined(__ANDROID__)
     pd.type = bgfx::NativeWindowHandleType::Default;
+    if (pd.nwh == nullptr)
+    {
+        std::fprintf(stderr, "[DISPLAY] bgfx Android ERROR: ANativeWindow is null at init!\n");
+        std::fflush(stderr);
+        g_device.window = nullptr;
+        return;
+    }
+    std::fprintf(stderr, "[DISPLAY] bgfx Android init nwh=%p size=%dx%d renderThread=%d\n",
+                 pd.nwh, g_device.width, g_device.height, BgfxUseRenderThread() ? 1 : 0);
+    std::fflush(stderr);
 #endif
     bgfx::setPlatformData(pd);
 
     bgfx::Init initArgs;
     initArgs.type = GetConfiguredRendererType();
     initArgs.callback = &g_bgfxCallback;
+#if defined(__ANDROID__)
+    // Android Vulkan CDD guarantees VK_FORMAT_R8G8B8A8_UNORM on ANativeWindow; BGRA8 is optional.
+    initArgs.resolution.formatColor = bgfx::TextureFormat::RGBA8;
+#endif
     initArgs.resolution.width = static_cast<uint32_t>(g_device.width);
     initArgs.resolution.height = static_cast<uint32_t>(g_device.height);
     initArgs.resolution.reset = BGFX_RESET_MAXANISOTROPY;
@@ -5159,6 +5180,19 @@ void BgfxBackend::Initialize(void * hwnd, int /*width*/, int /*height*/)
                                   BGFX_CAPS_FORMAT_TEXTURE_FRAMEBUFFER) != 0;
     const bool bgra8Supported = (caps->formats[bgfx::TextureFormat::BGRA8] &
                                   BGFX_CAPS_FORMAT_TEXTURE_FRAMEBUFFER) != 0;
+#if defined(__ANDROID__)
+    std::fprintf(stderr,
+                 "[DISPLAY] bgfx shaders/caps: passthrough=%s uber=%s composite=%s sceneFB=%s "
+                 "RGBA8_FB=%d BGRA8_FB=%d homogDepth=%d originBottomLeft=%d\n",
+                 bgfx::isValid(g_device.passthroughProgram) ? "ok" : "FAIL",
+                 bgfx::isValid(g_device.uberProgram) ? "ok" : "FAIL",
+                 bgfx::isValid(g_device.sceneCompositeProgram) ? "ok" : "FAIL",
+                 bgfx::isValid(g_device.sceneFB) ? "ok" : "FAIL",
+                 rgba8Supported ? 1 : 0, bgra8Supported ? 1 : 0,
+                 caps->homogeneousDepth ? 1 : 0,
+                 caps->originBottomLeft ? 1 : 0);
+    std::fflush(stderr);
+#endif
     WWDEBUG_SAY(("[BgfxBackend] Caps: RGBA8_FB=%d BGRA8_FB=%d "
                  "homogeneousDepth=%d originBottomLeft=%d",
                  rgba8Supported ? 1 : 0, bgra8Supported ? 1 : 0,
@@ -6377,6 +6411,33 @@ void BgfxBackend::Begin_Scene()
     // old resolution while the game expects the new one.
     if (g_device.window)
     {
+#if defined(__ANDROID__)
+        static void *s_lastAndroidNwh = nullptr;
+        void *liveNwh = GetNativeWindowHandle(g_device.window);
+        if (s_lastAndroidNwh == nullptr && liveNwh != nullptr)
+        {
+            s_lastAndroidNwh = liveNwh;
+        }
+        if (liveNwh == nullptr)
+        {
+            return;
+        }
+        const bool nwhChanged = (liveNwh != s_lastAndroidNwh);
+        if (nwhChanged)
+        {
+            std::fprintf(stderr, "[DISPLAY] bgfx Android ANativeWindow changed %p -> %p\n", s_lastAndroidNwh, liveNwh);
+            std::fflush(stderr);
+            s_lastAndroidNwh = liveNwh;
+            bgfx::PlatformData pd;
+            pd.ndt = GetNativeDisplayHandle(g_device.window);
+            pd.nwh = liveNwh;
+            pd.context = nullptr;
+            pd.backBuffer = nullptr;
+            pd.backBufferDS = nullptr;
+            pd.type = bgfx::NativeWindowHandleType::Default;
+            bgfx::setPlatformData(pd);
+        }
+#endif
         int sw = 0;
         int sh = 0;
         if (GetBackendWindowSize(g_device.window, sw, sh))
@@ -6394,7 +6455,12 @@ void BgfxBackend::Begin_Scene()
             ComputeLetterboxLayout(sw, sh, cw, ch, ox, oy, active);
             const bool swapChanged = (sw != g_device.swapWidth || sh != g_device.swapHeight);
             const bool contentChanged = (cw != g_device.width || ch != g_device.height);
-            if (swapChanged || contentChanged || active != g_device.letterboxActive)
+#if defined(__ANDROID__)
+            const bool needReset = swapChanged || contentChanged || active != g_device.letterboxActive || nwhChanged;
+#else
+            const bool needReset = swapChanged || contentChanged || active != g_device.letterboxActive;
+#endif
+            if (needReset)
             {
                 WWDEBUG_SAY(("[BgfxBackend] Present resize: swap %dx%d -> %dx%d, content %dx%d -> %dx%d, letterbox=%d.",
                              g_device.swapWidth, g_device.swapHeight, sw, sh,
@@ -6825,6 +6891,15 @@ void BgfxBackend::End_Scene(bool /*flip_frame*/)
         g_timing.t2_pre_frame = QueryNow();
     }
     bgfx::frame();
+#if defined(__ANDROID__)
+    if (g_stats.frameIndex == 1 || g_stats.frameIndex == 10 || g_stats.frameIndex == 60)
+    {
+        std::fprintf(stderr, "[DISPLAY] bgfx frame=%u draws=%u skipped=%u ui=%u world=%u comp=%u\n",
+                     g_stats.frameIndex, g_stats.drawCalls, g_stats.skippedDraws,
+                     g_stats.uiDraws, g_stats.worldDraws, g_stats.sceneCompositeSubmits);
+        std::fflush(stderr);
+    }
+#endif
 #if defined(GENONLINE) && defined(__EMSCRIPTEN__)
     // GenOnline @feature bobtista 17/12/2026 The game loop never yields to the browser, so the frame goes to the page as a bitmap.
     WebPresentFrame();

@@ -61,9 +61,13 @@ FetchContent_MakeAvailable(bgfx_cmake)
 # Patches applied at configure time with git apply, and skipped when already applied.
 # bgfx-metal-uniform-buffer.patch bounds-checks writes into the fixed Metal per-frame uniform buffer.
 # bgfx-stencil-write-mask.patch adds a stencil write mask, which the building occlusion pass needs.
-foreach(_ggc_bgfx_patch_name bgfx-metal-uniform-buffer.patch bgfx-stencil-write-mask.patch)
+# bgfx-vk-android-surface-guard.patch fixes Android Vulkan swapchain recreation loops (VK_SUBOPTIMAL_KHR
+# with IDENTITY preTransform), null m_surface crash in SwapChainVK::update, and RGBA8 format fallback.
+foreach(_ggc_bgfx_patch_name bgfx-metal-uniform-buffer.patch bgfx-stencil-write-mask.patch bgfx-vk-android-surface-guard.patch)
     set(_ggc_bgfx_patch "${CMAKE_CURRENT_LIST_DIR}/patches/${_ggc_bgfx_patch_name}")
     if(_ggc_bgfx_patch_name STREQUAL "bgfx-metal-uniform-buffer.patch" AND NOT GGC_BGFX_RENDERER STREQUAL "metal")
+        set(_ggc_bgfx_patch_failure WARNING)
+    elseif(_ggc_bgfx_patch_name STREQUAL "bgfx-vk-android-surface-guard.patch" AND NOT (ANDROID AND GGC_BGFX_RENDERER STREQUAL "vulkan"))
         set(_ggc_bgfx_patch_failure WARNING)
     else()
         set(_ggc_bgfx_patch_failure FATAL_ERROR)

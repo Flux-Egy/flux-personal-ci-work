@@ -1,0 +1,256 @@
+diff --git a/src/renderer_vk.cpp b/src/renderer_vk.cpp
+index 75ada1b..0835406 100644
+--- a/src/renderer_vk.cpp
++++ b/src/renderer_vk.cpp
+@@ -4,6 +4,9 @@
+  */
+ 
+ #include "bgfx_p.h"
++#if BX_PLATFORM_ANDROID
++#include <stdio.h>
++#endif
+ 
+ #if BGFX_CONFIG_RENDERER_VULKAN
+ #	include <bx/pixelformat.h>
+@@ -7430,6 +7433,20 @@ retry:
+ 			|| recreateSwapchain
+ 			;
+ 
++		if (NULL == _nwh)
++		{
++			releaseFrameBuffer();
++			releaseAttachments();
++			releaseSwapChain();
++			m_sci.oldSwapchain = VK_NULL_HANDLE;
++			releaseSurface();
++			m_nwh = NULL;
++			m_needToRecreateSurface = true;
++			m_needToRecreateSwapchain = true;
++			return;
++		}
++
++		void* prevNwh = m_nwh;
+ 		m_nwh = _nwh;
+ 		m_resolution = _resolution;
+ 
+@@ -7452,11 +7469,26 @@ retry:
+ 					VkResult result = createSurface();
+ 					if (VK_SUCCESS != result)
+ 					{
++						m_nwh = prevNwh;
++						m_needToRecreateSurface = true;
++						m_needToRecreateSwapchain = true;
++#if BX_PLATFORM_ANDROID
++						fprintf(stderr, "[bgfx-vk] SwapChainVK::update createSurface failed: %d (%s)\n", (int)result, getName(result) );
++						fflush(stderr);
++#endif
+ 						BX_TRACE("Surface lost.");
+ 						return;
+ 					}
+ 				}
+ 
++				if (VK_NULL_HANDLE == m_surface)
++				{
++					m_nwh = prevNwh;
++					m_needToRecreateSurface = true;
++					m_needToRecreateSwapchain = true;
++					return;
++				}
++
+ 				VkSurfaceCapabilitiesKHR surfaceCapabilities = {};
+ 				VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, m_surface, &surfaceCapabilities);
+ 
+@@ -7515,6 +7547,11 @@ retry:
+ 		}
+ #elif BX_PLATFORM_ANDROID
+ 		{
++			if (NULL == m_nwh)
++			{
++				m_needToRecreateSurface = true;
++				return VK_ERROR_SURFACE_LOST_KHR;
++			}
+ 			if (NULL != vkCreateAndroidSurfaceKHR)
+ 			{
+ 				VkAndroidSurfaceCreateInfoKHR sci;
+@@ -7523,6 +7560,13 @@ retry:
+ 				sci.flags = 0;
+ 				sci.window = (ANativeWindow*)m_nwh;
+ 				result = vkCreateAndroidSurfaceKHR(instance, &sci, allocatorCb, &m_surface);
++#if BX_PLATFORM_ANDROID
++				if (VK_SUCCESS != result)
++				{
++					fprintf(stderr, "[bgfx-vk] vkCreateAndroidSurfaceKHR failed: %d (%s) nwh=%p\n", (int)result, getName(result), m_nwh);
++					fflush(stderr);
++				}
++#endif
+ 				BX_WARN(VK_SUCCESS == result, "vkCreateAndroidSurfaceKHR failed %d: %s.", result, getName(result) );
+ 			}
+ 		}
+@@ -7645,14 +7689,15 @@ retry:
+ #	error "Figure out KHR surface..."
+ #endif // BX_PLATFORM_
+ 
+-		m_needToRecreateSurface = false;
+-
+ 		if (VK_SUCCESS != result)
+ 		{
++			m_needToRecreateSurface = true;
+ 			BX_TRACE("Create surface error: vkCreate[Platform]SurfaceKHR failed %d: %s.", result, getName(result) );
+ 			return result;
+ 		}
+ 
++		m_needToRecreateSurface = false;
++
+ 		const VkPhysicalDevice physicalDevice = s_renderVK->m_physicalDevice;
+ 		const uint32_t queueFamily = s_renderVK->m_globalQueueFamily;
+ 
+@@ -7730,10 +7775,69 @@ retry:
+ 			return VK_ERROR_INITIALIZATION_FAILED;
+ 		}
+ 
+-		const VkFormat surfaceFormat = srgb
++		VkFormat surfaceFormat = srgb
+ 			? s_textureFormat[m_colorFormat].m_fmtSrgb
+ 			: s_textureFormat[m_colorFormat].m_fmt
+ 			;
++		VkColorSpaceKHR chosenColorSpace = surfaceColorSpace;
++#if BX_PLATFORM_ANDROID
++		{
++			uint32_t numSurfaceFormats = 0;
++			VkResult fmtRes = vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, m_surface, &numSurfaceFormats, NULL);
++			if (VK_SUCCESS == fmtRes && numSurfaceFormats > 0)
++			{
++				const uint32_t cap = bx::min<uint32_t>(numSurfaceFormats, 32);
++				VkSurfaceFormatKHR surfaceFormats[32];
++				uint32_t count = cap;
++				fmtRes = vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, m_surface, &count, surfaceFormats);
++				if (VK_SUCCESS == fmtRes || VK_INCOMPLETE == fmtRes)
++				{
++					bool exactMatch = false;
++					uint32_t fallbackIdx = UINT32_MAX;
++					const VkFormat preferred = srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM;
++					for (uint32_t fi = 0; fi < count; ++fi)
++					{
++						if (surfaceFormats[fi].format == surfaceFormat
++						&&  surfaceFormats[fi].colorSpace == surfaceColorSpace)
++						{
++							exactMatch = true;
++							chosenColorSpace = surfaceFormats[fi].colorSpace;
++							break;
++						}
++						if (fallbackIdx == UINT32_MAX && surfaceFormats[fi].format == preferred)
++						{
++							fallbackIdx = fi;
++						}
++					}
++					if (!exactMatch)
++					{
++						const uint32_t pick = (fallbackIdx != UINT32_MAX) ? fallbackIdx : 0;
++						fprintf(stderr, "[bgfx-vk] Swapchain format %d unavailable on Android; using format=%d colorSpace=%d\n",
++							(int)surfaceFormat, (int)surfaceFormats[pick].format, (int)surfaceFormats[pick].colorSpace);
++						fflush(stderr);
++						surfaceFormat = surfaceFormats[pick].format;
++						chosenColorSpace = surfaceFormats[pick].colorSpace;
++						for (uint32_t ti = TextureFormat::Unknown + 1; ti < TextureFormat::UnknownDepth; ++ti)
++						{
++							if (s_textureFormat[ti].m_fmt == surfaceFormat || s_textureFormat[ti].m_fmtSrgb == surfaceFormat)
++							{
++								m_colorFormat = TextureFormat::Enum(ti);
++								break;
++							}
++						}
++					}
++				}
++			}
++		}
++		if (0 == (surfaceCapabilities.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) )
++		{
++			m_sci.preTransform = surfaceCapabilities.currentTransform;
++		}
++		else
++		{
++			m_sci.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
++		}
++#endif
+ 
+ 		const uint32_t width = bx::clamp<uint32_t>(
+ 			  m_resolution.width
+@@ -7794,7 +7898,7 @@ retry:
+ 		m_sci.surface            = m_surface;
+ 		m_sci.minImageCount      = swapBufferCount;
+ 		m_sci.imageFormat        = surfaceFormat;
+-		m_sci.imageColorSpace    = surfaceColorSpace;
++		m_sci.imageColorSpace    = chosenColorSpace;
+ 		m_sci.imageExtent.width  = width;
+ 		m_sci.imageExtent.height = height;
+ 		m_sci.imageUsage         = imageUsage;
+@@ -7805,9 +7909,27 @@ retry:
+ 		result = vkCreateSwapchainKHR(device, &m_sci, allocatorCb, &m_swapChain);
+ 		if (VK_SUCCESS != result)
+ 		{
++#if BX_PLATFORM_ANDROID
++			fprintf(stderr, "[bgfx-vk] vkCreateSwapchainKHR failed: %d (%s) %ux%u fmt=%d mode=%d\n",
++				(int)result, getName(result), width, height, (int)surfaceFormat, (int)m_sci.presentMode);
++			fflush(stderr);
++#endif
+ 			BX_TRACE("Create swapchain error: vkCreateSwapchainKHR failed %d: %s.", result, getName(result) );
+ 			return result;
+ 		}
++#if BX_PLATFORM_ANDROID
++		{
++			static int s_scLogCount = 0;
++			if (s_scLogCount < 5)
++			{
++				++s_scLogCount;
++				fprintf(stderr, "[bgfx-vk] swapchain ready #%d: %ux%u fmt=%d cs=%d imgs=%u mode=%d preT=%d curT=%d\n",
++					s_scLogCount, width, height, (int)surfaceFormat, (int)chosenColorSpace,
++					swapBufferCount, (int)m_sci.presentMode, (int)m_sci.preTransform, (int)surfaceCapabilities.currentTransform);
++				fflush(stderr);
++			}
++		}
++#endif
+ 
+ 		m_sci.oldSwapchain = m_swapChain;
+ 
+@@ -8211,6 +8333,9 @@ retry:
+ 			switch (result)
+ 			{
+ 			case VK_SUCCESS:
++#if BX_PLATFORM_ANDROID
++			case VK_SUBOPTIMAL_KHR:
++#endif
+ 				break;
+ 
+ 			case VK_ERROR_SURFACE_LOST_KHR:
+@@ -8219,7 +8344,9 @@ retry:
+ 				return false;
+ 
+ 			case VK_ERROR_OUT_OF_DATE_KHR:
++#if !BX_PLATFORM_ANDROID
+ 			case VK_SUBOPTIMAL_KHR:
++#endif
+ 				m_needToRecreateSwapchain = true;
+ 				return false;
+ 
+@@ -8279,13 +8406,21 @@ retry:
+ 
+ 			switch (result)
+ 			{
++			case VK_SUCCESS:
++#if BX_PLATFORM_ANDROID
++			case VK_SUBOPTIMAL_KHR:
++#endif
++				break;
++
+ 			case VK_ERROR_SURFACE_LOST_KHR:
+ 				m_needToRecreateSurface = true;
+ 				m_needToRecreateSwapchain = true;
+ 				break;
+ 
+ 			case VK_ERROR_OUT_OF_DATE_KHR:
++#if !BX_PLATFORM_ANDROID
+ 			case VK_SUBOPTIMAL_KHR:
++#endif
+ 				m_needToRecreateSwapchain = true;
+ 				break;
+ 
