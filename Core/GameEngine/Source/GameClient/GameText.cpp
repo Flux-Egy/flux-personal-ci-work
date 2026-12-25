@@ -470,29 +470,74 @@ void GameTextManager::init()
 	// So a pack sets GENERALSX_TEXT_LANGUAGE and only this function reads it. Without it,
 	// nothing changes anywhere: the game's own language answers, exactly as before.
 	AsciiString textLanguage;
+	std::vector<AsciiString> languageCandidates;
 	{
+		auto addCandidate = [&](const AsciiString &lang)
+		{
+			if (lang.isEmpty())
+				return;
+			for (const AsciiString &existing : languageCandidates)
+			{
+				if (existing.compareNoCase(lang) == 0)
+					return;
+			}
+			languageCandidates.push_back(lang);
+		};
+
 		const char *packLanguage = getenv("GENERALSX_TEXT_LANGUAGE");
-		textLanguage = (packLanguage != nullptr && packLanguage[0] != '\0')
-			? AsciiString(packLanguage)
-			: GetRegistryLanguage();
+		if (packLanguage != nullptr && packLanguage[0] != '\0')
+			addCandidate(AsciiString(packLanguage));
+		addCandidate(GetRegistryLanguage());
+
+		// GeneralsX @bugfix Flux Build 25/12/2026 Non-English PC archives (e.g. Spanish without EnglishZH.big)
+		// fail to initialize String Manager when the launcher sets GENERALSX_TEXT_LANGUAGE=english.
+		// Probe GetRegistryLanguage() and common archive folders before giving up.
+		static const char *const kCommonLanguages[] = {
+			"english", "spanish", "german", "french", "italian", "russian",
+			"polish", "brazilian", "korean", "chinese", "schinese", "tchinese"
+		};
+		for (const char *lang : kCommonLanguages)
+			addCandidate(AsciiString(lang));
+
+		textLanguage = languageCandidates.empty() ? AsciiString("english") : languageCandidates[0];
 	}
 
-	AsciiString csfFile;
-	csfFile.format(g_csfFile, textLanguage.str());
+	auto makePaths = [](const AsciiString &lang, AsciiString &outCsf, AsciiString &outStr)
+	{
+		outCsf.format(g_csfFile, lang.str());
+		if (strstr(g_strFile, "%s") != nullptr)
+			outStr.format(g_strFile, lang.str());
+		else
+			outStr = g_strFile;
+	};
 
-	// GeneralsX @feature Android port 09/09/2026 The .str path may now be per-language.
-	//
-	// g_strFile was a single fixed path, "data/Generals.str" -- one file, no language in it,
-	// a development convenience that shipped installs never contained. The CSF path next to
-	// it has always been per-language ("data/%s/generals.csf"), so this makes the two match:
-	// if the platform's g_strFile carries a %s it is filled in with the current language, and
-	// if it does not it is used verbatim, which leaves the Windows build and every tool
-	// exactly as they were.
+	const AsciiString requestedLanguage = textLanguage;
+	AsciiString csfFile;
 	AsciiString strFile;
-	if( strstr( g_strFile, "%s" ) != nullptr )
-		strFile.format( g_strFile, textLanguage.str() );
-	else
-		strFile = g_strFile;
+	makePaths(textLanguage, csfFile, strFile);
+
+	if (TheFileSystem != nullptr)
+	{
+		for (const AsciiString &cand : languageCandidates)
+		{
+			AsciiString candCsf, candStr;
+			makePaths(cand, candCsf, candStr);
+			const bool hasStr = m_useStringFile && TheFileSystem->doesFileExist(candStr.str());
+			const bool hasCsf = TheFileSystem->doesFileExist(candCsf.str());
+			if (hasStr || hasCsf)
+			{
+				if (cand.compareNoCase(requestedLanguage) != 0)
+				{
+					fprintf(stderr, "[GX-TEXT] fallback: '%s' missing (%s), using '%s'\n",
+						requestedLanguage.str(), csfFile.str(), cand.str());
+				}
+				textLanguage = cand;
+				csfFile = candCsf;
+				strFile = candStr;
+				break;
+			}
+		}
+	}
 
 	Int format = STRING_FILE;
 
@@ -542,7 +587,27 @@ void GameTextManager::init()
 	if ( !m_useStringFile || !mergeStringFile( strFile, merged, labels ) )
 	{
 		format = CSF_FILE;
-		if ( !getCSFInfo( csfFile.str(), m_language ) || !mergeStringFile( csfFile, merged, labels ) )
+		bool loadedCsf = getCSFInfo( csfFile.str(), m_language ) && mergeStringFile( csfFile, merged, labels );
+		if ( !loadedCsf )
+		{
+			for ( const AsciiString &cand : languageCandidates )
+			{
+				if ( cand.compareNoCase( textLanguage ) == 0 )
+					continue;
+				AsciiString candCsf, candStr;
+				makePaths( cand, candCsf, candStr );
+				if ( getCSFInfo( candCsf.str(), m_language ) && mergeStringFile( candCsf, merged, labels ) )
+				{
+					fprintf(stderr, "[GX-TEXT] fallback: failed reading '%s', loaded '%s'\n",
+						csfFile.str(), candCsf.str());
+					textLanguage = cand;
+					csfFile = candCsf;
+					loadedCsf = true;
+					break;
+				}
+			}
+		}
+		if ( !loadedCsf )
 		{
 			fprintf(stderr, "[CSF] init() - getCSFInfo/parseCSF FAILED\n");
 			return;
