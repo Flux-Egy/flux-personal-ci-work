@@ -268,8 +268,8 @@ elseif(ANDROID AND GGC_RENDER_BACKEND STREQUAL "bgfx")
   # Experimental Android bgfx backend: only the DXVK native Win32/D3D8 shim headers are needed
   # (CompatLib's d3d8lib INTERFACE). Skip Meson DXVK compilation, patches, and glslangValidator.
   set(DXVK_LOCAL_FORK_DIR "${CMAKE_SOURCE_DIR}/references/fbraz3-dxvk")
-  if(NOT EXISTS "${DXVK_LOCAL_FORK_DIR}/include/native/windows/windows_base.h")
-    message(FATAL_ERROR "Android bgfx needs DXVK headers from references/fbraz3-dxvk. Run: git submodule update --init --depth 1 references/fbraz3-dxvk")
+  if(NOT EXISTS "${DXVK_LOCAL_FORK_DIR}/include/native/windows/windows_base.h" OR NOT EXISTS "${DXVK_LOCAL_FORK_DIR}/include/native/directx/d3d8.h")
+    message(FATAL_ERROR "Android bgfx needs DXVK + directx headers from references/fbraz3-dxvk. Run: git submodule update --init --depth 1 references/fbraz3-dxvk && git -C references/fbraz3-dxvk submodule update --init --depth 1 include/native/directx")
   endif()
   set(DXVK_SOURCE_DIR "${DXVK_LOCAL_FORK_DIR}")
   set(DXVK_INCLUDE_DIR "${DXVK_SOURCE_DIR}/include/native" CACHE PATH "DXVK native headers")

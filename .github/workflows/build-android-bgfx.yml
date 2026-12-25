@@ -52,17 +52,19 @@ jobs:
           sudo docker image prune --all --force >/dev/null 2>&1 || true
           df -h /
 
-      - name: Checkout DXVK headers (shallow, no nested submodules)
+      - name: Checkout DXVK headers (shallow + directx headers submodule only)
         run: |
           set -euo pipefail
           git submodule update --init --depth 1 references/fbraz3-dxvk
+          git -C references/fbraz3-dxvk submodule update --init --depth 1 include/native/directx
           test -f references/fbraz3-dxvk/include/native/windows/windows_base.h
+          test -f references/fbraz3-dxvk/include/native/directx/d3d8.h
 
       - name: Install host tools
         run: |
           sudo rm -f /etc/apt/sources.list.d/google-chrome.list /etc/apt/sources.list.d/microsoft-prod.list
           sudo apt-get update -qq || sudo apt-get update -qq || true
-          sudo apt-get install -y -qq --no-install-recommends ninja-build cmake pkg-config ccache git unzip curl
+          sudo apt-get install -y -qq --no-install-recommends ninja-build cmake pkg-config ccache git unzip curl libx11-dev
           sudo mkdir -p /opt/android-sdk /opt/vcpkg /opt/fetchcontent-src
           sudo chown -R "$(id -u):$(id -g)" /opt/android-sdk /opt/vcpkg /opt/fetchcontent-src
 
@@ -207,6 +209,17 @@ jobs:
           path: logs/
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Save vcpkg
+        if: always() && steps.cache-vcpkg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            /opt/vcpkg
+            !/opt/vcpkg/buildtrees
+            !/opt/vcpkg/packages
+            ~/.cache/vcpkg
+          key: vcpkg-android-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'vcpkg-lock.json', 'cmake/triplets/arm64-android.cmake') }}
 
       - name: Save FetchContent sources
         if: always() && steps.cache-fetch.outputs.cache-hit != 'true'
