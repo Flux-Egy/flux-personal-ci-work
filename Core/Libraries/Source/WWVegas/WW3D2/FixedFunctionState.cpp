@@ -682,7 +682,8 @@ void FixedFunctionState::Set_World_Identity()
 		return;
 	}
 
-	LegacyMatrixIdentity(&RenderStateStorage().world);
+	static_assert(sizeof(RenderStateStorage().world) == sizeof(LegacyTransformMatrix), "world matrix layout mismatch");
+	LegacyMatrixIdentity(reinterpret_cast<LegacyTransformMatrix*>(&RenderStateStorage().world));
 	ChangedMaskStorage() |= WORLD_CHANGED | WORLD_IDENTITY;
 }
 
@@ -692,7 +693,8 @@ void FixedFunctionState::Set_View_Identity()
 		return;
 	}
 
-	LegacyMatrixIdentity(&RenderStateStorage().view);
+	static_assert(sizeof(RenderStateStorage().view) == sizeof(LegacyTransformMatrix), "view matrix layout mismatch");
+	LegacyMatrixIdentity(reinterpret_cast<LegacyTransformMatrix*>(&RenderStateStorage().view));
 	ChangedMaskStorage() |= VIEW_CHANGED | VIEW_IDENTITY;
 }
 

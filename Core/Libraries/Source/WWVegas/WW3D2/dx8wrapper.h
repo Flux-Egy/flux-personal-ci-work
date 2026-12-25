@@ -76,7 +76,9 @@
 #define	VALUE_NAME_RENDER_DEVICE_WINDOWED			"RenderDeviceWindowed"
 #define	VALUE_NAME_RENDER_DEVICE_TEXTURE_DEPTH		"RenderDeviceTextureDepth"
 
+#if !defined(GGC_RENDER_BACKEND_BGFX)
 const unsigned MAX_TEXTURE_STAGES=8;
+#endif
 const unsigned MAX_VERTEX_STREAMS=2;
 const unsigned MAX_VERTEX_SHADER_CONSTANTS=96;
 const unsigned MAX_PIXEL_SHADER_CONSTANTS=8;
@@ -607,7 +609,11 @@ public:
 	static unsigned& _Bgfx_Render_State_Changed() { return render_state_changed; }
 	static unsigned* _Bgfx_Render_State_Values() { return RenderStates; }
 	static unsigned (*_Bgfx_Texture_Stage_State_Values())[32] { return TextureStageStates; }
-	static D3DMATRIX* _Bgfx_Transforms() { return DX8Transforms; }
+	static D3DMATRIX* _Bgfx_Transforms()
+	{
+		static_assert(sizeof(Matrix4x4) == sizeof(D3DMATRIX), "Matrix4x4 must match D3DMATRIX layout");
+		return reinterpret_cast<D3DMATRIX*>(DX8Transforms);
+	}
 	static IDirect3DBaseTexture8** _Bgfx_Raw_Textures() { return Textures; }
 #endif
 	/// Returns the display format - added by TR for video playback - not part of W3D

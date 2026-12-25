@@ -39,6 +39,7 @@
  * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
 
 #include "textureloader.h"
+#include "bitmaphandler.h"
 #include "mutex.h"
 #include "thread.h"
 #include "wwdebug.h"
@@ -860,7 +861,7 @@ bool TextureLoader::Load_Surface_Image_Immediate(
 		{
 			dest_format=texture_format;
 		}
-		targa.SetPalette(palette, sizeof(palette));
+		targa.SetPalette(palette);
 		loaded = !TARGA_ERROR_HANDLER(targa.Load(filename, TGAF_IMAGE, false),filename);
 	}
 

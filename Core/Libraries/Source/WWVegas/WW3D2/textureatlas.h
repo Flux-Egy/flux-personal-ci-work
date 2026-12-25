@@ -25,8 +25,8 @@
 #include <map>
 #include <vector>
 
-#if defined(GENONLINE) && defined(__EMSCRIPTEN__)
-// GenOnline @fix bobtista 17/12/2026 The Emscripten limits.h defines PAGE_SIZE as a macro in GNU mode.
+#if (defined(GENONLINE) && defined(__EMSCRIPTEN__)) || defined(__ANDROID__)
+// GenOnline @fix bobtista 17/12/2026 Emscripten and Android bionic limits.h define PAGE_SIZE as a macro.
 #undef PAGE_SIZE
 #endif
 
