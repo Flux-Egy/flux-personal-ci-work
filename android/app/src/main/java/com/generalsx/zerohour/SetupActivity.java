@@ -509,7 +509,7 @@ public class SetupActivity extends Activity {
             try {
                 activity.startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
             } catch (Throwable second) {
-                gxToast(activity, activity.getString(R.string.battery_opt_unavailable), Toast.LENGTH_LONG).show();
+                Toast.makeText(activity, activity.getString(R.string.battery_opt_unavailable), Toast.LENGTH_LONG).show();
             }
         }
     }
@@ -886,13 +886,6 @@ public class SetupActivity extends Activity {
 
         refreshStatus();
         refreshGeneralsOnlineStatus();
-        boolean nowExempt = isIgnoringBatteryOptimizations(this);
-        if (nowExempt != lastBatteryExempt && currentTab == TAB_HOME && contentHost != null) {
-            lastBatteryExempt = nowExempt;
-            showTab(TAB_HOME);
-        } else {
-            lastBatteryExempt = nowExempt;
-        }
         loadDxvkConfigIntoEditor();
         refreshDiagnosticsSwitches();
         refreshUpdatesStatus();
