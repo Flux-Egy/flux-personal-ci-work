@@ -29,6 +29,9 @@
 #include "ww3d.h"
 #include "rinfo.h"
 #include "dx8wrapper.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "Renderer.h"
+#endif
 #include "sortingrenderer.h"
 #include "vp.h"
 #include "Vector3i.h"
@@ -1379,7 +1382,13 @@ void StreakRendererClass::RenderStreak
 
 		if (sorting)
 		{
+#if defined(GGC_RENDER_BACKEND_BGFX)
+			Renderer::Set_Streak_Render_Active(true);
 			SortingRendererClass::Insert_Triangles(obj_sphere,0,triangleIndex,0,vnum);
+			Renderer::Set_Streak_Render_Active(false);
+#else
+			SortingRendererClass::Insert_Triangles(obj_sphere,0,triangleIndex,0,vnum);
+#endif
 		}
 		else
 		{

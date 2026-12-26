@@ -42,6 +42,9 @@
 #include "dx8vertexbuffer.h"
 #include "dx8indexbuffer.h"
 #include "dx8wrapper.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "Renderer.h"
+#endif
 #include "vertmaterial.h"
 #include "texture.h"
 #include "d3d8.h"
@@ -195,6 +198,9 @@ public:
 	unsigned short polygon_count;			// Polygon count to process (3 indices = one polygon)
 	unsigned short min_vertex_index;		// First index used in the vb
 	unsigned short vertex_count;			// Number of vertices used in vb
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	RenderSortedBatchState render_backend_state;
+#endif
 };
 
 typedef std::list<SortingNodeStruct*> SortingNodeStructList;
@@ -260,7 +266,11 @@ void SortingRendererClass::Insert_Triangles(
 
 	SortingNodeStruct* state=Get_Sorting_Struct();
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Capture_Legacy_Render_State_For_Sorted_Draw(state->sorting_state);
+#else
 	DX8Wrapper::Get_Render_State(state->sorting_state);
+#endif
 
  	WWASSERT(
 		((state->sorting_state.index_buffer_type==BUFFER_TYPE_SORTING || state->sorting_state.index_buffer_type==BUFFER_TYPE_DYNAMIC_SORTING) &&
@@ -271,6 +281,9 @@ void SortingRendererClass::Insert_Triangles(
 	state->polygon_count=polygon_count;
 	state->min_vertex_index=min_vertex_index;
 	state->vertex_count=vertex_count;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	state->render_backend_state = Make_Render_Backend_Sorted_State(state->sorting_state);
+#endif
 
 	if (bounding_sphere.Radius <= 0.0)
 	{
@@ -394,6 +407,112 @@ void SortingRendererClass::Insert_To_Sorting_Pool(SortingNodeStruct* state)
 
 // ----------------------------------------------------------------------------
 //static unsigned prevLight = 0xffffffff;
+
+#if defined(GGC_RENDER_BACKEND_BGFX)
+static RenderLight Make_Render_Backend_Light(const RenderStateStruct & render_state, int index)
+{
+	const auto & light = render_state.Lights[index];
+	RenderLight rb_light;
+	rb_light.type = light.Type;
+	rb_light.position[0] = light.Position.x;
+	rb_light.position[1] = light.Position.y;
+	rb_light.position[2] = light.Position.z;
+	rb_light.direction[0] = light.Direction.x;
+	rb_light.direction[1] = light.Direction.y;
+	rb_light.direction[2] = light.Direction.z;
+	rb_light.diffuse[0] = light.Diffuse.r;
+	rb_light.diffuse[1] = light.Diffuse.g;
+	rb_light.diffuse[2] = light.Diffuse.b;
+	rb_light.diffuse[3] = light.Diffuse.a;
+	rb_light.ambient[0] = light.Ambient.r;
+	rb_light.ambient[1] = light.Ambient.g;
+	rb_light.ambient[2] = light.Ambient.b;
+	rb_light.ambient[3] = light.Ambient.a;
+	rb_light.specular[0] = light.Specular.r;
+	rb_light.specular[1] = light.Specular.g;
+	rb_light.specular[2] = light.Specular.b;
+	rb_light.specular[3] = light.Specular.a;
+	rb_light.range = light.Range;
+	rb_light.falloff = light.Falloff;
+	rb_light.attenuation[0] = light.Attenuation0;
+	rb_light.attenuation[1] = light.Attenuation1;
+	rb_light.attenuation[2] = light.Attenuation2;
+	rb_light.theta = light.Theta;
+	rb_light.phi = light.Phi;
+	return rb_light;
+}
+
+static RenderSortedMaterialSnapshot Make_Render_Backend_Sorted_Material_Snapshot(const RenderStateStruct& render_state)
+{
+	RenderSortedMaterialSnapshot snapshot;
+	snapshot.valid = true;
+	const VertexMaterialClass* material = render_state.material;
+	if (material == nullptr)
+	{
+		return snapshot;
+	}
+	Vector3 diffuse(1.0f, 1.0f, 1.0f);
+	Vector3 ambient(1.0f, 1.0f, 1.0f);
+	const VertexMaterialClass::ColorSourceType diffuse_source = const_cast<VertexMaterialClass*>(material)->Get_Diffuse_Color_Source();
+	const VertexMaterialClass::ColorSourceType ambient_source = const_cast<VertexMaterialClass*>(material)->Get_Ambient_Color_Source();
+	const VertexMaterialClass::ColorSourceType emissive_source = const_cast<VertexMaterialClass*>(material)->Get_Emissive_Color_Source();
+	if (diffuse_source == VertexMaterialClass::MATERIAL) material->Get_Diffuse(&diffuse);
+	if (ambient_source == VertexMaterialClass::MATERIAL) material->Get_Ambient(&ambient);
+	snapshot.diffuse[0] = diffuse.X; snapshot.diffuse[1] = diffuse.Y; snapshot.diffuse[2] = diffuse.Z; snapshot.diffuse[3] = material->Get_Opacity();
+	snapshot.ambient[0] = ambient.X; snapshot.ambient[1] = ambient.Y; snapshot.ambient[2] = ambient.Z; snapshot.ambient[3] = 1.0f;
+	snapshot.vertex_color_flags[1] = (diffuse_source == VertexMaterialClass::COLOR1) ? 1.0f : 0.0f;
+	snapshot.vertex_color_flags[2] = (ambient_source == VertexMaterialClass::COLOR1) ? 1.0f : 0.0f;
+	snapshot.vertex_color_flags[3] = (emissive_source == VertexMaterialClass::COLOR1) ? 1.0f : 0.0f;
+	snapshot.lighting_enabled[0] = (material->Get_Lighting() && !WW3D::Is_Coloring_Enabled()) ? 1.0f : 0.0f;
+	Vector3 emissive(0.0f, 0.0f, 0.0f);
+	material->Get_Emissive(&emissive);
+	snapshot.emissive[0] = emissive.X; snapshot.emissive[1] = emissive.Y; snapshot.emissive[2] = emissive.Z; snapshot.emissive[3] = 0.0f;
+	Vector3 specular(0.0f, 0.0f, 0.0f);
+	material->Get_Specular(&specular);
+	snapshot.specular[0] = specular.X; snapshot.specular[1] = specular.Y; snapshot.specular[2] = specular.Z; snapshot.specular[3] = material->Get_Shininess();
+	return snapshot;
+}
+
+static bool Sorted_Material_Snapshots_Match(const RenderSortedMaterialSnapshot& left, const RenderSortedMaterialSnapshot& right)
+{
+	if (left.valid != right.valid) return false;
+	if (!left.valid) return true;
+	for (int i = 0; i < 4; ++i)
+	{
+		if (left.diffuse[i] != right.diffuse[i] || left.ambient[i] != right.ambient[i]
+			|| left.specular[i] != right.specular[i] || left.emissive[i] != right.emissive[i]
+			|| left.vertex_color_flags[i] != right.vertex_color_flags[i]
+			|| left.lighting_enabled[i] != right.lighting_enabled[i])
+			return false;
+	}
+	return true;
+}
+
+static RenderSortedBatchState Make_Render_Backend_Sorted_State(const RenderStateStruct& render_state)
+{
+	static_assert(sizeof(render_state.world) == sizeof(Matrix4x4), "sorted matrix snapshot must match Matrix4x4 for reinterpret_cast");
+	RenderSortedBatchState rb_state{};
+	rb_state.shader = &render_state.shader;
+	rb_state.material = render_state.material;
+	for (unsigned i = 0; i < MAX_TEXTURE_STAGES; ++i)
+	{
+		rb_state.textures[i] = render_state.Textures[i];
+	}
+	rb_state.world = &reinterpret_cast<const Matrix4x4&>(render_state.world);
+	rb_state.view = &reinterpret_cast<const Matrix4x4&>(render_state.view);
+	const bool use_lights = (render_state.material != nullptr && render_state.material->Get_Lighting());
+	for (int i = 0; i < 4; ++i)
+	{
+		rb_state.lights.lights[i] = Make_Render_Backend_Light(render_state, i);
+		rb_state.lights.enabled[i] = use_lights && render_state.LightEnable[i];
+	}
+	rb_state.material_snapshot = Make_Render_Backend_Sorted_Material_Snapshot(render_state);
+	rb_state.draw_flags = render_state.sorted_draw_flags;
+	rb_state.resolved_state = (static_cast<std::uint64_t>(render_state.resolved_state_hi) << 32) | render_state.resolved_state_lo;
+	rb_state.resolved_state_valid = render_state.resolved_state_valid;
+	return rb_state;
+}
+#endif
 
 static void Apply_Render_State(RenderStateStruct& render_state)
 {
@@ -606,6 +725,9 @@ void SortingRendererClass::Flush_Sorting_Pool()
 	// TheSuperHackers @fix stephanmeesters 10/06/2026
 	// Split rendering into chunks to prevent a crash when exceeding the 16-bit index buffer limit.
 	constexpr const unsigned MAX_INDEX_CHUNK = 65535;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Begin_Sorted_Batch_Pass();
+#endif
 	unsigned chunkOffset = 0;
 	while (chunkOffset < overlapping_polygon_count)
 	{
@@ -650,7 +772,12 @@ void SortingRendererClass::Flush_Sorting_Pool()
 		for (unsigned i=chunkOffset + 1;i<chunkEnd;++i) {
 			if (node_id!=tis[i].idx) {
 				SortingNodeStruct* next=overlapping_nodes[tis[i].idx];
-				if (Same_Render_State(overlapping_nodes[node_id]->sorting_state, next->sorting_state)) {
+				bool same_state = Same_Render_State(overlapping_nodes[node_id]->sorting_state, next->sorting_state);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+				if (same_state)
+					same_state = Sorted_Material_Snapshots_Match(overlapping_nodes[node_id]->render_backend_state.material_snapshot, next->render_backend_state.material_snapshot);
+#endif
+				if (same_state) {
 					node_id=tis[i].idx;
 					run_min_vertex=std::min(run_min_vertex, (unsigned)next->min_vertex_index);
 					run_end_vertex=std::max(run_end_vertex, (unsigned)next->min_vertex_index+next->vertex_count);
@@ -659,7 +786,11 @@ void SortingRendererClass::Flush_Sorting_Pool()
 				}
 
 				SortingNodeStruct* state=overlapping_nodes[node_id];
+#if defined(GGC_RENDER_BACKEND_BGFX)
+				Renderer::Apply_Sorted_Batch_State(state->render_backend_state);
+#else
 				Apply_Render_State(state->sorting_state);
+#endif
 
 				DX8Wrapper::Draw_Triangles(
 					start_index*3,
@@ -679,7 +810,11 @@ void SortingRendererClass::Flush_Sorting_Pool()
 		// Render any remaining polygons...
 		if (count_to_render) {
 			SortingNodeStruct* state=overlapping_nodes[node_id];
+#if defined(GGC_RENDER_BACKEND_BGFX)
+			Renderer::Apply_Sorted_Batch_State(state->render_backend_state);
+#else
 			Apply_Render_State(state->sorting_state);
+#endif
 
 			DX8Wrapper::Draw_Triangles(
 				start_index*3,
@@ -690,6 +825,9 @@ void SortingRendererClass::Flush_Sorting_Pool()
 
 		chunkOffset += chunkCount;
 	}
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::End_Sorted_Batch_Pass();
+#endif
 
 	// Release all references and return nodes back to the clean list for the frame...
 	for (unsigned node_id=0;node_id<overlapping_node_count;++node_id) {
@@ -747,9 +885,17 @@ void SortingRendererClass::Flush()
 			Insert_To_Sorting_Pool(state);
 		}
 		else {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+			Renderer::Restore_Legacy_Render_State_For_Sorted_Draw(state->sorting_state);
+			Renderer::Begin_Sorted_Batch_Pass();
+			Renderer::Draw_Triangles(state->start_index,state->polygon_count,state->min_vertex_index,state->vertex_count);
+			Renderer::End_Sorted_Batch_Pass();
+			Renderer::Release_Legacy_Render_State_For_Sorted_Draw();
+#else
 			DX8Wrapper::Set_Render_State(state->sorting_state);
 			DX8Wrapper::Draw_Triangles(state->start_index,state->polygon_count,state->min_vertex_index,state->vertex_count);
 			DX8Wrapper::Release_Render_State();
+#endif
 			Release_Refs(state);
 			clean_list.push_front(state);
 		}

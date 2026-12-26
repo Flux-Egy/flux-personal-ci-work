@@ -81,6 +81,9 @@
 #include "vp.h"
 #include "matrix4.h"
 #include "dx8wrapper.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "Renderer.h"
+#endif
 #include "dx8vertexbuffer.h"
 #include "dx8indexbuffer.h"
 #include "rinfo.h"
@@ -949,6 +952,9 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 	}
 
 	current = 0;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (sort) Renderer::Set_Point_Group_Render_Active(true);
+#endif
 	while (current<vnum)
 	{
 		delta=MIN(vnum-current,MAX_VB_SIZE);
@@ -994,6 +1000,9 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 
 		current+=delta;
 	}
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (sort) Renderer::Set_Point_Group_Render_Active(false);
+#endif
 
 	// restore the matrices
 	DX8Wrapper::Set_Transform(D3DTS_VIEW,view);
@@ -1864,6 +1873,9 @@ void PointGroupClass::RenderVolumeParticle(RenderInfoClass &rinfo, unsigned int 
 		float nudge = 0;
 
 		current = 0;
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		if (sort) Renderer::Set_Point_Group_Render_Active(true);
+#endif
 		while (current<vnum)
 		{
 			delta=MIN(vnum-current,MAX_VB_SIZE);
@@ -1911,6 +1923,9 @@ void PointGroupClass::RenderVolumeParticle(RenderInfoClass &rinfo, unsigned int 
 
 			current+=delta;
 		}
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		if (sort) Renderer::Set_Point_Group_Render_Active(false);
+#endif
 
 
 

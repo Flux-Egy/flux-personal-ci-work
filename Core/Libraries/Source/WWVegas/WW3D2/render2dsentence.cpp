@@ -985,10 +985,38 @@ Render2DSentenceClass::Build_Textures ()
 		//
 		//	Copy the contents of the texture from the surface
 		//
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		{
+			TextureClass::MutableTextureMipView mip = new_texture->Begin_Mip_Write(0);
+			const unsigned bytes_per_pixel = ::Get_Bytes_Per_Pixel(desc.Format);
+			if (mip.Is_Valid() && bytes_per_pixel != 0) {
+				int source_pitch = 0;
+				const unsigned char *source_bits = static_cast<const unsigned char *>(curr_surface->Lock(&source_pitch));
+				if (source_bits != nullptr && source_pitch > 0) {
+					unsigned copy_width = desc.Width;
+					unsigned copy_height = desc.Height;
+					if (copy_width > mip.Width) copy_width = mip.Width;
+					if (copy_height > mip.Height) copy_height = mip.Height;
+					const unsigned row_bytes = copy_width * bytes_per_pixel;
+					unsigned char *dest_bits = mip.Data;
+					for (unsigned row = 0; row < copy_height; ++row) {
+						::memcpy(dest_bits, source_bits, row_bytes);
+						dest_bits += mip.Pitch;
+						source_bits += source_pitch;
+					}
+				}
+				if (source_bits != nullptr) {
+					curr_surface->Unlock();
+				}
+			}
+			new_texture->End_Mip_Write(0);
+		}
+#else
 		GX_TRACE("Build_Textures: about to _Copy_DX8_Rects src=%p dst=%p\n",
 			(void*)curr_surface->Peek_D3D_Surface(), (void*)texture_surface->Peek_D3D_Surface());
 		DX8Wrapper::_Copy_DX8_Rects (curr_surface->Peek_D3D_Surface (), nullptr, 0, texture_surface->Peek_D3D_Surface (), nullptr);
 		GX_TRACE("Build_Textures: _Copy_DX8_Rects returned\n");
+#endif
 		REF_PTR_RELEASE (texture_surface);
 
 		//
