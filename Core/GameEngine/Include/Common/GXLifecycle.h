@@ -17,3 +17,16 @@ inline std::atomic<unsigned> &gxLifecyclePauseSerial()
 	static std::atomic<unsigned> serial{0};
 	return serial;
 }
+
+// GeneralsX @bugfix Flux Build 23/12/2026 The loading screen intentionally blocks while it waits for the start barrier.
+// The freeze gate must not count that as a device freeze, but a real freeze during a match still must.
+inline std::atomic<unsigned> &gxFreezeGateResetSerial()
+{
+	static std::atomic<unsigned> serial{0};
+	return serial;
+}
+
+inline void gxFreezeGateReset()
+{
+	gxFreezeGateResetSerial().fetch_add(1, std::memory_order_relaxed);
+}

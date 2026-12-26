@@ -100,7 +100,7 @@ jobs:
             !/opt/vcpkg/buildtrees
             !/opt/vcpkg/packages
             ~/.cache/vcpkg
-          key: vcpkg-android-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'vcpkg-lock.json', 'cmake/triplets/arm64-android.cmake') }}
+          key: vcpkg-android-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'vcpkg-lock.json', 'cmake/triplets/arm64-android.cmake', 'cmake/vcpkg-ports/**') }}
           restore-keys: |
             vcpkg-android-${{ env.VCPKG_COMMIT }}-
 
@@ -308,7 +308,7 @@ jobs:
             !/opt/vcpkg/buildtrees
             !/opt/vcpkg/packages
             ~/.cache/vcpkg
-          key: vcpkg-android-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'vcpkg-lock.json', 'cmake/triplets/arm64-android.cmake') }}
+          key: vcpkg-android-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'vcpkg-lock.json', 'cmake/triplets/arm64-android.cmake', 'cmake/vcpkg-ports/**') }}
 
       - name: Save FetchContent sources
         if: always() && steps.cache-fetch.outputs.cache-hit != 'true'

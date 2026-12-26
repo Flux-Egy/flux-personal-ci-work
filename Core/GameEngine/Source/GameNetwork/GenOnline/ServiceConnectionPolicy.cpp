@@ -1146,9 +1146,16 @@ bool ConfigureCurl(CURL* curl, const std::string& destinationURL, const ProxyRou
 		return code == CURLE_OK;
 	};
 	const auto* version = curl_version_info(CURLVERSION_NOW);
+#if defined(__ANDROID__)
+	// GeneralsX @bugfix Flux Build 26/12/2026 Avoid HTTP/3 (QUIC/UDP 443) on Android because mobile
+	// carriers frequently throttle or drop UDP 443, stalling API/connection_reports requests.
+	const long protocol = websocket || plain ? CURL_HTTP_VERSION_1_1 :
+		(version->features & CURL_VERSION_HTTP2) ? CURL_HTTP_VERSION_2TLS : CURL_HTTP_VERSION_1_1;
+#else
 	const long protocol = websocket || plain ? CURL_HTTP_VERSION_1_1 :
 		route.direct && (version->features & CURL_VERSION_HTTP3) ? CURL_HTTP_VERSION_3 :
 		(version->features & CURL_VERSION_HTTP2) ? CURL_HTTP_VERSION_2TLS : CURL_HTTP_VERSION_1_1;
+#endif
 	if (!set(CURLOPT_HTTP_VERSION, protocol) || !set(CURLOPT_PROXY_SSL_VERIFYPEER, 1L) || !set(CURLOPT_PROXY_SSL_VERIFYHOST, 2L) ||
 		!set(CURLOPT_PROXY_SSL_OPTIONS, (long)CURLSSLOPT_NATIVE_CA) || !set(CURLOPT_SOCKS5_AUTH, (long)CURLAUTH_BASIC) ||
 		!set(CURLOPT_HEADEROPT, (long)CURLHEADER_SEPARATE) || !set(CURLOPT_NOPROXY, "") || !set(CURLOPT_PROXYAUTH, (long)CURLAUTH_NONE))

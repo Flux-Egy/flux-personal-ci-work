@@ -1,39 +1,12 @@
-GeneralsX @bugfix Android port 13/09/2026
+GeneralsX @bugfix Android port 13/09/2026 (updated Flux Build 26/12/2026)
 
-Let GetLocalAddresses() use getifaddrs() on Android.
+Let GetLocalAddresses() use getifaddrs() on Android, and skip down/internal/dummy
+interfaces and IPv6 ULA (fc00::/7) VoLTE/IMS addresses on rmnet/ccmni cellular
+links so native ICE does not waste STUN/TURN gathering and timeouts on unroutable
+addresses.
 
-Android is excluded from the POSIX branch, so the function falls through to
-AssertMsg(false, "Write me!") and returns false. Its only caller is the ICE
-session's interface gathering:
-
-    void CSteamNetworkingICESession::GatherInterfaces()
-    {
-        CUtlVector<LocalAddress_t> vecAddrs;
-        if ( !GetLocalAddresses( &vecAddrs ) )
-            return;
-
-Everything ICE does is per-interface -- host candidates, STUN binding
-requests, TURN allocations, and the sending of packets itself. With no
-interfaces there are no candidates of any kind, no STUN traffic and no TURN
-traffic, and a peer connection can only ever time out. A device log of a
-failed match shows that exact assert firing 293 times, once per gathering
-attempt, for the whole duration of the connect.
-
-The exclusion looks like "nobody wrote it" rather than a real limitation:
-bionic has had getifaddrs()/freeifaddrs() since API 24 (Android 7.0), this
-port's minSdk is 28, and the engine beside it already enumerates interfaces
-this way (Core/GameEngine/Source/GameNetwork/IPEnumeration.cpp).
-
-This is not a problem upstream's Windows client can hit -- it builds
-GameNetworkingSockets with USE_STEAMWEBRTC=ON and never compiles this ICE
-client at all. This port is the first user of Valve's native one.
-
-bionic ships <ifaddrs.h> too, and the header was hidden behind the same
-assumption, so the include guard has to go with it or the source above will
-not compile.
-
---- a/src/steamnetworkingsockets/clientlib/steamnetworkingsockets_socketthread.cpp	2026-12-05 12:02:37.935986806 +0200
-+++ b/src/steamnetworkingsockets/clientlib/steamnetworkingsockets_socketthread.cpp	2026-12-05 12:02:37.983986806 +0200
+--- a/src/steamnetworkingsockets/clientlib/steamnetworkingsockets_socketthread.cpp
++++ b/src/steamnetworkingsockets/clientlib/steamnetworkingsockets_socketthread.cpp
 @@ -4435,7 +4435,7 @@
      free( pAddrInfo );
  	return true;
@@ -43,9 +16,42 @@ not compile.
  
  	ifaddrs *pMyAddrInfo = NULL;
  	int r = getifaddrs( &pMyAddrInfo );
---- a/src/public/tier0/platform_sockets.h	2026-12-05 12:02:37.935986806 +0200
-+++ b/src/public/tier0/platform_sockets.h	2026-12-05 12:02:37.983986806 +0200
-@@ -87,9 +87,7 @@
+@@ -4448,6 +4448,19 @@
+ 	{
+ 		if ( ( pAddr->ifa_flags & IFF_LOOPBACK ) != 0 || !pAddr->ifa_addr )
+ 			continue;
++#if IsAndroid()
++		// Skip down/non-running and internal modem/dummy interfaces so native ICE
++		// does not waste STUN/TURN gathering and timeouts on dead or IMS-only links.
++		if ( ( pAddr->ifa_flags & ( IFF_UP | IFF_RUNNING ) ) != ( IFF_UP | IFF_RUNNING ) )
++			continue;
++		if ( pAddr->ifa_name != nullptr )
++		{
++			const char *szName = pAddr->ifa_name;
++			if ( strncmp( szName, "dummy", 5 ) == 0 || strncmp( szName, "r_rmnet", 7 ) == 0
++				|| strncmp( szName, "sit", 3 ) == 0 || strncmp( szName, "ip6tnl", 6 ) == 0 )
++				continue;
++		}
++#endif
+ 		SteamNetworkingIPAddr ipAddr;
+ 		if ( pAddr->ifa_addr->sa_family == AF_INET )
+ 		{
+@@ -4458,6 +4471,12 @@
+ 		{
+ 			sockaddr_in6* pAddrIN6 = ( sockaddr_in6* )( pAddr->ifa_addr );
+ 			ipAddr.SetIPv6( pAddrIN6->sin6_addr.s6_addr, pAddrIN6->sin6_port );
++#if IsAndroid()
++			// Skip IPv6 ULA (fc00::/7) on rmnet/ccmni cellular interfaces (VoLTE/IMS local-only).
++			if ( ( ipAddr.m_ipv6[0] & 0xfe ) == 0xfc && pAddr->ifa_name != nullptr
++				&& ( strncmp( pAddr->ifa_name, "rmnet", 5 ) == 0 || strncmp( pAddr->ifa_name, "ccmni", 5 ) == 0 ) )
++				continue;
++#endif
+ 		}
+ 		else
+ 		{
+--- a/src/public/tier0/platform_sockets.h
++++ b/src/public/tier0/platform_sockets.h
+@@ -87,9 +87,8 @@
  	#include <poll.h>
  	#include <errno.h>
  
@@ -53,5 +59,6 @@ not compile.
  		#include <ifaddrs.h>
 -	#endif
  	#include <net/if.h>
++	#include <string.h>
  
  	#ifndef closesocket

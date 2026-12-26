@@ -6,6 +6,12 @@
 #if defined(_WIN32)
 #include <ws2ipdef.h>
 #endif
+#if defined(__ANDROID__)
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <cstring>
+#endif
 #include <algorithm>
 #include <cstdio>
 #include <chrono>
@@ -35,6 +41,76 @@ static constexpr int k_maxFramesPerReceive = 255;
 static int64_t NowSteadyMs()
 {
 	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+#if defined(__ANDROID__)
+// GeneralsX @bugfix Flux Build 26/12/2026 Detect active cellular uplink (rmnet*/ccmni*) when no
+// Wi-Fi/Ethernet link is up with an IPv4 address. Mobile carriers use CGNAT/symmetric NAT, so
+// stripping TURN on Step 1 (relay=0) routinely wasted 6-7 s before Step 2 connected via TURN.
+static bool IsAndroidCellularActive()
+{
+	ifaddrs* addrs = nullptr;
+	if (getifaddrs(&addrs) != 0 || addrs == nullptr)
+	{
+		return false;
+	}
+	bool hasWifiOrEth = false;
+	bool hasCellular = false;
+	for (ifaddrs* p = addrs; p != nullptr; p = p->ifa_next)
+	{
+		if (p->ifa_addr == nullptr || p->ifa_name == nullptr)
+			continue;
+		if ((p->ifa_flags & IFF_LOOPBACK) != 0 || (p->ifa_flags & (IFF_UP | IFF_RUNNING)) != (IFF_UP | IFF_RUNNING))
+			continue;
+		const char* name = p->ifa_name;
+		const int fam = p->ifa_addr->sa_family;
+		if (fam == AF_INET && (std::strncmp(name, "wlan", 4) == 0 || std::strncmp(name, "eth", 3) == 0 || std::strncmp(name, "swlan", 5) == 0 || std::strncmp(name, "ap", 2) == 0))
+		{
+			hasWifiOrEth = true;
+		}
+		else if ((std::strncmp(name, "rmnet", 5) == 0 || std::strncmp(name, "ccmni", 5) == 0) && std::strncmp(name, "r_rmnet", 7) != 0)
+		{
+			if (fam == AF_INET)
+			{
+				hasCellular = true;
+			}
+			else if (fam == AF_INET6)
+			{
+				const auto* s6 = reinterpret_cast<const sockaddr_in6*>(p->ifa_addr);
+				const unsigned char b0 = s6->sin6_addr.s6_addr[0];
+				const unsigned char b1 = s6->sin6_addr.s6_addr[1];
+				// Ignore link-local (fe80::/10) and ULA (fc00::/7) VoLTE/IMS-only addresses.
+				const bool isLinkLocal = (b0 == 0xfe && (b1 & 0xc0) == 0x80);
+				const bool isUla = (b0 & 0xfe) == 0xfc;
+				if (!isLinkLocal && !isUla)
+				{
+					hasCellular = true;
+				}
+			}
+		}
+	}
+	freeifaddrs(addrs);
+	return hasCellular && !hasWifiOrEth;
+}
+#endif
+
+static bool StepUsesTurnForPlatform(const GnsNetworkConfig& config, bool stepRelay, bool awaitingTurnCreds)
+{
+	if (config.StepUsesTurn(stepRelay))
+	{
+		return true;
+	}
+#if defined(__ANDROID__)
+	// On mobile data, include TURN candidates alongside direct ones (k_gnsIceEnableAll) when
+	// credentials are already present so we never stall waiting for credentials or waste Step 1.
+	if (!awaitingTurnCreds && !config.turnUsername.empty() && !config.turnToken.empty() && IsAndroidCellularActive())
+	{
+		return true;
+	}
+#else
+	(void)awaitingTurnCreds;
+#endif
+	return false;
 }
 
 // The reason a pair that restarts gives for closing its connection. The peer looks for it to tell a restart from a leave.
@@ -608,7 +684,7 @@ GnsIncomingSetup NetworkMesh::GetIncomingSetup(int64_t userID)
 		|| (TheGameLogic != nullptr && TheGameLogic->isInInternetGame());
 
 	// A direct step of the pair takes the TURN servers of the listen socket away, unless relay only makes it a relayed step.
-	if (pLink != nullptr && pLink->m_step.IsValid() && !m_gns.GetConfig().StepUsesTurn(pLink->m_step.relay))
+	if (pLink != nullptr && pLink->m_step.IsValid() && !StepUsesTurnForPlatform(m_gns.GetConfig(), pLink->m_step.relay, m_bAwaitingTurnCredentials))
 	{
 		setup.directOnly = true;
 		setup.stepAttempt = pLink->m_step.attempt;
@@ -732,7 +808,7 @@ void NetworkMesh::StartLink(const char* szMiddlewareID, int64_t remoteUserID, ui
 	else
 	{
         // no relay without our TURN credentials
-        const bool bRelay = m_gns.GetConfig().StepUsesTurn(step.relay);
+        const bool bRelay = StepUsesTurnForPlatform(m_gns.GetConfig(), step.relay, m_bAwaitingTurnCredentials);
         if (m_bAwaitingTurnCredentials && bRelay)
         {
             NetworkLog(ELogVerbosity::LOG_RELEASE, "[SIGNAL] Holding signalling with %lld until our TURN credentials arrive", remoteUserID);
@@ -1126,6 +1202,10 @@ void NetworkMesh::OnKeyAnnouncement(int64_t connectionUserID, const uint8_t* dat
 }
 
 // Start run ahead payload after the channel byte, little endian:
+// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: capability bits are additive; old peers read only bit 0.
+static constexpr uint8_t START_REPORT_FLAG_DIRECT_SEND = 1;
+static constexpr uint8_t START_REPORT_FLAG_SYNCED_START = 2;
+static constexpr uint8_t START_DECISION_FLAG_SYNCED_START = 1;
 static constexpr uint8_t START_MSG_REPORT = 1;
 static constexpr uint8_t START_MSG_DECISION = 2;
 static constexpr int64_t START_REPORT_WAIT_MS = 3000;	// the router decides without the reports still missing after this
@@ -1180,6 +1260,8 @@ void NetworkMesh::BeginStartRunAhead(int routerSlot)
 	m_startMatchID = pLobbyInterface->GetCurrentMatchID();
 	m_startActive = false;
 	m_startDecided = false;
+	// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: a new match has no negotiated capability yet.
+	m_startSyncSupported = false;
 	m_startPlayers.clear();
 	m_startRouterUserID = -1;
 	m_startLostSinceMs.clear();
@@ -1238,6 +1320,8 @@ void NetworkMesh::BeginStartRunAhead(int routerSlot)
 	StartRunAheadReport own;
 	own.matchID = m_startMatchID;
 	own.directSend = TheNetwork->GetConnectionManager() != nullptr && TheNetwork->GetConnectionManager()->isDirectSendActive(true);
+	// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: this build runs the two-stage barrier.
+	own.supportsSyncedStart = true;
 	for (int64_t userID : m_startPlayers)
 	{
 		PlayerConnection* pConnection = GetConnectionForUser(userID);
@@ -1260,7 +1344,10 @@ void NetworkMesh::BeginStartRunAhead(int routerSlot)
 	WriteStartBytes(payload, &m_startMatchID, sizeof(m_startMatchID));
 	const uint8_t count = static_cast<uint8_t>((std::min)(own.rtts.size(), START_REPORT_MAX));
 	payload.push_back(count);
-	payload.push_back(own.directSend ? 1 : 0);
+	// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: old peers keep reading bit 0.
+	const uint8_t reportFlags = (own.directSend ? START_REPORT_FLAG_DIRECT_SEND : 0)
+		| (own.supportsSyncedStart ? START_REPORT_FLAG_SYNCED_START : 0);
+	payload.push_back(reportFlags);
 	for (uint8_t i = 0; i < count; ++i)
 	{
 		const int64_t userID = own.rtts[i].first;
@@ -1308,7 +1395,9 @@ void NetworkMesh::OnStartRunAheadMessage(int64_t connectionUserID, const uint8_t
 
 		StartRunAheadReport report;
 		report.matchID = matchID;
-		report.directSend = (flags & 1) != 0;
+		report.directSend = (flags & START_REPORT_FLAG_DIRECT_SEND) != 0;
+		// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: a missing bit means an old reporter.
+		report.supportsSyncedStart = (flags & START_REPORT_FLAG_SYNCED_START) != 0;
 		for (uint8_t i = 0; i < count; ++i)
 		{
 			int64_t userID = 0;
@@ -1352,6 +1441,9 @@ void NetworkMesh::OnStartRunAheadMessage(int64_t connectionUserID, const uint8_t
 		memcpy(&maxRtt, data + offset + 1, sizeof(maxRtt));
 		decision.maxRtt = maxRtt;
 		decision.pairs = data[offset + 1 + sizeof(uint16_t)];
+		// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: the trailing flag is absent from old routers.
+		const size_t decisionFlagsOffset = offset + 1 + sizeof(uint16_t) + 1;
+		decision.supportsSyncedStart = len > decisionFlagsOffset && (data[decisionFlagsOffset] & START_DECISION_FLAG_SYNCED_START) != 0;
 		m_startDecisions[connectionUserID] = decision;
 
 		ApplyStartDecision();
@@ -1420,6 +1512,8 @@ void NetworkMesh::ApplyStartDecision()
 	}
 
 	m_startDecided = true;
+	// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: use only the router's echoed capability.
+	m_startSyncSupported = it->second.supportsSyncedStart;
 	TheNetwork->applyStartRunAhead(it->second.runAhead, it->second.maxRtt, it->second.pairs);
 }
 
@@ -1573,13 +1667,26 @@ void NetworkMesh::DecideStartRunAhead()
 		maxRtt = (std::max)(maxRtt, kvPair.second);
 	}
 
+	// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: only all-capable peers may wait on the shared barrier.
+	bool supportsSyncedStart = allReported;
+	for (int64_t userID : m_startPlayers)
+	{
+		auto it = m_startReports.find(userID);
+		if (it == m_startReports.end() || it->second.matchID != m_startMatchID || !it->second.supportsSyncedStart)
+		{
+			supportsSyncedStart = false;
+			break;
+		}
+	}
+	m_startSyncSupported = supportsSyncedStart;
+
 	const int pairs = static_cast<int>(pairRtts.size());
 	int runAhead = static_cast<int>(TheNetwork->getRunAhead());
 	if (pairs > 0 && pConnectionManager != nullptr)
 	{
 		runAhead = pConnectionManager->computeStartRunAhead(static_cast<Real>(maxRtt), oneWay);
 	}
-	NetworkLog(ELogVerbosity::LOG_RELEASE, "[RUNAHEAD] router decides the start R=%d from %d reports of %d players (pairs=%d, max rtt=%dms, one_way=%d)%s", runAhead, reports, (int)m_startPlayers.size() + 1, pairs, maxRtt, (int)oneWay,
+	NetworkLog(ELogVerbosity::LOG_RELEASE, "[RUNAHEAD] router decides the start R=%d from %d reports of %d players (pairs=%d, max rtt=%dms, one_way=%d, sync=%d)%s", runAhead, reports, (int)m_startPlayers.size() + 1, pairs, maxRtt, (int)oneWay, (int)supportsSyncedStart,
 		allReported ? "" : ", a player did not report: retail start");
 
 	std::vector<uint8_t> payload;
@@ -1589,6 +1696,8 @@ void NetworkMesh::DecideStartRunAhead()
 	const uint16_t maxRtt16 = static_cast<uint16_t>((std::min)(maxRtt, 0xFFFE));
 	WriteStartBytes(payload, &maxRtt16, sizeof(maxRtt16));
 	payload.push_back(static_cast<uint8_t>((std::min)(pairs, 255)));
+	// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: trailing additive flag, old peers stop before it.
+	payload.push_back(supportsSyncedStart ? START_DECISION_FLAG_SYNCED_START : 0);
 	for (int64_t userID : m_startPlayers)
 	{
 		SendStartMessage(userID, payload);
@@ -1654,7 +1763,9 @@ bool NetworkMesh::BeginSyncedStart(int stage)
 		return false;
 	}
 	SyncStage& st = m_sync[stage];
-	st.active = m_startActive && !m_startPlayers.empty();
+	const bool hasStartPlayers = m_startActive && !m_startPlayers.empty();
+	// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: never wait for READY from a peer that does not do this barrier.
+	st.active = hasStartPlayers && m_startSyncSupported;
 	st.readySent = false;
 	st.allInMs = 0;
 	st.leaveAtMs = 0;
@@ -1666,6 +1777,11 @@ bool NetworkMesh::BeginSyncedStart(int stage)
 	else if (stage == SYNC_STAGES - 1 && !st.active)
 	{
 		MarkMatchStartDone(st.beginMs);
+	}
+	if (hasStartPlayers && !m_startSyncSupported)
+	{
+		NetworkLog(ELogVerbosity::LOG_RELEASE, "[SYNC] stage %d skipped: peer lacks capability (supports_synced_start=false)", stage);
+		return false;
 	}
 	NetworkLog(ELogVerbosity::LOG_RELEASE, "[SYNC] stage %d local part done, waiting for %d players (router=%d)", stage, st.active ? (int)m_startPlayers.size() : 0, (int)m_startIsRouter);
 	return st.active;
@@ -1936,7 +2052,7 @@ bool NetworkMesh::StartCandidate(const char* szMiddlewareID, int64_t remoteUserI
 	}
 	else
 	{
-		const bool bRelay = m_gns.GetConfig().StepUsesTurn(step.relay);
+		const bool bRelay = StepUsesTurnForPlatform(m_gns.GetConfig(), step.relay, m_bAwaitingTurnCredentials);
 		if (bRelay && m_bAwaitingTurnCredentials)
 		{
 			return false;

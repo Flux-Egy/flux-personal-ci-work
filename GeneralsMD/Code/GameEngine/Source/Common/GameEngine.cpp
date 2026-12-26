@@ -1699,10 +1699,14 @@ void GameEngine::update()
 		// first frame back from the background measured the whole pause, so a 20 s phone call left
 		// the match -- skirmish too. And multiplayer only: offline there is nobody to keep waiting.
 		static unsigned s_seenPauseSerial = 0;
+		// GeneralsX @bugfix Flux Build 23/12/2026 Cross-play synced start: ignore intentional start-barrier waits too.
+		static unsigned s_seenGateResetSerial = 0;
 		const unsigned pauseSerial = gxLifecyclePauseSerial().load(std::memory_order_relaxed);
-		if (pauseSerial != s_seenPauseSerial)
+		const unsigned gateResetSerial = gxFreezeGateResetSerial().load(std::memory_order_relaxed);
+		if (pauseSerial != s_seenPauseSerial || gateResetSerial != s_seenGateResetSerial)
 		{
 			s_seenPauseSerial = pauseSerial;
+			s_seenGateResetSerial = gateResetSerial;
 			s_hasLastFrame = false;
 			s_freezeDurationMs = 0.0;
 		}
