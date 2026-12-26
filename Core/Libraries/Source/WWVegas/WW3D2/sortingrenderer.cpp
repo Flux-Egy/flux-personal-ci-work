@@ -246,6 +246,10 @@ static TempIndexStruct* Get_Temp_Index_Array(unsigned count)
 //
 // ----------------------------------------------------------------------------
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+static RenderSortedBatchState Make_Render_Backend_Sorted_State(const RenderStateStruct& render_state);
+#endif
+
 void SortingRendererClass::Insert_Triangles(
 	const SphereClass& bounding_sphere,
 	unsigned short start_index,
