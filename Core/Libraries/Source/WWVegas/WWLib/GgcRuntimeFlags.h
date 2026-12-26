@@ -77,6 +77,7 @@ enum GgcFlagType
 	X(GgcFlag_BgfxNoInstancing, "GGC_BGFX_NO_INSTANCING", "GGC_BGFX_DISABLE_INSTANCING", GgcTier_KillSwitch, GgcFlagType_Presence, 0, 0.0f, "disable GPU-instanced batching of identical rigid meshes") \
 	X(GgcFlag_BgfxInstancingNoReorder, "GGC_BGFX_INSTANCING_NO_REORDER", NULL, GgcTier_KillSwitch, GgcFlagType_Presence, 0, 0.0f, "skip the render-task reorder that maximizes instanced run lengths") \
 	X(GgcFlag_BgfxNoRenderThread, "GGC_BGFX_NO_RENDER_THREAD", NULL, GgcTier_KillSwitch, GgcFlagType_Presence, 0, 0.0f, "disable the bgfx render-thread split (single-threaded submit)") \
+	X(GgcFlag_BgfxNoMaxAniso, "GGC_BGFX_NO_MAX_ANISO", NULL, GgcTier_KillSwitch, GgcFlagType_Presence, 0, 0.0f, "drop BGFX_RESET_MAXANISOTROPY so anisotropic samplers clamp to 1 (bandwidth A/B)") \
 	X(GgcFlag_BgfxCoalesceDynamicRangeUploads, "GGC_BGFX_COALESCE_DYNAMIC_RANGE_UPLOADS", NULL, GgcTier_KillSwitch, GgcFlagType_ZeroOff, 0, 0.0f, "coalesce dynamic VB/IB range uploads into one update (0 disables)") \
 	X(GgcFlag_BgfxDisableSortedMaterialRecaptureSkip, "GGC_BGFX_DISABLE_SORTED_MATERIAL_RECAPTURE_SKIP", NULL, GgcTier_KillSwitch, GgcFlagType_Presence, 0, 0.0f, "disable the sorted-material recapture-skip optimization") \
 	X(GgcFlag_BgfxDisableSortedMaterialSnapshot, "GGC_BGFX_DISABLE_SORTED_MATERIAL_SNAPSHOT", NULL, GgcTier_KillSwitch, GgcFlagType_Presence, 0, 0.0f, "disable the sorted-material snapshot fast path in sorted replay") \

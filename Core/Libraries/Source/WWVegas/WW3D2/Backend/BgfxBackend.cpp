@@ -4755,7 +4755,7 @@ void BgfxBackend::Initialize(void * hwnd, int /*width*/, int /*height*/)
 #endif
     initArgs.resolution.width = static_cast<uint32_t>(g_device.width);
     initArgs.resolution.height = static_cast<uint32_t>(g_device.height);
-    initArgs.resolution.reset = BGFX_RESET_MAXANISOTROPY;
+    initArgs.resolution.reset = GgcFlags::Enabled(GgcFlag_BgfxNoMaxAniso) ? BGFX_RESET_NONE : BGFX_RESET_MAXANISOTROPY;
     {
         int msaaLevel = 0;
         const char * msaaEnv = GgcFlags::StringValue(GgcFlag_BgfxMsaa);
@@ -5768,7 +5768,12 @@ void BgfxBackend::Shutdown()
 static uint32_t ComputeBgfxResetFlags()
 {
     // GenOnline @bugfix bobtista 15/12/2026 Without the max anisotropy flag bgfx clamps every anisotropic sampler to 1, so the Anisotropic texture filter option draws as bilinear.
-    uint32_t resetFlags = BGFX_RESET_NONE | BGFX_RESET_MAXANISOTROPY | g_device.msaaResetFlags
+    // GeneralsX @performance Muse 27/12/2026 GGC_BGFX_NO_MAX_ANISO drops
+    // the flag for a bandwidth A/B on device (anisotropic stages clamp to
+    // 1 without it); default keeps the upstream behaviour above.
+    uint32_t resetFlags = BGFX_RESET_NONE
+        | (GgcFlags::Enabled(GgcFlag_BgfxNoMaxAniso) ? 0u : BGFX_RESET_MAXANISOTROPY)
+        | g_device.msaaResetFlags
         | (g_device.srgbEnabled ? BGFX_RESET_SRGB_BACKBUFFER : 0)
         | (g_device.vsyncEnabled ? BGFX_RESET_VSYNC : 0);
     if (GgcFlags::Enabled(GgcFlag_BgfxDepthClamp))
