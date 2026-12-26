@@ -55,6 +55,7 @@
 #include "WWDebug/wwdebug.h"
 #include "WWMath/wwmath.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -710,6 +711,11 @@ struct BgfxStatsLogWindow
     int64_t rtMemoryUsed;
     uint16_t numTextures;
     uint16_t numFrameBuffers;
+    // GeneralsX @feature Muse 27/12/2026 Per-frame wall times for the
+    // current window, so a hitch is visible as worst/p95 frame time and a
+    // count over 25/50 ms instead of being averaged away into fps.
+    double frameTimesMs[512];
+    uint32_t frameTimeCount;
     long long renderPhaseTicks[GGCRenderProfile::PHASE_COUNT];
 };
 
@@ -890,6 +896,7 @@ static void ResetBgfxStatsLogWindow()
     g_bgfxStatsLog.rtMemoryUsed = 0;
     g_bgfxStatsLog.numTextures = 0;
     g_bgfxStatsLog.numFrameBuffers = 0;
+    g_bgfxStatsLog.frameTimeCount = 0;
     std::memset(g_bgfxStatsLog.renderPhaseTicks, 0, sizeof(g_bgfxStatsLog.renderPhaseTicks));
 }
 
@@ -929,6 +936,34 @@ static void InitializeBgfxStatsLog()
     {
         WWDEBUG_SAY(("[BgfxBackend] Failed to open PerfLog_BgfxStats.csv"));
     }
+}
+
+// GeneralsX @feature Muse 27/12/2026 Nearest-rank percentile over the
+// window's per-frame wall times; sorts a copy so recording order survives.
+static double FrameTimePercentileMs(double pct, double *worstMs,
+                                    uint32_t *hitches25, uint32_t *hitches50)
+{
+    const uint32_t count = g_bgfxStatsLog.frameTimeCount;
+    *worstMs = 0.0;
+    *hitches25 = 0;
+    *hitches50 = 0;
+    if (count == 0)
+    {
+        return 0.0;
+    }
+    double sorted[512];
+    std::memcpy(sorted, g_bgfxStatsLog.frameTimesMs, count * sizeof(double));
+    std::sort(sorted, sorted + count);
+    *worstMs = sorted[count - 1];
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        if (sorted[i] > 25.0) { ++(*hitches25); }
+        if (sorted[i] > 50.0) { ++(*hitches50); }
+    }
+    uint32_t rank = static_cast<uint32_t>(pct * static_cast<double>(count) + 0.5);
+    if (rank == 0) { rank = 1; }
+    if (rank > count) { rank = count; }
+    return sorted[rank - 1];
 }
 
 static void FlushBgfxStatsLogWindow()
@@ -1036,9 +1071,27 @@ static void FlushBgfxStatsLogWindow()
         const double uploads = static_cast<double>(g_bgfxStatsLog.textureUploads) / frames;
         const double transVb = g_bgfxStatsLog.bgfxTransientVbUsed / frames;
         const double transIb = g_bgfxStatsLog.bgfxTransientIbUsed / frames;
+        double worstMs = 0.0;
+        uint32_t hitches25 = 0;
+        uint32_t hitches50 = 0;
+        const double p95Ms = FrameTimePercentileMs(0.95, &worstMs, &hitches25, &hitches50);
+        const double gpuMs = AverageOrMinusOne(g_bgfxStatsLog.bgfxGpuFrameMs,
+                                               g_bgfxStatsLog.bgfxGpuFrameCount);
+        const uint32_t submits = static_cast<uint32_t>(
+            (g_bgfxStatsLog.baseSubmits + g_bgfxStatsLog.sceneDepthSubmits +
+             g_bgfxStatsLog.shadowVolumeSubmits + g_bgfxStatsLog.shadowApplySubmits +
+             g_bgfxStatsLog.smudgeSubmits + g_bgfxStatsLog.sceneCompositeSubmits +
+             g_bgfxStatsLog.debugSubmits) / g_bgfxStatsLog.frames);
         std::fprintf(stderr,
-            "BGFX_PERF: %.1fs fps=%.1f cpu=%.2fms draws=%u uploads=%.0f texMem=%lldKB transVB=%.0f transIB=%.0f instSaved=%u\n",
-            g_bgfxStatsLog.elapsedSeconds, fps, cpuMs, draws, uploads,
+            "BGFX_PERF: %.1fs fps=%.1f cpu=%.2fms gpu=%.2fms waitSub=%.2fms waitRen=%.2fms "
+            "frameP95=%.2fms worst=%.2fms hitch25=%u hitch50=%u draws=%u skipped=%u submits=%u "
+            "uploads=%.0f texMem=%lldKB transVB=%.0f transIB=%.0f instSaved=%u\n",
+            g_bgfxStatsLog.elapsedSeconds, fps, cpuMs, gpuMs,
+            g_bgfxStatsLog.bgfxWaitSubmitMs / frames,
+            g_bgfxStatsLog.bgfxWaitRenderMs / frames,
+            p95Ms, worstMs, hitches25, hitches50, draws,
+            static_cast<uint32_t>(g_bgfxStatsLog.backendSkipped / g_bgfxStatsLog.frames),
+            submits, uploads,
             static_cast<long long>(g_bgfxStatsLog.textureMemoryUsed / 1024),
             transVb, transIb, g_bgfxStatsLog.instancedSavedDrawCalls);
         PerfSessionAccumulate(g_bgfxStatsLog.windowSeconds, g_bgfxStatsLog.frames,
@@ -1073,6 +1126,12 @@ static void UpdateBgfxStatsLog()
     g_bgfxStatsLog.elapsedSeconds += deltaSeconds;
     g_bgfxStatsLog.windowSeconds += deltaSeconds;
     ++g_bgfxStatsLog.frames;
+    if (deltaSeconds > 0.0 && deltaSeconds < 5.0 &&
+        g_bgfxStatsLog.frameTimeCount < 512)
+    {
+        g_bgfxStatsLog.frameTimesMs[g_bgfxStatsLog.frameTimeCount++] =
+            deltaSeconds * 1000.0;
+    }
 
     const bgfx::Stats * stats = bgfx::getStats();
     if (stats != nullptr)

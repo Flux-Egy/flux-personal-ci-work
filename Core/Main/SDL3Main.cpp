@@ -1004,6 +1004,51 @@ int main(int argc, char* argv[])
 				setenv("DXVK_HUD", hudSpec, 1);
 				fprintf(stderr, "INFO: dxvk_hud.txt found -- DXVK HUD enabled (DXVK_HUD=%s)\n", hudSpec);
 			}
+
+			// GeneralsX @feature Muse 27/12/2026 bgfx diagnostics without adb:
+			// a tester drops bgfx_perf.txt into the game data folder and the
+			// next launch exports the GGC_* runtime flags it lists, one
+			// KEY=VALUE per line ('#' comments allowed). An empty file gets
+			// the default measurement bundle: BGFX_PERF window lines every
+			// second plus the per-section frame-timing CSV. Only GGC_ keys
+			// are honoured, so the file cannot smuggle arbitrary environment
+			// into the process. Same opt-in UX as dxvk_hud.txt above; this
+			// must run before any engine subsystem resolves a GGC flag.
+			FILE *bgfxPerfMarker = fopen("bgfx_perf.txt", "r");
+			if (bgfxPerfMarker != nullptr) {
+				int applied = 0;
+				char line[256];
+				while (fgets(line, sizeof(line), bgfxPerfMarker) != nullptr) {
+					char *cursor = line;
+					while (*cursor == ' ' || *cursor == '\t') { ++cursor; }
+					if (*cursor == '#' || *cursor == '\n' || *cursor == '\r' || *cursor == '\0') { continue; }
+					char *equals = strchr(cursor, '=');
+					if (equals == nullptr) { continue; }
+					*equals = '\0';
+					char *value = equals + 1;
+					for (size_t i = strlen(value); i > 0 && (unsigned char)value[i - 1] <= ' '; --i) {
+						value[i - 1] = '\0';
+					}
+					for (size_t i = strlen(cursor); i > 0 && (unsigned char)cursor[i - 1] <= ' '; --i) {
+						cursor[i - 1] = '\0';
+					}
+					if (strncmp(cursor, "GGC_", 4) != 0) {
+						fprintf(stderr, "WARNING: bgfx_perf.txt ignoring non-GGC key '%s'\n", cursor);
+						continue;
+					}
+					setenv(cursor, value, 1);
+					fprintf(stderr, "INFO: bgfx_perf.txt %s=%s\n", cursor, value);
+					++applied;
+				}
+				fclose(bgfxPerfMarker);
+				if (applied == 0) {
+					setenv("GGC_BGFX_PERF_LOG", "60", 1);
+					setenv("GGC_BGFX_FRAME_TIMING_AFTER", "300", 1);
+					setenv("GGC_BGFX_FRAME_TIMING_INTERVAL", "60", 1);
+					setenv("GGC_BGFX_FRAME_TIMING_PATH", "bgfx_frame_timing", 1);
+					fprintf(stderr, "INFO: bgfx_perf.txt empty -- default bgfx measurement bundle enabled\n");
+				}
+			}
 		}
 
 		// GeneralsX @feature Android port 13/07/2026 Game DATA language
