@@ -41,6 +41,9 @@
 #include "ww3d.h"
 #include "rinfo.h"
 #include "dx8wrapper.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "Renderer.h"
+#endif
 #include "sortingrenderer.h"
 #include "vp.h"
 #include "Vector3i.h"
@@ -1181,7 +1184,13 @@ void SegLineRendererClass::Render
 		DX8Wrapper::Set_Shader(shader);
 
 		if (sorting) {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+			Renderer::Set_Streak_Render_Active(true);
+#endif
 			SortingRendererClass::Insert_Triangles(obj_sphere,0,tidx,0,vnum);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+			Renderer::Set_Streak_Render_Active(false);
+#endif
 		} else {
 			DX8Wrapper::Draw_Triangles(0,tidx,0,vnum);
 		}

@@ -53,6 +53,9 @@
 #include "matrix4.h"
 #include "matrix3d.h"
 #include "dx8wrapper.h"
+#if defined(GGC_RENDER_BACKEND_BGFX)
+#include "Renderer.h"
+#endif
 #include "dx8indexbuffer.h"
 #include "dx8vertexbuffer.h"
 #include "sortingrenderer.h"
@@ -232,7 +235,9 @@ void	  Render2DClass::Update_Bias()
 	// only ever been reported on GLES/ANGLE and never on Vulkan. Skip it on
 	// the native GLES backend only; the Vulkan path keeps the original
 	// behavior, and non-Android builds are untouched.
-#if defined(__ANDROID__)
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	const bool screenUVBiasApplies = false;
+#elif defined(__ANDROID__)
 	const bool screenUVBiasApplies = d3d8gles_ShouldUseVulkanBackend();
 #else
 	const bool screenUVBiasApplies = true;
@@ -738,6 +743,9 @@ void Render2DClass::Render()
 	{	//special case added to draw grayscale non-alpha blended images.
 		DX8Wrapper::Set_Shader(ShaderClass::_PresetOpaqueShader);
 		DX8Wrapper::Apply_Render_State_Changes();	//force update of all regular W3D states.
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		Renderer::Set_Grayscale_Mode(true);
+#else
 		if (DX8Wrapper::Get_Current_Caps()->Support_Dot3())
 		{	//Override W3D states with customizations for grayscale
 			DX8Wrapper::Set_DX8_Render_State(D3DRS_TEXTUREFACTOR, 0x80A5CA8E);
@@ -760,6 +768,7 @@ void Render2DClass::Render()
 			// TheSuperHackers @bugfix Stubbjax 08/01/2026 Fix possible greyscale rendering issues on hardware without DOT3 support.
 			DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP, D3DTOP_DISABLE);
 		}
+#endif
 	}
 	else
 		DX8Wrapper::Set_Shader(Shader);
@@ -796,6 +805,10 @@ void Render2DClass::Render()
 	const int gxPrevCat = d3d8gles_SetDrawCategory(D3D8GLES_DRAWCAT_2D);
 #endif
 	DX8Wrapper::Draw_Triangles(0,Indices.Count()/3,0,Vertices.Count());
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	if (IsGrayScale)
+		Renderer::Set_Grayscale_Mode(false);
+#endif
 #if defined(__ANDROID__)
 	d3d8gles_SetDrawCategory(gxPrevCat);
 #endif

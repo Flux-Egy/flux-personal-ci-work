@@ -14186,7 +14186,7 @@ void SubmitEngineDraw(unsigned short start_index,
         if (s_skipBufLog < 5)
         {
             ++s_skipBufLog;
-            std::fprintf(stderr, "[DISPLAY] bgfx skip-buf #%d have_vb=%d(t=%d s=%d d=%d) have_ib=%d(t=%d s=%d d=%d) poly=%u verts=%u\n",
+            std::fprintf(stderr, "[DISPLAY] bgfx skip-buf #%d have_vb=%d(t=%d s=%d d=%d) have_ib=%d(t=%d s=%d d=%d) poly=%u verts=%u ibOwner=%p\n",
                          s_skipBufLog,
                          have_vb ? 1 : 0, g_draw.useTransientVB ? 1 : 0,
                          (g_draw.useStaticVB && bgfx::isValid(g_draw.staticVB)) ? 1 : 0,
@@ -14194,7 +14194,8 @@ void SubmitEngineDraw(unsigned short start_index,
                          have_ib ? 1 : 0, g_draw.useTransientIB ? 1 : 0,
                          (g_draw.useStaticIB && bgfx::isValid(g_draw.staticIB)) ? 1 : 0,
                          bgfx::isValid(g_draw.ib) ? 1 : 0,
-                         (unsigned)polygon_count, (unsigned)vertex_count);
+                         (unsigned)polygon_count, (unsigned)vertex_count,
+                         static_cast<const void*>(g_draw.ibOwner));
             std::fflush(stderr);
         }
 #endif

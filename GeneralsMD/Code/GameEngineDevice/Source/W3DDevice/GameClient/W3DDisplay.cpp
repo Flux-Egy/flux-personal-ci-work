@@ -1199,6 +1199,12 @@ void W3DDisplay::init()
 			// TheSuperHackers @info Update the MSAA mode that was set as some GPU's may not support certain levels
 			// Texture filtering must also be updated after render device initialization
 			if (renderDeviceError == WW3D_ERROR_OK) {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+				// BgfxBackend::Set_Render_Device resets ScreenResolution to the swapchain size
+				// (e.g. 2772x1280) while m_2DRender keeps the logical Options.ini resolution (e.g. 2274x1280).
+				// Re-align ScreenResolution so Render2DSentenceClass text matches button boxes 1:1.
+				Render2DClass::Set_Screen_Resolution(RectClass(0, 0, getWidth(), getHeight()));
+#endif
 				TheWritableGlobalData->m_antiAliasLevel = (UnsignedInt)WW3D::Get_MSAA_Mode();
 				WW3D::Set_Texture_Filter(TheWritableGlobalData->m_textureFilteringMode);
 				TheWritableGlobalData->m_textureFilteringMode = WW3D::Get_Texture_Filter();
