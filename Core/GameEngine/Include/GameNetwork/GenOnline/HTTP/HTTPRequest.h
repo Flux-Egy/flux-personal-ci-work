@@ -103,7 +103,13 @@ private:
 
 	EIPProtocolVersion m_protover;
 
+#if defined(__ANDROID__)
+	// GeneralsX @bugfix Flux Build 26/12/2026 Mobile data DNS+TCP+TLS can take 5-6 s on 4G/5G,
+	// causing curl=28 timeouts on route validation and lobby connection_reports at 5000 ms.
+	int m_timeoutMS = 12000;
+#else
 	int m_timeoutMS = 5000;
+#endif
 	int m_connectTimeoutMS = 0;
 	bool m_bReachedServer = false;
 
