@@ -208,6 +208,38 @@ jobs:
             unzip -l "${APK}" "lib/arm64-v8a/${lib}" >/dev/null \
               || { echo "::error::${lib} missing from the APK"; exit 1; }
           done
+          python3 - "${APK}" <<'PYEOF'
+          import struct, sys, zipfile
+          apk = sys.argv[1]
+          failed = []
+          with zipfile.ZipFile(apk) as zf:
+              for name in sorted(zf.namelist()):
+                  if not (name.startswith("lib/arm64-v8a/") and name.endswith(".so")):
+                      continue
+                  data = zf.read(name)
+                  if data[:4] != b"\x7fELF" or data[4] != 2:
+                      continue
+                  e_phoff = struct.unpack_from("<Q", data, 32)[0]
+                  e_phentsize, e_phnum = struct.unpack_from("<HH", data, 54)
+                  aligns = []
+                  for i in range(e_phnum):
+                      off = e_phoff + i * e_phentsize
+                      p_type = struct.unpack_from("<I", data, off)[0]
+                      if p_type == 1:
+                          aligns.append(struct.unpack_from("<Q", data, off + 48)[0])
+                  min_a = min(aligns) if aligns else 0
+                  status = "OK" if min_a >= 0x4000 else "FAIL"
+                  print(f"  {status:4s} {name} PT_LOAD={[hex(a) for a in aligns]}")
+                  if min_a < 0x4000:
+                      failed.append(name)
+          if failed:
+              print(f"::error::16 KB ELF alignment FAILED for: {failed}")
+              sys.exit(1)
+          PYEOF
+          ZIPALIGN="$(ls /opt/android-sdk/build-tools/*/zipalign | tail -1)"
+          if [ -x "${ZIPALIGN}" ]; then
+            "${ZIPALIGN}" -c -P 16 4 "${APK}" && echo "=== zipalign -c -P 16 4: OK ==="
+          fi
           AAPT2="$(ls /opt/android-sdk/build-tools/*/aapt2 | tail -1)"
           BADGE="$("${AAPT2}" dump badging "${APK}" | head -1)"
           echo "${BADGE}"

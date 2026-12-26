@@ -109,6 +109,9 @@ done
 echo "=== [6/8] Configure CMake (Android) ==="
 mkdir -p logs
 cmake --preset "${PRESET}" \
+  -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
+  -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
+  -DCMAKE_MODULE_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
   -DCMAKE_C_COMPILER_LAUNCHER=ccache \
   -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
   -DANDROID_CI_BUILD_NUMBER=$(date +%s) \
