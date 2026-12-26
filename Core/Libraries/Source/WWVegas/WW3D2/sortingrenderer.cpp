@@ -883,8 +883,14 @@ void SortingRendererClass::Flush()
 				 overlapping_vertex_count + state->vertex_count > 65535)) {
 				bool old_enable=DX8Wrapper::_Is_Triangle_Draw_Enabled();
 				DX8Wrapper::_Enable_Triangle_Draw(_EnableTriangleDraw);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+				Renderer::Set_Triangle_Draw_Enabled(_EnableTriangleDraw);
+#endif
 				Flush_Sorting_Pool();
 				DX8Wrapper::_Enable_Triangle_Draw(old_enable);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+				Renderer::Set_Triangle_Draw_Enabled(old_enable);
+#endif
 			}
 			Insert_To_Sorting_Pool(state);
 		}
@@ -907,11 +913,22 @@ void SortingRendererClass::Flush()
 
 	bool old_enable=DX8Wrapper::_Is_Triangle_Draw_Enabled();
 	DX8Wrapper::_Enable_Triangle_Draw(_EnableTriangleDraw);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Triangle_Draw_Enabled(_EnableTriangleDraw);
+#endif
 	Flush_Sorting_Pool();
 	DX8Wrapper::_Enable_Triangle_Draw(old_enable);
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Triangle_Draw_Enabled(old_enable);
+#endif
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	Renderer::Set_Index_Buffer(nullptr,0);
+	Renderer::Set_Vertex_Buffer(nullptr);
+#else
 	DX8Wrapper::Set_Index_Buffer(nullptr,0);
 	DX8Wrapper::Set_Vertex_Buffer(nullptr);
+#endif
 	total_sorting_vertices=0;
 
 	DynamicIBAccessClass::_Reset(false);

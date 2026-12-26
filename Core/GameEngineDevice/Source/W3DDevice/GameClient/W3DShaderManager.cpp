@@ -95,8 +95,17 @@ public:
 	 ///do any custom resetting necessary to bring W3D in sync.
 	virtual void reset() {
 		ShaderClass::Invalidate();
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		BgfxBindShaderTexture(0, nullptr);
+#else
 		DX8Wrapper::Set_DX8_Texture(0, nullptr);
-		DX8Wrapper::Set_DX8_Texture(1, nullptr);};
+#endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		BgfxBindShaderTexture(1, nullptr);
+#else
+		DX8Wrapper::Set_DX8_Texture(1, nullptr);
+#endif
+		};
 	virtual Int init() = 0;			///<perform any one time initialization and validation
 	virtual Int shutdown() { return TRUE;};			///<release resources used by shader
 protected:
@@ -256,7 +265,11 @@ Int ScreenDefaultFilter::set(FilterModes mode)
 
 void ScreenDefaultFilter::reset()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(0, nullptr);	//previously rendered frame inside this texture
+#else
 	DX8Wrapper::Set_DX8_Texture(0,nullptr);	//previously rendered frame inside this texture
+#endif
 	DX8Wrapper::Invalidate_Cached_Render_States();
 }
 
@@ -481,7 +494,11 @@ Int ScreenBWFilter::set(FilterModes mode)
 
 void ScreenBWFilter::reset()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(0, nullptr);	//previously rendered frame inside this texture
+#else
 	DX8Wrapper::Set_DX8_Texture(0,nullptr);	//previously rendered frame inside this texture
+#endif
 	if (DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(0);	//turn off pixel shader
 	DX8Wrapper::Invalidate_Cached_Render_States();
@@ -679,7 +696,11 @@ Int ScreenBWFilterDOT3::set(FilterModes mode)
 
 void ScreenBWFilterDOT3::reset()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(0, nullptr);	//previously rendered frame inside this texture
+#else
 	DX8Wrapper::Set_DX8_Texture(0,nullptr);	//previously rendered frame inside this texture
+#endif
 	DX8Wrapper::Invalidate_Cached_Render_States();
 }
 
@@ -923,7 +944,11 @@ void ScreenCrossFadeFilter::reset()
 {
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_COLOROP,   D3DTOP_DISABLE );
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ALPHAOP,   D3DTOP_DISABLE );
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(0, nullptr);	//previously rendered frame inside this texture
+#else
 	DX8Wrapper::Set_DX8_Texture(0,nullptr);	//previously rendered frame inside this texture
+#endif
 	DX8Wrapper::Invalidate_Cached_Render_States();
 }
 
@@ -1199,7 +1224,11 @@ Int ScreenMotionBlurFilter::set(FilterModes mode)
 
 void ScreenMotionBlurFilter::reset()
 {
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(0, nullptr);	//previously rendered frame inside this texture
+#else
 	DX8Wrapper::Set_DX8_Texture(0,nullptr);	//previously rendered frame inside this texture
+#endif
 	DX8Wrapper::Invalidate_Cached_Render_States();
 }
 
@@ -1641,8 +1670,16 @@ void TerrainShader2Stage::reset()
 	ShaderClass::Invalidate();
 
 	//Free references to textures
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(0, nullptr);
+#else
 	DX8Wrapper::Set_DX8_Texture(0, nullptr);
+#endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(1, nullptr);
+#else
 	DX8Wrapper::Set_DX8_Texture(1, nullptr);
+#endif
 
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_PASSTHRU|0);
@@ -1934,7 +1971,11 @@ Int TerrainShader8Stage::set(Int pass)
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ALPHAARG1, D3DTA_TFACTOR | D3DTA_COMPLEMENT);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 1, D3DTSS_ALPHAARG2, D3DTA_TFACTOR);
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		BgfxBindShaderTexture(2, nullptr);
+#else
 		DX8Wrapper::Set_DX8_Texture(2, nullptr);
+#endif
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_COLOROP, D3DTOP_MODULATE);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_TEXCOORDINDEX, 2);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_COLORARG1, D3DTA_TEXTURE);
@@ -1943,7 +1984,11 @@ Int TerrainShader8Stage::set(Int pass)
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_ALPHAARG1, D3DTA_TFACTOR);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 2, D3DTSS_ALPHAARG2, D3DTA_TFACTOR);
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		BgfxBindShaderTexture(3, nullptr);
+#else
 		DX8Wrapper::Set_DX8_Texture(3, nullptr);
+#endif
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 3, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 3, D3DTSS_TEXCOORDINDEX, 3);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 3, D3DTSS_COLORARG1, D3DTA_DIFFUSE | 0 | D3DTA_ALPHAREPLICATE);
@@ -1952,7 +1997,11 @@ Int TerrainShader8Stage::set(Int pass)
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 3, D3DTSS_ALPHAARG1, D3DTA_TFACTOR);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 3, D3DTSS_ALPHAARG2, D3DTA_TFACTOR);
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		BgfxBindShaderTexture(4, nullptr);
+#else
 		DX8Wrapper::Set_DX8_Texture(4, nullptr);
+#endif
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 4, D3DTSS_COLOROP, D3DTOP_MODULATE);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 4, D3DTSS_TEXCOORDINDEX, 4);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 4, D3DTSS_COLORARG1, D3DTA_CURRENT);
@@ -1961,7 +2010,11 @@ Int TerrainShader8Stage::set(Int pass)
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 4, D3DTSS_ALPHAARG1, D3DTA_CURRENT);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 4, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		BgfxBindShaderTexture(5, nullptr);
+#else
 		DX8Wrapper::Set_DX8_Texture(5, nullptr);
+#endif
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 5, D3DTSS_COLOROP, D3DTOP_ADD);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 5, D3DTSS_TEXCOORDINDEX, 5);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 5, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
@@ -1970,7 +2023,11 @@ Int TerrainShader8Stage::set(Int pass)
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 5, D3DTSS_ALPHAARG1, D3DTA_TFACTOR | D3DTA_COMPLEMENT);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 5, D3DTSS_ALPHAARG2, D3DTA_TFACTOR);
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		BgfxBindShaderTexture(6, nullptr);
+#else
 		DX8Wrapper::Set_DX8_Texture(6, nullptr);
+#endif
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 6, D3DTSS_COLOROP, D3DTOP_MODULATE);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 6, D3DTSS_TEXCOORDINDEX, 6);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 6, D3DTSS_COLORARG1, D3DTA_TFACTOR);
@@ -1979,7 +2036,11 @@ Int TerrainShader8Stage::set(Int pass)
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 6, D3DTSS_ALPHAARG1, D3DTA_TFACTOR);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 6, D3DTSS_ALPHAARG2, D3DTA_TFACTOR);
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		BgfxBindShaderTexture(7, nullptr);
+#else
 		DX8Wrapper::Set_DX8_Texture(7, nullptr);
+#endif
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 7, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 7, D3DTSS_TEXCOORDINDEX, 7);
 		DX8Wrapper::Set_DX8_Texture_Stage_State( 7, D3DTSS_COLORARG1, D3DTA_TFACTOR);
@@ -2010,8 +2071,16 @@ void TerrainShader8Stage::reset()
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 4, D3DTSS_COLOROP, D3DTOP_DISABLE);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 4, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(0, nullptr);
+#else
 	DX8Wrapper::Set_DX8_Texture(0, nullptr);
+#endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(1, nullptr);
+#else
 	DX8Wrapper::Set_DX8_Texture(1, nullptr);
+#endif
 	DX8Wrapper::Invalidate_Cached_Render_States();
 }
 
@@ -2252,14 +2321,30 @@ void TerrainShaderPixelShader::reset()
 #if defined(GGC_RENDER_BACKEND_BGFX)
 	Renderer::Override_Terrain_Blend(false);
 #endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(2, nullptr);	//release reference to any texture
+#else
 	DX8Wrapper::Set_DX8_Texture(2,nullptr);	//release reference to any texture
+#endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(3, nullptr);	//release reference to any texture
+#else
 	DX8Wrapper::Set_DX8_Texture(3,nullptr);	//release reference to any texture
+#endif
 
 	if (DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(0);	//turn off pixel shader
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(0, nullptr);
+#else
 	DX8Wrapper::Set_DX8_Texture(0, nullptr);
+#endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(1, nullptr);
+#else
 	DX8Wrapper::Set_DX8_Texture(1, nullptr);
+#endif
 
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_PASSTHRU|0);
@@ -3649,8 +3734,16 @@ void FlatTerrainShader2Stage::reset()
 	ShaderClass::Invalidate();
 
 	//Free references to textures
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(0, nullptr);
+#else
 	DX8Wrapper::Set_DX8_Texture(0, nullptr);
+#endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(1, nullptr);
+#else
 	DX8Wrapper::Set_DX8_Texture(1, nullptr);
+#endif
 
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_PASSTHRU|0);
@@ -4132,14 +4225,30 @@ void FlatTerrainShaderPixelShader::reset()
 #if defined(GGC_RENDER_BACKEND_BGFX)
 	Renderer::Override_Terrain_Blend(false);
 #endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(2, nullptr);	//release reference to any texture
+#else
 	DX8Wrapper::Set_DX8_Texture(2,nullptr);	//release reference to any texture
+#endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(3, nullptr);	//release reference to any texture
+#else
 	DX8Wrapper::Set_DX8_Texture(3,nullptr);	//release reference to any texture
+#endif
 
 	if (DX8Wrapper::_Get_D3D_Device8())
 		DX8Wrapper::_Get_D3D_Device8()->SetPixelShader(0);	//turn off pixel shader
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(0, nullptr);
+#else
 	DX8Wrapper::Set_DX8_Texture(0, nullptr);
+#endif
+#if defined(GGC_RENDER_BACKEND_BGFX)
+	BgfxBindShaderTexture(1, nullptr);
+#else
 	DX8Wrapper::Set_DX8_Texture(1, nullptr);
+#endif
 
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
 	DX8Wrapper::Set_DX8_Texture_Stage_State( 0, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_PASSTHRU|0);

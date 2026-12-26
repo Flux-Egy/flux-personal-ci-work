@@ -986,8 +986,13 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 			}
 		}
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		Renderer::Set_Index_Buffer (indexbuffer, 0);
+		Renderer::Set_Vertex_Buffer (PointVerts);
+#else
 		DX8Wrapper::Set_Index_Buffer (indexbuffer, 0);
 		DX8Wrapper::Set_Vertex_Buffer (PointVerts);
+#endif
 
 		if ( sort )
 		{
@@ -995,7 +1000,11 @@ void PointGroupClass::Render(RenderInfoClass &rinfo)
 		}
 		else
 		{
+#if defined(GGC_RENDER_BACKEND_BGFX)
+			Renderer::Draw_Triangles (0, delta / verticesperprimitive, 0, delta);
+#else
 			DX8Wrapper::Draw_Triangles (0, delta / verticesperprimitive, 0, delta);
+#endif
 		}
 
 		current+=delta;
@@ -1909,8 +1918,13 @@ void PointGroupClass::RenderVolumeParticle(RenderInfoClass &rinfo, unsigned int 
 				}
 			}
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+			Renderer::Set_Index_Buffer (indexbuffer, 0);
+			Renderer::Set_Vertex_Buffer (PointVerts);
+#else
 			DX8Wrapper::Set_Index_Buffer (indexbuffer, 0);
 			DX8Wrapper::Set_Vertex_Buffer (PointVerts);
+#endif
 
 			/// @todo lorenzen sez: precompute these params, above
 
@@ -1918,7 +1932,11 @@ void PointGroupClass::RenderVolumeParticle(RenderInfoClass &rinfo, unsigned int 
 			if ( sort )
 					SortingRendererClass::Insert_Triangles (0, delta / verticesperprimitive, 0, delta);
 			else
+#if defined(GGC_RENDER_BACKEND_BGFX)
+				Renderer::Draw_Triangles (0, delta / verticesperprimitive, 0, delta);
+#else
 				DX8Wrapper::Draw_Triangles (0, delta / verticesperprimitive, 0, delta);
+#endif
 
 
 			current+=delta;

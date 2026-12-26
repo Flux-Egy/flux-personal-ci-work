@@ -1375,10 +1375,17 @@ void StreakRendererClass::RenderStreak
 		}
 
 
+#if defined(GGC_RENDER_BACKEND_BGFX)
+		Renderer::Set_Index_Buffer(ib_access,0);
+		Renderer::Set_Vertex_Buffer(Verts);
+		Renderer::Set_Texture(0,Texture);
+		Renderer::Set_Shader(shader);
+#else
 		DX8Wrapper::Set_Index_Buffer(ib_access,0);
 		DX8Wrapper::Set_Vertex_Buffer(Verts);
 		DX8Wrapper::Set_Texture(0,Texture);
 		DX8Wrapper::Set_Shader(shader);
+#endif
 
 		if (sorting)
 		{
