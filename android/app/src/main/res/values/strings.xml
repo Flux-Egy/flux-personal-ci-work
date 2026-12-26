@@ -1425,4 +1425,23 @@
     <string name="wb_autopaint_snow">Snow</string>
     <string name="wb_autopaint_done">Painted by height and slope. Undo brings it back.</string>
     <string name="wb_autopaint_fail">Could not paint: this game lacks those textures.</string>
+    <string name="battery_opt_title">Background &amp; battery (for sign-in)</string>
+    <string name="battery_opt_desc_on">Battery optimization is disabled for Flux. Sign-in in the browser stays safe.</string>
+    <string name="battery_opt_desc_off">Allow unrestricted battery so Android does not close Flux while you sign in from the browser.</string>
+    <string name="battery_opt_button">Allow unrestricted battery</string>
+    <string name="battery_opt_dialog_title">Keep Flux alive during sign-in</string>
+    <string name="battery_opt_dialog_body">When you sign in online, Flux opens your browser. If Android restricts battery for Flux, the app may close and lose the login when you come back. Allow unrestricted battery?</string>
+    <string name="battery_opt_dialog_allow">Allow (Recommended)</string>
+    <string name="battery_opt_dialog_skip">Continue anyway</string>
+    <string name="battery_opt_unavailable">Could not open battery settings. Open Android Settings, Apps, Flux, Battery, Unrestricted.</string>
+    <string name="simple_mode_title">Simple mode</string>
+    <string name="simple_mode_desc">A super-simple launcher for beginners: Play, Online, Map Maker, battery permission, and clear game-archive setup steps.</string>
+    <string name="simple_mode_exit">Switch to full (advanced) interface</string>
+    <string name="simple_mode_map_maker">Map Maker (easy)</string>
+    <string name="simple_mode_map_maker_desc">Generate full city, desert, river, fortress, or island maps and edit them easily.</string>
+    <string name="simple_mode_ready">Game archive is ready! Tap Play or Play online.</string>
+    <string name="simple_mode_missing">Game archive not set yet. Follow the 3 steps below.</string>
+    <string name="archive_guide_title">How to install the game archive</string>
+    <string name="archive_guide_body">1) Extract the game files (not .zip/.rar) into one folder on your phone, e.g. Download/Generals.\n2) Make sure these files are directly inside that folder:\n   • Zero Hour: INIZH.big, TexturesZH.big, AudioZH.big\n   • Generals: INI.big, Textures.big, Audio.big\n3) Tap “Pick game folder” and select that folder.\n4) For Online, allow unrestricted battery so sign-in does not reset when returning from the browser.</string>
+    <string name="archive_guide_pick">Pick game folder</string>
 </resources>

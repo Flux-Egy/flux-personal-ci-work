@@ -422,6 +422,13 @@ public class SetupActivity extends Activity {
         }
         refreshStatus();
         refreshGeneralsOnlineStatus();
+        boolean nowExempt = isIgnoringBatteryOptimizations(this);
+        if (nowExempt != lastBatteryExempt && currentTab == TAB_HOME && contentHost != null) {
+            lastBatteryExempt = nowExempt;
+            showTab(TAB_HOME);
+        } else {
+            lastBatteryExempt = nowExempt;
+        }
         loadDxvkConfigIntoEditor();
         refreshDiagnosticsSwitches();
         // The first launch can run before the all-files permission is granted (the folder picker
@@ -466,13 +473,66 @@ public class SetupActivity extends Activity {
     private static final int TAB_CONTROLS = 7;
     /** Navigation style (Settings page): the side menu, or tabs always on screen. */
     static final String PREF_NAV_STYLE = "gx_nav_style";
+    static final String PREF_SIMPLE_MODE = "gx_simple_mode";
     static final String NAV_STYLE_DRAWER = "drawer";
     static final String NAV_STYLE_TABS = "tabs";
     /** Tab order, for the visible tabs and the side menu alike. */
     private static final int[] TAB_ORDER = { TAB_HOME, TAB_CONTENT, TAB_GRAPHICS, TAB_CONTROLS, TAB_INTERFACE, TAB_HELP };
+    private static final int[] SIMPLE_TAB_ORDER = { TAB_HOME, TAB_HELP };
     private final java.util.Set<Integer> visitedTabs = new java.util.HashSet<>();
 
+    static boolean isSimpleMode(Context ctx) {
+        return ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_SIMPLE_MODE, false);
+    }
+
+    static boolean isIgnoringBatteryOptimizations(Context ctx) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+            return true;
+        }
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    static void requestBatteryOptimizationExemption(android.app.Activity activity) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+            return;
+        }
+        try {
+            Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            i.setData(android.net.Uri.parse("package:" + activity.getPackageName()));
+            activity.startActivity(i);
+        } catch (Throwable first) {
+            try {
+                activity.startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            } catch (Throwable second) {
+                gxToast(activity, activity.getString(R.string.battery_opt_unavailable), Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private void launchOnlineWithBatteryPrompt() {
+        if (isIgnoringBatteryOptimizations(this)) {
+            launchOnline = true;
+            onLaunchGame();
+            return;
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.battery_opt_dialog_title)
+            .setMessage(R.string.battery_opt_dialog_body)
+            .setPositiveButton(R.string.battery_opt_dialog_allow, (d, w) -> requestBatteryOptimizationExemption(this))
+            .setNegativeButton(R.string.battery_opt_dialog_skip, (d, w) -> {
+                launchOnline = true;
+                onLaunchGame();
+            })
+            .show();
+    }
+
     private int currentTab = TAB_HOME;
+    private boolean lastBatteryExempt = false;
     private FrameLayout contentHost;
     private TextView appBarTitle;
     // GeneralsX @feature Flux Build 23/10/2026 Side navigation replaces the bottom bar.
@@ -514,7 +574,7 @@ public class SetupActivity extends Activity {
             navigationTabs.setSelectedTabIndicatorColor(UiKit.color(this, R.color.gzh_primary));
             navigationTabs.setTabTextColors(UiKit.color(this, R.color.gzh_on_surface_variant),
                 UiKit.color(this, R.color.gzh_primary));
-            for (int tab : TAB_ORDER) {
+            for (int tab : (isSimpleMode(this) ? SIMPLE_TAB_ORDER : TAB_ORDER)) {
                 navigationTabs.addTab(navigationTabs.newTab().setText(tabTitle(tab)).setTag(tab), tab == currentTab);
             }
             navigationTabs.addOnTabSelectedListener(new com.google.android.material.tabs.TabLayout.OnTabSelectedListener() {
@@ -606,16 +666,19 @@ public class SetupActivity extends Activity {
         nav.addHeaderView(buildDrawerHeader());
 
         Menu menu = nav.getMenu();
+        boolean simple = isSimpleMode(this);
         menu.add(Menu.NONE, TAB_HOME, 0, R.string.nav_tab_home)
             .setIcon(R.drawable.ic_gzh_home).setCheckable(true);
-        menu.add(Menu.NONE, TAB_CONTENT, 1, R.string.nav_tab_content)
-            .setIcon(R.drawable.ic_gzh_folder).setCheckable(true);
-        menu.add(Menu.NONE, TAB_GRAPHICS, 2, R.string.nav_tab_graphics)
-            .setIcon(R.drawable.ic_gzh_display).setCheckable(true);
-        menu.add(Menu.NONE, TAB_CONTROLS, 3, R.string.nav_tab_controls)
-            .setIcon(R.drawable.ic_gzh_sliders).setCheckable(true);
-        menu.add(Menu.NONE, TAB_INTERFACE, 4, R.string.nav_tab_interface)
-            .setIcon(R.drawable.ic_gzh_wrench).setCheckable(true);
+        if (!simple) {
+            menu.add(Menu.NONE, TAB_CONTENT, 1, R.string.nav_tab_content)
+                .setIcon(R.drawable.ic_gzh_folder).setCheckable(true);
+            menu.add(Menu.NONE, TAB_GRAPHICS, 2, R.string.nav_tab_graphics)
+                .setIcon(R.drawable.ic_gzh_display).setCheckable(true);
+            menu.add(Menu.NONE, TAB_CONTROLS, 3, R.string.nav_tab_controls)
+                .setIcon(R.drawable.ic_gzh_sliders).setCheckable(true);
+            menu.add(Menu.NONE, TAB_INTERFACE, 4, R.string.nav_tab_interface)
+                .setIcon(R.drawable.ic_gzh_wrench).setCheckable(true);
+        }
         menu.add(Menu.NONE, TAB_HELP, 5, R.string.nav_tab_help)
             .setIcon(R.drawable.ic_gzh_info).setCheckable(true);
 
@@ -707,6 +770,7 @@ public class SetupActivity extends Activity {
 
     private void showTab(int tab) {
         if (tab == TAB_TOOLS) tab = TAB_INTERFACE; // GeneralsX 10/11/2026: Tools now lives in Settings
+        if (isSimpleMode(this) && tab != TAB_HOME && tab != TAB_HELP) tab = TAB_HOME;
         if (mapSelecting) exitMapSelection(); // GeneralsX 14/11/2026 v1.4.5 12199
         final int previousTab = currentTab;
         final boolean animate = contentHost != null && contentHost.getChildCount() > 0
@@ -802,8 +866,12 @@ public class SetupActivity extends Activity {
                 break;
             case TAB_HOME:
             default:
-                buildHealthBanner(page); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
-                buildHomeSection(page);
+                if (isSimpleMode(this)) {
+                    buildSimpleHomeSection(page);
+                } else {
+                    buildHealthBanner(page); // GeneralsX @feature Flux Build 28/11/2026 v1.5 12217
+                    buildHomeSection(page);
+                }
                 break;
         }
 
@@ -818,6 +886,13 @@ public class SetupActivity extends Activity {
 
         refreshStatus();
         refreshGeneralsOnlineStatus();
+        boolean nowExempt = isIgnoringBatteryOptimizations(this);
+        if (nowExempt != lastBatteryExempt && currentTab == TAB_HOME && contentHost != null) {
+            lastBatteryExempt = nowExempt;
+            showTab(TAB_HOME);
+        } else {
+            lastBatteryExempt = nowExempt;
+        }
         loadDxvkConfigIntoEditor();
         refreshDiagnosticsSwitches();
         refreshUpdatesStatus();
@@ -844,6 +919,52 @@ public class SetupActivity extends Activity {
 
     // ------------------------------------------------------------ Home page
 
+    private void buildArchiveGuideCard(LinearLayout page) {
+        LinearLayout guide = UiKit.card(page);
+        UiKit.sectionHeader(guide, R.drawable.ic_gzh_folder, getString(R.string.archive_guide_title), false);
+        UiKit.body(guide, getString(R.string.archive_guide_body));
+        UiKit.button(guide, UiKit.BTN_TONAL, R.drawable.ic_gzh_folder,
+            getString(R.string.archive_guide_pick), this::onSelectGameFolder);
+    }
+
+    private void buildSimpleHomeSection(LinearLayout page) {
+        final boolean generals = isGeneralsSelected(this);
+        final boolean ready = isGameFolderReady(this);
+
+        LinearLayout hero = UiKit.card(page);
+        UiKit.chip(hero, ready ? R.drawable.ic_gzh_check : R.drawable.ic_gzh_info,
+            getString(ready ? R.string.simple_mode_ready : R.string.simple_mode_missing),
+            ready ? R.color.gzh_status_green : R.color.gzh_status_warn,
+            R.color.gzh_surface_container_high);
+        UiKit.heroButton(hero, R.drawable.ic_gzh_play,
+            getString(R.string.setup_button_launch_game), this::onLaunchGame);
+        if (!generals) {
+            UiKit.button(hero, UiKit.BTN_TONAL, R.drawable.ic_gzh_globe,
+                getString(R.string.setup_button_play_online), this::launchOnlineWithBatteryPrompt);
+        }
+
+        buildArchiveGuideCard(page);
+
+        LinearLayout quick = UiKit.card(page);
+        UiKit.sectionHeader(quick, R.drawable.ic_gzh_sliders, getString(R.string.simple_mode_title), false);
+        boolean batteryExempt = isIgnoringBatteryOptimizations(this);
+        UiKit.listRow(quick, batteryExempt ? R.drawable.ic_gzh_check : R.drawable.ic_gzh_info,
+            getString(R.string.battery_opt_title),
+            getString(batteryExempt ? R.string.battery_opt_desc_on : R.string.battery_opt_desc_off),
+            () -> requestBatteryOptimizationExemption(this));
+        UiKit.listRow(quick, R.drawable.ic_gzh_wrench,
+            getString(R.string.simple_mode_map_maker),
+            getString(R.string.simple_mode_map_maker_desc),
+            () -> startActivity(new Intent(this, MapEditorActivity.class)));
+        buildLanguageSection(page);
+        UiKit.button(page, UiKit.BTN_TONAL, R.drawable.ic_gzh_sliders,
+            getString(R.string.simple_mode_exit), () -> {
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(PREF_SIMPLE_MODE, false).apply();
+                currentTab = TAB_HOME;
+                buildUi();
+            });
+    }
+
     private void buildHomeSection(LinearLayout page) {
         // GeneralsX @feature Android port 04/10/2026 Which game this page is about. Play, the game
         // folder and its checks below follow it; the other pages are shared by both games.
@@ -868,8 +989,24 @@ public class SetupActivity extends Activity {
         // presses Online by itself once (-gxOnline). GeneralsOnline is Zero Hour's, so only there.
         if (!generals) {
             UiKit.button(page, UiKit.BTN_TONAL, R.drawable.ic_gzh_globe, getString(R.string.setup_button_play_online),
-                () -> { launchOnline = true; onLaunchGame(); });
+                this::launchOnlineWithBatteryPrompt);
         }
+        if (!isIgnoringBatteryOptimizations(this)) {
+            UiKit.listRow(page, R.drawable.ic_gzh_info,
+                getString(R.string.battery_opt_title),
+                getString(R.string.battery_opt_desc_off),
+                () -> requestBatteryOptimizationExemption(this));
+        }
+        SwitchCompat simpleSwitch = UiKit.switchRow(page,
+            getString(R.string.simple_mode_title),
+            getString(R.string.simple_mode_desc));
+        simpleSwitch.setChecked(false);
+        simpleSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (!checked) return;
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(PREF_SIMPLE_MODE, true).apply();
+            currentTab = TAB_HOME;
+            contentHost.post(this::buildUi);
+        });
         String gameName = getString(generals ? R.string.setup_game_generals : R.string.setup_game_zero_hour);
         String simRate = getString(getSimHz(this) == SIM_HZ_CROSSPLAY
             ? R.string.setup_sim_rate_60_short : R.string.setup_sim_rate_30_short);
@@ -1486,6 +1623,7 @@ public class SetupActivity extends Activity {
     // ------------------------------------------------------------ Help page
 
     private void buildHelpSection(LinearLayout page) {
+        buildArchiveGuideCard(page);
         buildCreditsSection(page);
         buildAcademySection(page);
         LinearLayout about = UiKit.card(page);
@@ -1602,7 +1740,7 @@ public class SetupActivity extends Activity {
         UiKit.sectionHeader(card, R.drawable.ic_gzh_heart, getString(R.string.credits_title), false);
         creditRow(card, getString(R.string.credits_role_lead), "ONA | FLUX");
         creditRow(card, getString(R.string.credits_role_codev), "ONA | HASHEM");
-        creditRow(card, getString(R.string.credits_role_tester), "ONA | pharoh | The Dr.");
+        creditRow(card, getString(R.string.credits_role_tester), "ONA | pharoh | Dr.Abd Alwhab");
 
         // GeneralsX @feature Flux Build 06/11/2026 Pioneers: the work this build stands on (owner's
         // request). Names as their authors publish them; what each did, translated.
@@ -2749,6 +2887,16 @@ public class SetupActivity extends Activity {
             if (style.equals(getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(PREF_NAV_STYLE, NAV_STYLE_TABS))) return;
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putString(PREF_NAV_STYLE, style).apply();
             // Rebuild the shell with the other navigation, staying on this page.
+            contentHost.post(this::buildUi);
+        });
+
+        SwitchCompat simpleMode = UiKit.switchRow(card,
+            getString(R.string.simple_mode_title), getString(R.string.simple_mode_desc));
+        simpleMode.setChecked(isSimpleMode(this));
+        simpleMode.setOnCheckedChangeListener((button, checked) -> {
+            if (checked == isSimpleMode(this)) return;
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean(PREF_SIMPLE_MODE, checked).apply();
+            currentTab = TAB_HOME;
             contentHost.post(this::buildUi);
         });
 

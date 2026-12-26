@@ -2743,11 +2743,41 @@ function kitRepaint() { gen++; recountClasses(); computeWater(); renderRect(0, 0
 function kitHash(seed) { return (x, y) => { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(seed | 0, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
 function kitVNoise(hs, x, y) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, s = t => t * t * (3 - 2 * t), u = s(fx), v = s(fy); const a = hs(xi, yi), b = hs(xi + 1, yi), c = hs(xi, yi + 1), d = hs(xi + 1, yi + 1); return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v; }
 function kitFbm(hs, x, y) { let s = 0, a = 0.5, f = 1, n = 0; for (let i = 0; i < 4; i++) { s += a * kitVNoise(hs, x * f, y * f); n += a; a *= 0.5; f *= 2; } return s / n; }
-S.gen = { size: 250, players: 2, layout: 'auto', hills: 50, water: 20, trees: 40, roads: 30, rocks: 30, pal: 'desert', seed: 1234, snow: false };
+S.gen = { size: 250, players: 2, layout: 'auto', style: 'balanced', hills: 50, water: 20, trees: 40, roads: 35, rocks: 25, city: 35, tech: true, pal: 'desert', seed: 1234, snow: false };
+const GEN_STYLES = [['balanced', L('متوازن', 'Balanced')], ['city', L('مدينة كاملة', 'Full city')], ['fortress', L('حصن ومضيق', 'Fortress')], ['islands', L('جزر', 'Islands')], ['valley', L('وادي النهر', 'River valley')]];
+const GEN_CITY_POOLS = {
+  desert: {
+    houses: ['MogadishuArchedHouse', 'MogadishuHouse01', 'MogadishuHouse02', 'MogadishuHouse03', 'MogadishuHouse04', 'MogadishuSmallApartment', 'GreekHouse1', 'GreekHouse2'],
+    shops: ['MogadishuShop01', 'MogadishuShop02', 'GreekShop', 'GasStation', 'MogadishuGarage'],
+    civic: ['AsiaTownHall01', 'InternationalHotel01', 'CivilianBunker01'],
+    props: ['MarketVender01', 'MarketVender02', 'MarketVender03', 'SidewalkCafeSet', 'ParkBench', 'Barrel'],
+    lamp: 'OldStreetLamppost', plaza: 'Fountain1'
+  },
+  europe: {
+    houses: ['GermanTownHouse1', 'GermanTownHouse2', 'AsianApartment01', 'AsiaApartment02', 'AsianOffice01', 'AsianOffice02'],
+    shops: ['AmericanShop01', 'AmericanShop02', 'AmericanGasStation', 'EuropeanParkingGarage', 'AsianBank'],
+    civic: ['GermanTownHall', 'AsianHotel01', 'InternationalHotel01', 'CivilianBunker01'],
+    props: ['SidewalkCafeSet', 'ParkBench', 'ParkGazebo', 'ParkPavilion'],
+    lamp: 'AsianStreetLight', plaza: 'Fountain2'
+  },
+  snow: {
+    houses: ['StanApartment01', 'StanApartment02', 'StanSovietOffice01', 'StanHotel01', 'StanHotel02'],
+    shops: ['StanGasStation', 'StanGasStation02', 'SupplyWarehouse', 'GasStation03'],
+    civic: ['CivilianBunker01', 'ChemicalBunker', 'AsiaTownHall01'],
+    props: ['ParkBench', 'Barrel', 'Crate', 'Dumpster'],
+    lamp: 'OldStreetLamppost', plaza: 'Fountain1'
+  }
+};
 function genRandom(o) {
   const size = o.size, m = newMap('Gen' + o.seed, size, size, 30, 16, 0), W = m.W, H = m.H, b = m.border, pw = size, cx = (W - 1) / 2, cy = (H - 1) / 2, N = o.players;
+  const style = o.style || 'balanced';
+  const cityAmt = Math.max(0, Math.min(100, o.city != null ? o.city : (style === 'city' ? 85 : 25)));
+  const useTech = o.tech !== false;
+  const hillsAmt = style === 'city' ? Math.round(o.hills * 0.25) : style === 'fortress' ? Math.max(55, o.hills) : o.hills;
+  const waterAmt = style === 'islands' ? Math.max(60, o.water) : style === 'valley' ? Math.max(45, o.water) : style === 'city' ? Math.round(o.water * 0.4) : o.water;
+  const roadAmt = style === 'city' ? Math.max(80, o.roads) : o.roads;
   const layout = o.layout === 'auto' ? (N === 2 ? 'diag' : N === 4 ? 'corners' : 'ring') : o.layout === 'sides' && N % 2 ? 'ring' : o.layout;
-  const rot = a => (x, y) => { const dx = x - cx, dy = y - cy, c = Math.cos(a), s = Math.sin(a); return [cx + dx * c - dy * s, cy + dx * s + dy * c]; };
+  const rot = a => (x, y) => { const dx = x - cx, dy = y - cy, c = Math.cos(a), sn = Math.sin(a); return [cx + dx * c - dy * sn, cy + dx * sn + dy * c]; };
   const fold = layout === 'corners' ? 4 : layout === 'ring' ? N : 2, TR = Array.from({ length: fold }, (_, k) => rot(2 * Math.PI * k / fold));
   let starts;
   if (layout === 'diag') starts = [[b + 0.2 * pw, b + 0.2 * pw], [W - 1 - b - 0.2 * pw, H - 1 - b - 0.2 * pw]];
@@ -2755,17 +2785,58 @@ function genRandom(o) {
   else if (layout === 'sides') { const half = N / 2; starts = []; for (let i = 0; i < half; i++) { const p = [b + 0.15 * pw, b + pw * (half === 1 ? 0.5 : 0.2 + 0.6 * i / (half - 1))]; starts.push(p, rot(Math.PI)(...p)); } }
   else starts = Array.from({ length: N }, (_, k) => { const a = -3 * Math.PI / 4 + 2 * Math.PI * k / N; return [cx + Math.cos(a) * pw * 0.36, cy + Math.sin(a) * pw * 0.36]; });
   const h1 = kitHash(o.seed), h2 = kitHash(o.seed + 7), h3 = kitHash(o.seed + 13), sc = 1 / 38;
-  const sym = (fn, x, y) => { let s = 0; for (const t of TR) { const [u, v] = t(x, y); s += fn(u, v); } return s / TR.length; };
-  const baseR = Math.max(12, pw * 0.075), seaH = 10;
+  const sym = (fn, x, y) => { let sm = 0; for (const t of TR) { const [u, v] = t(x, y); sm += fn(u, v); } return sm / TR.length; };
+  const baseR = Math.max(14, pw * 0.085), seaH = 10, ringR = pw * 0.26, plazaR = style === 'city' ? Math.max(14, pw * 0.075) : Math.max(10, pw * 0.05);
   const segD = (x, y, ax, ay, bx, by) => { const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(x - ax - vx * t, y - ay - vy * t); };
-  const laneW = 3 + o.roads / 100 * 4, cliff = new Uint8Array(W * H), lane = new Uint8Array(W * H), hf = new Float32Array(W * H);
+  const laneW = 3 + roadAmt / 100 * 3.5, cliff = new Uint8Array(W * H), lane = new Uint8Array(W * H), plaza = new Uint8Array(W * H), hf = new Float32Array(W * H);
+  const hasRingRoad = style === 'city' || roadAmt >= 50;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const k = x + W * y;
-    let h = 16 + (sym((u, v) => kitFbm(h1, u * sc, v * sc), x, y) - 0.5) * 2 * 40 * o.hills / 100;
-    if (o.rocks > 0) { const r = sym((u, v) => 1 - Math.abs(2 * kitFbm(h2, u * sc * 1.3, v * sc * 1.3) - 1), x, y), thr = 1 - o.rocks / 100 * 0.22; if (r > thr) { h += (r - thr) / (1 - thr) * 45; cliff[k] = 1; } }
-    if (o.water > 0) { const w = sym((u, v) => kitFbm(h3, u * sc * 0.6, v * sc * 0.6), x, y), thr = 0.3 + o.water / 100 * 0.2; if (w < thr) h = h + (3 - h) * kitSmooth(0, 0.06, thr - w); }
+    const k = x + W * y, dc = Math.hypot(x - cx, y - cy);
+    let h = 16 + (sym((u, v) => kitFbm(h1, u * sc, v * sc), x, y) - 0.5) * 2 * 40 * hillsAmt / 100;
+    if (style === 'city') { h = 18 + (h - 16) * 0.22; }
+    else if (style === 'fortress') {
+      if (dc < pw * 0.2) h = 30 + (h - 16) * 0.15;
+      else if (dc < pw * 0.25) { const t = kitSmooth(pw * 0.2, pw * 0.25, dc); h = 30 + (17 - 30) * t; }
+      const rim = Math.max(Math.abs(x - cx), Math.abs(y - cy));
+      if (rim > pw * 0.44 && rim < pw * 0.52) { h += 18; cliff[k] = 1; }
+    } else if (style === 'islands') {
+      const midIsland = dc < pw * 0.14;
+      const baseIsland = starts.some(([sx, sy]) => Math.hypot(x - sx, y - sy) < baseR * 1.45);
+      if (!midIsland && !baseIsland) { h = 3; }
+      else { h = Math.max(h, 19); }
+    } else if (style === 'valley') {
+      const riverCurve = Math.sin((x - cx) / (pw * 0.18)) * pw * 0.08;
+      const dr = Math.abs((y - cy) - riverCurve);
+      if (dr < pw * 0.055) h = 3 + (18 - 3) * kitSmooth(pw * 0.03, pw * 0.055, dr);
+      else if (Math.abs(y - cy) > pw * 0.36) { h += 24 * kitSmooth(pw * 0.36, pw * 0.48, Math.abs(y - cy)); cliff[k] = 1; }
+    }
+    if (o.rocks > 0 && style !== 'city') {
+      const r = sym((u, v) => 1 - Math.abs(2 * kitFbm(h2, u * sc * 1.3, v * sc * 1.3) - 1), x, y), thr = 1 - o.rocks / 100 * 0.22;
+      if (r > thr) { h += (r - thr) / (1 - thr) * 42; cliff[k] = 1; }
+    }
+    if (waterAmt > 0 && style !== 'islands' && style !== 'valley') {
+      const w = sym((u, v) => kitFbm(h3, u * sc * 0.6, v * sc * 0.6), x, y), thr = 0.28 + waterAmt / 100 * 0.2;
+      if (w < thr) h = h + (3 - h) * kitSmooth(0, 0.06, thr - w);
+    }
+    // Main avenues from each player start to center plaza
     const dl = Math.min(...starts.map(([sx, sy]) => segD(x, y, sx, sy, cx, cy)));
-    if (dl < laneW + 3) { const t = 1 - kitSmooth(laneW, laneW + 3, dl); h = h + (Math.max(seaH + 4, Math.min(h, 22)) - h) * t; cliff[k] = 0; if (dl < laneW && o.roads > 0) lane[k] = 1; }
+    if (dl < laneW + 3) {
+      const t = 1 - kitSmooth(laneW, laneW + 3, dl), targetH = style === 'fortress' && dc < pw * 0.25 ? Math.max(18, h) : Math.max(seaH + 6, Math.min(Math.max(h, 18), 22));
+      h = h + (targetH - h) * t; cliff[k] = 0; if (dl < laneW && roadAmt > 0) lane[k] = 1;
+    }
+    // Urban boulevard grid & ring road
+    if (hasRingRoad && Math.abs(dc - ringR) < Math.max(2.6, laneW * 0.72)) {
+      h = Math.max(18, h * 0.4 + 18 * 0.6); cliff[k] = 0; lane[k] = 1;
+    }
+    if (style === 'city') {
+      const ax = Math.abs(x - cx), ay = Math.abs(y - cy);
+      if (ax < 2.8 || ay < 2.8) { h = 18; cliff[k] = 0; lane[k] = 1; }
+      const gridStep = Math.max(26, Math.round(pw * 0.14));
+      if (dc < pw * 0.42 && ((Math.abs((x - cx) % gridStep) < 1.8) || (Math.abs((y - cy) % gridStep) < 1.8))) {
+        h = 18; cliff[k] = 0; lane[k] = 1;
+      }
+    }
+    if (dc < plazaR) { h = style === 'fortress' ? 30 : 18; cliff[k] = 0; plaza[k] = 1; }
     const db = Math.min(...starts.map(([sx, sy]) => Math.hypot(x - sx, y - sy)));
     if (db < baseR + 5) { const t = 1 - kitSmooth(baseR, baseR + 5, db); h = h + (18 - h) * t; if (t > 0.5) cliff[k] = 0; }
     hf[k] = h;
@@ -2775,24 +2846,117 @@ function genRandom(o) {
   for (let k = 0; k < W * H; k++) m.heights[k] = Math.max(0, Math.min(255, Math.round(hf[k])));
   autoPaint(m, o.pal);
   const [, mid] = palIdx(o.pal), road = ROAD_TEX();
-  for (let k = 0; k < W * H; k++) { if (lane[k]) m.tex[k] = road; }
+  const cobble = T_INDEX.get('ConcreteType1') ?? T_INDEX.get('PavementType1') ?? road;
+  for (let k = 0; k < W * H; k++) { if (plaza[k]) m.tex[k] = cobble; if (lane[k]) m.tex[k] = road; }
   for (const [sx, sy] of starts) for (let y = Math.floor(sy - baseR); y <= sy + baseR; y++) for (let x = Math.floor(sx - baseR); x <= sx + baseR; x++) if (x >= 0 && y >= 0 && x < W && y < H && Math.hypot(x - sx, y - sy) < baseR) m.tex[x + W * y] = mid;
   m.polys = [];
-  if (o.water > 0) { const z = Math.round(seaH * 0.625), g = v => Math.round((v - b) * 10); m.polys.push({ name: 'Water Area 1', layer: '', id: 1, water: true, river: false, riverStart: 0, pts: [[g(0), g(0), z], [g(W - 1), g(0), z], [g(W - 1), g(H - 1), z], [g(0), g(H - 1), z]] }); }
+  if (waterAmt > 0 || style === 'islands' || style === 'valley') {
+    const z = Math.round(seaH * 0.625), g = v => Math.round((v - b) * 10);
+    m.polys.push({ name: 'Water Area 1', layer: '', id: 1, water: true, river: false, riverStart: 0, pts: [[g(0), g(0), z], [g(W - 1), g(0), z], [g(W - 1), g(H - 1), z], [g(0), g(H - 1), z]] });
+  }
   m.objects = []; m.waypointLinks = [];
-  const inside = (x, y) => x > b + 2 && y > b + 2 && x < W - b - 3 && y < H - b - 3;
-  const put = (name, gx, gy, a) => { if (inside(gx, gy)) m.objects.push(makeObject(m, name, (gx - b) * 10, (gy - b) * 10, a)); };
-  starts.forEach(([sx, sy], i) => put('Player_' + (i + 1) + '_Start', sx, sy));
-  for (const [sx, sy] of starts) { const dx = cx - sx, dy = cy - sy, d = Math.hypot(dx, dy) || 1; put('SupplyDock', sx - dy / d * baseR * 0.85, sy + dx / d * baseR * 0.85); }
-  put('TechOilDerrick', cx, cy);
-  { const [sx, sy] = starts[0], mx = (sx + cx) / 2, my = (sy + cy) / 2, dx = cx - sx, dy = cy - sy, d = Math.hypot(dx, dy) || 1;
-    for (const t of TR) { const [u, v] = t(mx - dy / d * 14, my + dx / d * 14); put('SupplyPile', u, v); } }
-  const rnd = kitRng(o.seed), trees = PAL_TREES[o.pal] || PAL_TREES.desert, wantT = Math.round(o.trees / 100 * 45);
-  const free = (x, y) => inside(x, y) && starts.every(([sx, sy]) => Math.hypot(x - sx, y - sy) > baseR + 4) && !lane[Math.round(x) + W * Math.round(y)] && !cliff[Math.round(x) + W * Math.round(y)] && kitCell(m, x, y) > seaH + 1;
+  const used = [];
+  const inside = (x, y) => x > b + 3 && y > b + 3 && x < W - b - 4 && y < H - b - 4;
+  const clearOfUsed = (x, y, pad) => used.every(([ux, uy, up]) => Math.hypot(x - ux, y - uy) >= pad + up);
+  const put = (name, gx, gy, a, pad) => {
+    if (!inside(gx, gy)) return false;
+    const p = pad || 0;
+    if (p > 0 && !clearOfUsed(gx, gy, p)) return false;
+    m.objects.push(makeObject(m, name, (gx - b) * 10, (gy - b) * 10, a || 0));
+    if (p > 0) used.push([gx, gy, p]);
+    return true;
+  };
+  const putSym = (name, gx, gy, a, pad) => {
+    for (let ti = 0; ti < TR.length; ti++) {
+      const [u, v] = TR[ti](gx, gy);
+      put(name, u, v, (a || 0) + (2 * Math.PI * ti / TR.length), pad);
+    }
+  };
+  const rnd = kitRng(o.seed);
+  const pick = arr => arr[Math.floor(rnd() * arr.length)];
+  const pool = GEN_CITY_POOLS[o.pal] || GEN_CITY_POOLS.desert;
+
+  // Player starts + base supplies + expansion supply dock
+  starts.forEach(([sx, sy], i) => put('Player_' + (i + 1) + '_Start', sx, sy, 0, 2));
+  for (const [sx, sy] of starts) {
+    const dx = cx - sx, dy = cy - sy, d = Math.hypot(dx, dy) || 1;
+    put('SupplyDock', sx - dy / d * baseR * 0.85, sy + dx / d * baseR * 0.85, 0, 5);
+    put('SupplyPile', sx + dy / d * baseR * 0.9, sy - dx / d * baseR * 0.9, 0, 4);
+  }
+
+  // Central strategic landmark / plaza
+  if (style === 'city') {
+    put(pool.plaza, cx, cy, 0, 3);
+    for (let k = 0; k < 4; k++) {
+      const a = Math.PI / 4 + k * Math.PI / 2;
+      put(pool.lamp, cx + Math.cos(a) * 6, cy + Math.sin(a) * 6, a, 1);
+      put(pick(pool.props), cx + Math.cos(a) * 8.5, cy + Math.sin(a) * 8.5, a, 1.5);
+    }
+  } else {
+    put('TechOilDerrick', cx, cy, 0, 5);
+  }
+
+  // Balanced strategic Tech POIs + expansion supplies
+  if (useTech) {
+    const [sx0, sy0] = starts[0], mx = (sx0 + cx) / 2, my = (sy0 + cy) / 2, dx = cx - sx0, dy = cy - sy0, d = Math.hypot(dx, dy) || 1;
+    const nx = -dy / d, ny = dx / d;
+    putSym('SupplyPile', mx + nx * 16, my + ny * 16, 0, 4);
+    putSym('TechOilDerrick', mx - nx * 20, my - ny * 20, 0, 5);
+    const flankA = Math.atan2(sy0 - cy, sx0 - cx) + Math.PI / fold;
+    const techR = Math.min(pw * 0.31, ringR + 8);
+    putSym(style === 'fortress' ? 'TechArtilleryPlatform' : 'TechHospital', cx + Math.cos(flankA) * techR, cy + Math.sin(flankA) * techR, flankA, 5);
+    if (pw >= 220) {
+      putSym('TechReinforcementPad', cx + Math.cos(flankA) * (pw * 0.21), cy + Math.sin(flankA) * (pw * 0.21), flankA, 5);
+      putSym('TechOilRefinery', cx + Math.cos(flankA - 0.35) * (pw * 0.38), cy + Math.sin(flankA - 0.35) * (pw * 0.38), flankA, 5);
+    }
+  }
+
+  const free = (x, y) => {
+    if (!inside(x, y)) return false;
+    if (starts.some(([sx, sy]) => Math.hypot(x - sx, y - sy) < baseR + 5)) return false;
+    const ix = Math.round(x), iy = Math.round(y), kk = ix + W * iy;
+    if (lane[kk] || cliff[kk]) return false;
+    return kitCell(m, x, y) > seaH + 1;
+  };
+
+  // Cities / urban districts (symmetric blocks + shops + civic + lamps + bunkers)
+  if (cityAmt > 0) {
+    const blocks = style === 'city' ? Math.round(14 + cityAmt * 0.22) : Math.round(cityAmt * 0.14);
+    let placed = 0;
+    for (let i = 0; i < blocks * 6 && placed < blocks; i++) {
+      const ang = rnd() * (Math.PI * 2 / fold) + Math.atan2(starts[0][1] - cy, starts[0][0] - cx);
+      const rad = (style === 'city' ? plazaR + 7 : pw * 0.12) + rnd() * (pw * 0.33);
+      const bx = cx + Math.cos(ang) * rad, by = cy + Math.sin(ang) * rad;
+      if (!free(bx, by) || !clearOfUsed(bx, by, 7)) continue;
+      const bType = placed === 0 ? pick(pool.civic) : (placed % 3 === 0 ? pick(pool.shops) : pick(pool.houses));
+      const snapAng = Math.round(rnd() * 3) * (Math.PI / 2);
+      putSym(bType, bx, by, snapAng, 5.2);
+      if (style === 'city' || cityAmt >= 50) {
+        const sx = bx + Math.cos(snapAng) * 7.5, sy = by + Math.sin(snapAng) * 7.5;
+        if (free(sx, sy)) putSym(pick(pool.houses), sx, sy, snapAng, 4.6);
+        const lx = bx - Math.sin(snapAng) * 4.5, ly = by + Math.cos(snapAng) * 4.5;
+        if (free(lx, ly)) putSym(pool.lamp, lx, ly, snapAng, 1.0);
+        if (rnd() < 0.45) {
+          const px = bx + Math.sin(snapAng) * 5, py = by - Math.cos(snapAng) * 5;
+          if (free(px, py)) putSym(pick(pool.props), px, py, snapAng, 1.5);
+        }
+      }
+      placed++;
+    }
+    // Garrisonable bunkers guarding key mid/ring approaches
+    if (useTech && (style === 'city' || style === 'fortress' || cityAmt >= 40)) {
+      const [sx0, sy0] = starts[0], a0 = Math.atan2(sy0 - cy, sx0 - cx);
+      const br = plazaR + (style === 'fortress' ? 6 : 9);
+      putSym('CivilianBunker01', cx + Math.cos(a0 + 0.18) * br, cy + Math.sin(a0 + 0.18) * br, a0, 4);
+    }
+  }
+
+  // Natural tree clusters / parks
+  const trees = PAL_TREES[o.pal] || PAL_TREES.desert, wantT = Math.round(o.trees / 100 * (style === 'city' ? 28 : 45));
   for (let i = 0, made = 0; i < wantT * 4 && made < wantT; i++) {
-    const x = b + 4 + rnd() * (pw - 8), y = b + 4 + rnd() * (pw - 8); if (!free(x, y)) continue;
+    const x = b + 5 + rnd() * (pw - 10), y = b + 5 + rnd() * (pw - 10); if (!free(x, y) || !clearOfUsed(x, y, 2.5)) continue;
     const n = trees[Math.floor(rnd() * trees.length)], a = rnd() * 6.28;
-    for (let j = 0; j < 3; j++) { const ox = x + (rnd() - 0.5) * 6, oy = y + (rnd() - 0.5) * 6; for (const t of TR) { const [u, v] = t(ox, oy); if (free(u, v)) put(n, u, v, a); } }
+    for (let j = 0; j < 3; j++) { const ox = x + (rnd() - 0.5) * 6, oy = y + (rnd() - 0.5) * 6; for (const t of TR) { const [u, v] = t(ox, oy); if (free(u, v) && clearOfUsed(u, v, 1.5)) put(n, u, v, a, 1.5); } }
     made++;
   }
   m.weather = o.snow ? 1 : 0; m.texDirty = true; m.genSeed = o.seed;
@@ -2803,8 +2967,9 @@ function genSheet() {
   const g = S.gen, sl = (id, l, v) => `<div class="row"><label>${l}</label><input type="range" min="0" max="100" value="${v}" data-gs="${id}"><span class="val">${v}</span></div>`;
   $('#genBody').innerHTML = `<div class="row"><label>${L('اللاعبين', 'Players')}</label><div class="seg">${[2, 3, 4, 5, 6, 7, 8].map(n => `<button data-gp="${n}" class="${g.players === n ? 'on' : ''}">${n}</button>`).join('')}</div></div>
     <div class="row"><label>${L('التوزيع', 'Layout')}</label><div class="seg">${[['auto', L('تلقائي', 'Auto')], ['ring', L('دايرة', 'Ring')], ['sides', L('فريقين جنب بعض', 'Two sides')]].map(([v, l]) => `<button data-gl="${v}" class="${g.layout === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-    <div class="row"><label>${L('الألوان', 'Colours')}</label><div class="seg">${PAL_NAMES.map(([v, l]) => `<button data-gc="${v}" class="${g.pal === v ? 'on' : ''}">${l}</button>`).join('')}</div><label class="chk"><input type="checkbox" id="gSnow"${g.snow ? ' checked' : ''}>${L('تلج بيقع', 'Falling snow')}</label></div>
-    ${sl('hills', L('جبال', 'Hills'), g.hills)}${sl('water', L('مية', 'Water'), g.water)}${sl('trees', L('شجر', 'Trees'), g.trees)}${sl('roads', L('طرق', 'Roads'), g.roads)}${sl('rocks', L('صخور', 'Rocks'), g.rocks)}
+    <div class="row"><label>${L('النمط', 'Style')}</label><div class="seg">${GEN_STYLES.map(([v, l]) => `<button data-gt="${v}" class="${(g.style || 'balanced') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="row"><label>${L('الألوان', 'Colours')}</label><div class="seg">${PAL_NAMES.map(([v, l]) => `<button data-gc="${v}" class="${g.pal === v ? 'on' : ''}">${l}</button>`).join('')}</div><label class="chk"><input type="checkbox" id="gSnow"${g.snow ? ' checked' : ''}>${L('تلج بيقع', 'Falling snow')}</label><label class="chk"><input type="checkbox" id="gTech"${g.tech !== false ? ' checked' : ''}>${L('مباني تكتيكية', 'Tech POIs')}</label></div>
+    ${sl('city', L('مدن ومباني', 'Cities & buildings'), g.city != null ? g.city : 35)}${sl('hills', L('جبال', 'Hills'), g.hills)}${sl('water', L('مية', 'Water'), g.water)}${sl('trees', L('شجر', 'Trees'), g.trees)}${sl('roads', L('طرق', 'Roads'), g.roads)}${sl('rocks', L('صخور', 'Rocks'), g.rocks)}
     <div class="row"><label>${L('الحجم', 'Size')}</label><select class="search" id="gSize">${[150, 200, 250, 300, 350, 400].map(s => `<option${g.size === s ? ' selected' : ''}>${s}</option>`).join('')}</select><label>${L('الرقم', 'Seed')}</label><input id="gSeed" type="number" value="${g.seed}" style="width:110px" dir="ltr"></div>
     <p class="hint">${L('نفس الرقم ونفس الإعدادات = نفس الخريطة بالظبط. ابعت الرقم لصاحبك.', 'Same seed and settings = the very same map. Send the seed to a friend.')}</p>
     <div class="actions"><button class="btn primary" id="gDice">🎲 ${L('زهر', 'Roll')}</button><button class="btn primary" id="gMake">${L('اعمل الخريطة', 'Make the map')}</button><button class="btn" data-close>${L('إغلاق', 'Close')}</button></div>`;
@@ -3129,14 +3294,14 @@ document.body.insertAdjacentHTML('beforeend', `<div class="sheet" id="sheetGen" 
   <div class="sheet" id="sheetRules" hidden><div class="card wide"><h2>🧱 ${L('قواعد اللعبة', 'Game rules')}</h2><div id="rulesBody"></div></div></div>`);
 $('#sheetGen').addEventListener('click', e => {
   if (e.target.closest('[data-close]')) { $('#sheetGen').hidden = true; return; }
-  const g = S.gen, p = e.target.closest('[data-gp]'), l = e.target.closest('[data-gl]'), c = e.target.closest('[data-gc]');
-  if (p) g.players = +p.dataset.gp; else if (l) g.layout = l.dataset.gl; else if (c) { g.pal = c.dataset.gc; if (g.pal === 'snow') g.snow = true; }
+  const g = S.gen, p = e.target.closest('[data-gp]'), l = e.target.closest('[data-gl]'), c = e.target.closest('[data-gc]'), st = e.target.closest('[data-gt]');
+  if (p) g.players = +p.dataset.gp; else if (l) g.layout = l.dataset.gl; else if (st) { g.style = st.dataset.gt; if (g.style === 'city') { g.city = Math.max(g.city || 0, 80); g.roads = Math.max(g.roads || 0, 80); g.hills = Math.min(g.hills || 0, 20); } else if (g.style === 'islands') { g.water = Math.max(g.water || 0, 65); } } else if (c) { g.pal = c.dataset.gc; if (g.pal === 'snow') g.snow = true; }
   else if (e.target.id === 'gDice') { g.seed = Math.floor(Math.random() * 99999) + 1; genSheet(); genMake(); return; }
   else if (e.target.id === 'gMake') { genMake(); return; } else return;
   genSheet();
 });
 $('#sheetGen').addEventListener('input', e => { const t = e.target; if (t.dataset.gs) { S.gen[t.dataset.gs] = +t.value; t.parentElement.querySelector('.val').textContent = t.value; } });
-$('#sheetGen').addEventListener('change', e => { const t = e.target; if (t.id === 'gSize') S.gen.size = +t.value; if (t.id === 'gSeed') S.gen.seed = Math.max(1, parseInt(t.value, 10) || 1); if (t.id === 'gSnow') S.gen.snow = t.checked; });
+$('#sheetGen').addEventListener('change', e => { const t = e.target; if (t.id === 'gSize') S.gen.size = +t.value; if (t.id === 'gSeed') S.gen.seed = Math.max(1, parseInt(t.value, 10) || 1); if (t.id === 'gSnow') S.gen.snow = t.checked; if (t.id === 'gTech') S.gen.tech = t.checked; });
 $('#sheetPaths').addEventListener('click', e => {
   if (e.target.closest('[data-close]')) { $('#sheetPaths').hidden = true; return; }
   const pv = e.target.closest('[data-pv]'), av = e.target.closest('[data-av]');

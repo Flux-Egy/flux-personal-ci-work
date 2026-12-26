@@ -1428,4 +1428,23 @@
     <string name="wb_autopaint_snow">تلج</string>
     <string name="wb_autopaint_done">اتلوّنت حسب الارتفاع والميل. التراجع يرجّعها.</string>
     <string name="wb_autopaint_fail">ماقدرتش ألوّن: الأرضيات دي مش موجودة في اللعبة.</string>
+    <string name="battery_opt_title">البطارية والخلفية (لتسجيل الدخول)</string>
+    <string name="battery_opt_desc_on">تقييد البطارية متلغي للتطبيق. تسجيل الدخول من المتصفح هيفضل محفوظ بأمان.</string>
+    <string name="battery_opt_desc_off">اسمح بإلغاء تقييد البطارية عشان أندرويد ما يقفلش اللعبة وإنت في المتصفح وقت تسجيل الدخول.</string>
+    <string name="battery_opt_button">إلغاء تقييد البطارية</string>
+    <string name="battery_opt_dialog_title">خلي اللعبة شغالة وقت تسجيل الدخول</string>
+    <string name="battery_opt_dialog_body">وقت تسجيل الدخول أونلاين التطبيق بيفتح المتصفح. لو تقييد البطارية شغال، أندرويد ممكن يقفل اللعبة ويمسح الدخول لما ترجع. تحب تلغي تقييد البطارية دلوقتي؟</string>
+    <string name="battery_opt_dialog_allow">السماح (موصى به)</string>
+    <string name="battery_opt_dialog_skip">كمّل دلوقتي</string>
+    <string name="battery_opt_unavailable">ماقدرتش أفتح إعدادات البطارية. افتح الإعدادات ← التطبيقات ← Flux ← البطارية ← غير مقيّد.</string>
+    <string name="simple_mode_title">الوضع البسيط</string>
+    <string name="simple_mode_desc">واجهة بسيطة جدًا للمبتدئين: العب، أونلاين، صانع الخرائط، صلاحية البطارية، وشرح واضح لتركيب أرشيف اللعبة.</string>
+    <string name="simple_mode_exit">الرجوع للواجهة الكاملة (المتقدمة)</string>
+    <string name="simple_mode_map_maker">صانع ومولّد الخرائط (سهل)</string>
+    <string name="simple_mode_map_maker_desc">اعمل خرائط كاملة (مدن، صحرا، جزر، حصون، وادي) وعدّلها بسهولة.</string>
+    <string name="simple_mode_ready">أرشيف اللعبة جاهز! اضغط العب أو العب أونلاين.</string>
+    <string name="simple_mode_missing">أرشيف اللعبة لسه مش محدّد. اتبع الـ 3 خطوات اللي تحت.</string>
+    <string name="archive_guide_title">شرح تركيب أرشيف اللعبة (خطوة بخطوة)</string>
+    <string name="archive_guide_body">1) فك ضغط ملفات اللعبة (مش ملف .zip أو .rar) جوه مجلد واحد على جهازك، مثلًا Download/Generals.\n2) اتأكد إن الملفات الأساسية دي موجودة جوه المجلد مباشرة:\n   • Zero Hour: INIZH.big و TexturesZH.big و AudioZH.big\n   • Generals: INI.big و Textures.big و Audio.big\n3) اضغط «اختيار مجلد اللعبة» وحدد المجلد ده.\n4) للأونلاين، فعّل «إلغاء تقييد البطارية» عشان تسجيل الدخول ما يضيعش لما ترجع من المتصفح.</string>
+    <string name="archive_guide_pick">اختيار مجلد اللعبة</string>
 </resources>

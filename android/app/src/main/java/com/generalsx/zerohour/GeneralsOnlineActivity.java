@@ -144,6 +144,11 @@ public class GeneralsOnlineActivity extends Activity {
         }
         // GeneralsX @feature Flux Build 13/12/2026 Sign-in is the game's (GenOnlineSignIn); this card says how.
         UiKit.supporting(statusCard, getString(R.string.online_signin_in_game));
+        boolean batteryExempt = SetupActivity.isIgnoringBatteryOptimizations(this);
+        UiKit.listRow(statusCard, batteryExempt ? R.drawable.ic_gzh_check : R.drawable.ic_gzh_info,
+            getString(R.string.battery_opt_title),
+            getString(batteryExempt ? R.string.battery_opt_desc_on : R.string.battery_opt_desc_off),
+            () -> SetupActivity.requestBatteryOptimizationExemption(this));
         signOutButton = UiKit.button(statusCard, UiKit.BTN_DANGER, R.drawable.ic_gzh_trash,
             getString(R.string.online_button_sign_out), this::onSignOut);
 
