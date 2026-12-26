@@ -189,6 +189,7 @@ jobs:
             -B "build/android-bgfx-${BGFX_RENDERER}" \
             -DGGC_RENDER_BACKEND=bgfx \
             -DGGC_BGFX_RENDERER="${BGFX_RENDERER}" \
+            -DSAGE_HIGH_FPS_SIM=ON \
             -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
             -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
             -DCMAKE_MODULE_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \

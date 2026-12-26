@@ -611,10 +611,9 @@ static bool BgfxUseRenderThread()
     if (cached < 0)
     {
 #if defined(__ANDROID__)
-        // Android ANativeWindow can be torn down asynchronously on pause/dialog/rotation;
-        // run bgfx single-threaded inline by default unless GGC_BGFX_RENDER_THREAD=1 is set.
-        const char *rtEnv = std::getenv("GGC_BGFX_RENDER_THREAD");
-        cached = (rtEnv != nullptr && rtEnv[0] != '\0' && rtEnv[0] != '0') ? 1 : 0;
+        // Default ON for major FPS overlap on mobile; set GGC_BGFX_NO_RENDER_THREAD=1 to fall back single-threaded.
+        const char *noRtEnv = std::getenv("GGC_BGFX_NO_RENDER_THREAD");
+        cached = (noRtEnv != nullptr && noRtEnv[0] != '\0' && noRtEnv[0] != '0') ? 0 : 1;
 #else
         // TheSuperHackers @performance bobtista 05/06/2026 Default the render thread ON for
         // Windows/DX11 too (measured +27% on save 67, 24.75 -> 31.56 fps): it overlaps the
@@ -2965,7 +2964,8 @@ static float GetSceneRenderScale()
     }
 #endif
 #if defined(__ANDROID__)
-    // Mobile: allow downscaling (0.5..1.5) so the 3D scene runs cheaper while UI stays crisp at native res.
+    // Mobile: default to 0.80 when untouched so 3D fillrate drops ~36% while 2D UI stays native crisp.
+    if (env == nullptr && std::fabs(scale - 1.0f) < 0.001f) { scale = 0.80f; }
     if (scale < 0.5f) { scale = 0.5f; }
     if (scale > 1.5f) { scale = 1.5f; }
 #else

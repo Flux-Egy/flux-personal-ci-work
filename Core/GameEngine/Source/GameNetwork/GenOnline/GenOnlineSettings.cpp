@@ -1238,7 +1238,12 @@ extern "C" int GGC_GetPCannonEnhancedEnabled()
 extern "C" int GGC_GetBgfxShadowMapEnabled()
 {
 #if defined(GGC_RENDER_BACKEND_BGFX) && RTS_ZEROHOUR
+#if defined(__ANDROID__)
+	// Mobile default OFF (saves 3 sun + 2 point shadow passes/frame); GGC_BGFX_SHADOWMAP=1 still enables it.
+	return 0;
+#else
 	return GenOnlineServicesManager::Settings.Graphics_SunShadows() ? 1 : 0;
+#endif
 #else
 	return 0;
 #endif
