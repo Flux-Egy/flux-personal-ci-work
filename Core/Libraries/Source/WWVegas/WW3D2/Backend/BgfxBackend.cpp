@@ -1451,9 +1451,76 @@ public:
         }
 #endif
     }
-    uint32_t cacheReadSize(uint64_t) override { return 0; }
-    bool cacheRead(uint64_t, void *, uint32_t) override { return false; }
-    void cacheWrite(uint64_t, const void *, uint32_t) override {}
+    // GeneralsX @performance Muse 27/12/2026 Persist bgfx's shader/pipeline
+    // cache to disk. These callbacks were no-ops, so every cold start
+    // recompiled Vulkan pipelines on first use of each state combination --
+    // a hitch exactly when a new effect or unit first appears. One file per
+    // cache id under bgfx_cache/ in the working (game data) folder; bgfx
+    // validates the blob itself, and a stale or corrupt file only costs a
+    // recompile. Writes go through a temp file + rename so a crash mid-write
+    // cannot leave a torn cache behind.
+    static std::string CacheFilePath(uint64_t id)
+    {
+        char name[64];
+        std::snprintf(name, sizeof(name), "bgfx_cache/%016llx.bin",
+                      static_cast<unsigned long long>(id));
+        return name;
+    }
+    uint32_t cacheReadSize(uint64_t id) override
+    {
+        FILE *file = std::fopen(CacheFilePath(id).c_str(), "rb");
+        if (file == nullptr)
+        {
+            return 0;
+        }
+        std::fseek(file, 0, SEEK_END);
+        const long size = std::ftell(file);
+        std::fclose(file);
+        if (size <= 0 || size > 64 * 1024 * 1024)
+        {
+            return 0;
+        }
+        return static_cast<uint32_t>(size);
+    }
+    bool cacheRead(uint64_t id, void *data, uint32_t size) override
+    {
+        FILE *file = std::fopen(CacheFilePath(id).c_str(), "rb");
+        if (file == nullptr)
+        {
+            return false;
+        }
+        const size_t read = std::fread(data, 1, size, file);
+        std::fclose(file);
+        return read == size;
+    }
+    void cacheWrite(uint64_t id, const void *data, uint32_t size) override
+    {
+        if (data == nullptr || size == 0 || size > 64 * 1024 * 1024)
+        {
+            return;
+        }
+        std::error_code ec;
+        std::filesystem::create_directories("bgfx_cache", ec);
+        const std::string path = CacheFilePath(id);
+        const std::string tempPath = path + ".tmp";
+        FILE *file = std::fopen(tempPath.c_str(), "wb");
+        if (file == nullptr)
+        {
+            return;
+        }
+        const size_t written = std::fwrite(data, 1, size, file);
+        std::fclose(file);
+        if (written != size)
+        {
+            std::filesystem::remove(tempPath, ec);
+            return;
+        }
+        std::filesystem::rename(tempPath, path, ec);
+        if (ec)
+        {
+            std::filesystem::remove(tempPath, ec);
+        }
+    }
     void screenShot(const char * filePath, uint32_t width, uint32_t height, uint32_t pitch,
                     bgfx::TextureFormat::Enum format, const void * data, uint32_t /*size*/,
                     bool yflip) override
