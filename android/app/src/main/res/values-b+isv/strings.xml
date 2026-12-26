@@ -1388,4 +1388,20 @@
     <string name="online_update_patch_kept">Obščinny pač ostavjen bez izměn: telefon ješče ne može prověrjati novějših pačev.</string>
     <string name="online_datapacks_chip_patch_missing">Obščinny pač 1.0.1 otsutstvuje</string>
     <string name="online_datapacks_chip_patch_other">Pač ne sovpadaje s PK-komnatami</string>
+    <!-- GeneralsX @feature Flux Build 1.5 easy map making (World Builder) -->
+    <string name="wb_menu_ai_paths">Puti kompjutera</string>
+    <string name="wb_ai_paths_done">Puti kompjutera sut sdělane za %1$d igračev. Otměna jih odstranjaje.</string>
+    <string name="wb_ai_paths_none">Ničego dělati: postavi najmenje 2 točky starta, ili vsi igrači uže imajut puti.</string>
+    <string name="wb_set_easy">Lehky režim</string>
+    <string name="wb_set_easy_desc">Jedino ruka, podnesti, spustiti, gladiti i objekty.</string>
+    <string name="wb_guide_8_title">Puti kompjutera</string>
+    <string name="wb_guide_8_body">Da kompjuter dobro napadaje i branit se na tvojej karte: Meni, Puti kompjutera. Každy igrač dostaje tri dorogi od srediny do bazy (Center, Flank, Backdoor) i dva oblasti okolo bazy. Igrači, ktori uže imajut je, ostajut bez izměny.</string>
+    <string name="wb_guide_9_title">Lehky režim i HTML-redaktor</string>
+    <string name="wb_guide_9_body">Nastavjenja, Lehky režim pokazuje jedino instrumenty za prvu kartu. Redaktor kart v launcheru imaje gotove karty (pustynja, gory, rěka, ostrovy, grad), zrcalno malovanje, prikazy komandam, gotove misije i lekcije; jego karty se otvarjajut i tu.</string>
+    <string name="wb_menu_autopaint">Avtomatično maljevanje</string>
+    <string name="wb_autopaint_desert">Pustynja</string>
+    <string name="wb_autopaint_europe">Evropa</string>
+    <string name="wb_autopaint_snow">Sněg</string>
+    <string name="wb_autopaint_done">Namaljevano po visokosti i nagibu. Otměna vraćaje.</string>
+    <string name="wb_autopaint_fail">Ne možno: igra ne imaje tyh tekstur.</string>
 </resources>

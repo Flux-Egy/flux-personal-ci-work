@@ -37,6 +37,9 @@ final class WbGuide {
         { R.drawable.ic_wb_area, R.string.wb_guide_5_title, R.string.wb_guide_5_body },
         { R.drawable.ic_wb_script, R.string.wb_guide_6_title, R.string.wb_guide_6_body },
         { R.drawable.ic_gzh_save, R.string.wb_guide_7_title, R.string.wb_guide_7_body },
+        // GeneralsX @feature Flux Build 06/12/2026 1.5 easy map making: two more lessons.
+        { R.drawable.ic_wb_waypoint, R.string.wb_guide_8_title, R.string.wb_guide_8_body },
+        { R.drawable.ic_wb_hand, R.string.wb_guide_9_title, R.string.wb_guide_9_body },
     };
 
     static void maybeShowFirstTime(Activity a) {

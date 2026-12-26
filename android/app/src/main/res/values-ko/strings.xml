@@ -1388,4 +1388,20 @@
     <string name="online_update_patch_kept">커뮤니티 패치는 그대로 유지되었습니다. 아직 기기에서 새 패치를 확인할 수 없습니다.</string>
     <string name="online_datapacks_chip_patch_missing">커뮤니티 패치 1.0.1 없음</string>
     <string name="online_datapacks_chip_patch_other">패치가 PC 방과 일치하지 않음</string>
+    <!-- GeneralsX @feature Flux Build 1.5 easy map making (World Builder) -->
+    <string name="wb_menu_ai_paths">컴퓨터 경로</string>
+    <string name="wb_ai_paths_done">%1$d명의 컴퓨터 경로를 만들었습니다. 실행 취소로 지울 수 있습니다.</string>
+    <string name="wb_ai_paths_none">할 일이 없습니다: 시작 지점을 2개 이상 놓거나, 모든 플레이어에게 이미 경로가 있습니다.</string>
+    <string name="wb_set_easy">쉬운 모드</string>
+    <string name="wb_set_easy_desc">손, 올리기, 내리기, 다듬기, 오브젝트 도구만.</string>
+    <string name="wb_guide_8_title">컴퓨터 경로</string>
+    <string name="wb_guide_8_body">컴퓨터가 내 맵에서 잘 공격하고 방어하려면: 메뉴, 컴퓨터 경로. 플레이어마다 중앙에서 기지까지 세 길(Center, Flank, Backdoor)과 기지 주변 두 구역이 생깁니다. 이미 있는 플레이어는 그대로 둡니다.</string>
+    <string name="wb_guide_9_title">쉬운 모드와 HTML 편집기</string>
+    <string name="wb_guide_9_body">설정, 쉬운 모드는 첫 맵에 필요한 도구만 보여줍니다. 런처의 맵 편집기에는 준비된 맵(사막, 산, 강, 섬, 도시), 거울 그리기, 팀 명령, 준비된 미션과 강의가 있고, 그 맵은 여기서도 열립니다.</string>
+    <string name="wb_menu_autopaint">자동 칠하기</string>
+    <string name="wb_autopaint_desert">사막</string>
+    <string name="wb_autopaint_europe">유럽</string>
+    <string name="wb_autopaint_snow">눈</string>
+    <string name="wb_autopaint_done">높이와 경사에 따라 칠했습니다. 실행 취소로 되돌릴 수 있습니다.</string>
+    <string name="wb_autopaint_fail">칠할 수 없음: 게임에 해당 텍스처가 없습니다.</string>
 </resources>

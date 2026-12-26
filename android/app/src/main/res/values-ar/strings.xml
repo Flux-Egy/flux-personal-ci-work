@@ -1412,4 +1412,20 @@
     <string name="setup_card_gameplay">خيارات اللعب</string>
     <string name="setup_switch_building_production">الإنتاج فوق المباني</string>
     <string name="setup_switch_building_production_desc">بيعرض صف الوحدات والترقيات وشريط التقدم فوق المباني (مبانيك وأنت بتلعب، ومباني الكل في المشاهدة والريبلاي). اقفله لو عايز شكل اللعبة الأصلي.</string>
+    <!-- GeneralsX @feature Flux Build 1.5 easy map making (World Builder) -->
+    <string name="wb_menu_ai_paths">طرق الكمبيوتر</string>
+    <string name="wb_ai_paths_done">اتعملت طرق الكمبيوتر لـ %1$d لاعبين. التراجع بيشيلها.</string>
+    <string name="wb_ai_paths_none">مفيش حاجة تتعمل: حط نقطتين بداية على الأقل، أو كل اللاعبين عندهم طرق.</string>
+    <string name="wb_set_easy">الوضع السهل</string>
+    <string name="wb_set_easy_desc">أدوات اليد والرفع والخفض والتنعيم والكائنات بس.</string>
+    <string name="wb_guide_8_title">طرق الكمبيوتر</string>
+    <string name="wb_guide_8_body">عشان الكمبيوتر يهاجم ويدافع صح على خريطتك: القائمة ← طرق الكمبيوتر. كل لاعب بياخد ٣ طرق من النص للقاعدة (Center وFlank وBackdoor) ومنطقتين حوالين القاعدة. اللاعب اللي عنده طرق بيتساب زي ما هو.</string>
+    <string name="wb_guide_9_title">الوضع السهل ومحرر HTML</string>
+    <string name="wb_guide_9_body">الإعدادات ← الوضع السهل بيظهر الأدوات اللي أول خريطة محتاجاها بس. محرر الخرائط في اللانشر فيه خرائط جاهزة (صحرا، جبال، نهر، جزر، مدينة)، رسم بالمراية، أوامر للفرق، مهمات جاهزة ودروس، وخرائطه بتتفتح هنا كمان.</string>
+    <string name="wb_menu_autopaint">تلوين لوحده</string>
+    <string name="wb_autopaint_desert">صحرا</string>
+    <string name="wb_autopaint_europe">أوروبا</string>
+    <string name="wb_autopaint_snow">تلج</string>
+    <string name="wb_autopaint_done">اتلوّنت حسب الارتفاع والميل. التراجع يرجّعها.</string>
+    <string name="wb_autopaint_fail">ماقدرتش ألوّن: الأرضيات دي مش موجودة في اللعبة.</string>
 </resources>
