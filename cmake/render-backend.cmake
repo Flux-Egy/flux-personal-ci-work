@@ -52,7 +52,17 @@ if(GGC_RENDER_BACKEND STREQUAL "bgfx")
         add_compile_definitions(GGC_BGFX_RENDERER_DX11=1)
     endif()
 
-    option(GGC_DIAGNOSTIC_TOOLS "Compile diagnostic- and probe-tier GGC_* runtime flags into the bgfx build." OFF)
+    # GeneralsX @feature Muse 27/12/2026 Android bgfx builds ship as the
+    # side-by-side experimental package, and a retail device has no way to
+    # set environment variables, so diagnostic flags must be compiled in
+    # for bgfx_perf.txt to reach them. The flags stay opt-in at runtime:
+    # without the marker file or the environment variable nothing changes.
+    if(ANDROID)
+        set(_ggc_diagnostic_default ON)
+    else()
+        set(_ggc_diagnostic_default OFF)
+    endif()
+    option(GGC_DIAGNOSTIC_TOOLS "Compile diagnostic- and probe-tier GGC_* runtime flags into the bgfx build." ${_ggc_diagnostic_default})
     if(GGC_DIAGNOSTIC_TOOLS)
         add_compile_definitions(GGC_DIAGNOSTIC_TOOLS)
     endif()
