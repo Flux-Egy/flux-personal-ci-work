@@ -1366,4 +1366,34 @@
     <string name="archive_guide_title">شرح تركيب أرشيف اللعبة (خطوة بخطوة)</string>
     <string name="archive_guide_body">1) فك ضغط ملفات اللعبة (مش ملف .zip أو .rar) جوه مجلد واحد على جهازك، مثلًا Download/Generals.\n2) اتأكد إن الملفات الأساسية دي موجودة جوه المجلد مباشرة:\n   • Zero Hour: INIZH.big و TexturesZH.big و AudioZH.big\n   • Generals: INI.big و Textures.big و Audio.big\n3) اضغط «اختيار مجلد اللعبة» وحدد المجلد ده.\n4) للأونلاين، فعّل «إلغاء تقييد البطارية» عشان تسجيل الدخول ما يضيعش لما ترجع من المتصفح.</string>
     <string name="archive_guide_pick">اختيار مجلد اللعبة</string>
+    <!-- GeneralsX @feature Flux Build 27/12/2026 Remote mod catalog -->
+    <string name="mod_catalog_entry_title">تصفّح المودات أونلاين</string>
+    <string name="mod_catalog_entry_desc">شاهد كتالوج مودات المجتمع ونزّل المودات في الخلفية.</string>
+    <string name="mod_catalog_title">كتالوج المودات</string>
+    <string name="mod_catalog_subtitle">مودات المجتمع · كتالوج للقراءة فقط</string>
+    <string name="mod_catalog_refresh">تحديث الكتالوج</string>
+    <string name="mod_catalog_search_hint">البحث في المودات</string>
+    <string name="mod_catalog_all">الكل</string>
+    <string name="mod_catalog_loading">جاري تحميل كتالوج المودات…</string>
+    <string name="mod_catalog_empty">لا توجد مودات في الكتالوج حتى الآن.</string>
+    <string name="mod_catalog_count">%1$d مود</string>
+    <string name="mod_catalog_offline_cache">دون اتصال: عرض %1$d مود من الذاكرة المؤقتة</string>
+    <string name="mod_catalog_no_matches">لا توجد مودات تطابق بحثك.</string>
+    <string name="mod_catalog_error">تعذّر تحميل الكتالوج: %1$s</string>
+    <string name="mod_catalog_error_generic">فشل الاتصال</string>
+    <string name="mod_catalog_retry_load">إعادة المحاولة</string>
+    <string name="mod_catalog_download">تنزيل</string>
+    <string name="mod_catalog_retry">إعادة المحاولة</string>
+    <string name="mod_catalog_installed">مثبّت</string>
+    <string name="mod_catalog_installed_toast">تم التثبيت: %1$s</string>
+    <string name="mod_catalog_import_failed">تعذّر تثبيت الملف الذي تم تنزيله: %1$s</string>
+    <string name="mod_catalog_unsupported">صيغة غير مدعومة</string>
+    <string name="mod_catalog_unsupported_button">غير مدعوم</string>
+    <string name="mod_catalog_unavailable">رابط التنزيل غير متاح</string>
+    <string name="mod_catalog_downloading">جاري التنزيل %1$d%%</string>
+    <string name="mod_catalog_download_starting">بدء التنزيل…</string>
+    <string name="mod_catalog_installing">جاري التثبيت…</string>
+    <string name="mod_catalog_download_failed">فشل التنزيل</string>
+    <string name="mod_catalog_download_started">جاري تنزيل %1$s في الخلفية</string>
+    <string name="mod_catalog_download_error">تعذّر بدء التنزيل.</string>
 </resources>

@@ -34,6 +34,7 @@ package com.generalsx.zerohour;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -260,6 +261,7 @@ public class SetupActivity extends Activity {
 
     private TextView statusText;
     private TextView gamePathText;
+    private BroadcastReceiver modDownloadReceiver;
 
     @Override
     protected void attachBaseContext(android.content.Context newBase) {
@@ -278,6 +280,9 @@ public class SetupActivity extends Activity {
         super.onCreate(savedInstanceState);
         ThemeHelper.applyBars(this);
         setTitle(R.string.setup_window_title);
+        // GeneralsX @feature Flux Build 27/12/2026 Keep receiving finished mod downloads even
+        // when the catalog screen is closed.
+        modDownloadReceiver = ModDownloadReceiver.register(this);
 
         // GeneralsX @feature Flux Build 08/11/2026 Crash recovery for the DataScripts toggle:
         // a scriptsbackup left by a killed session is restored before any game can start.
@@ -422,6 +427,9 @@ public class SetupActivity extends Activity {
         }
         refreshStatus();
         refreshGeneralsOnlineStatus();
+        // GeneralsX @feature Flux Build 27/12/2026 Finish mod downloads that completed while the
+        // app was in the background.
+        ModDownloadReceiver.reconcileAsync(this);
         boolean nowExempt = isIgnoringBatteryOptimizations(this);
         if (nowExempt != lastBatteryExempt && currentTab == TAB_HOME && contentHost != null) {
             lastBatteryExempt = nowExempt;
@@ -446,6 +454,13 @@ public class SetupActivity extends Activity {
             }
         }
         // Updates disabled in Flux Build
+    }
+
+    @Override
+    protected void onDestroy() {
+        ModDownloadReceiver.unregister(this, modDownloadReceiver);
+        modDownloadReceiver = null;
+        super.onDestroy();
     }
 
     // GeneralsX @feature Android port launcher-ui-2026 08/09/2026 The launcher
@@ -1077,6 +1092,9 @@ public class SetupActivity extends Activity {
                 : modsOn == 0 ? getString(R.string.mods_home_all_off, installedMods.size())
                 : getString(R.string.mods_home_enabled, modsOn),
             () -> startActivityForResult(new Intent(this, ModManagerActivity.class), REQUEST_MODS));
+        UiKit.listRow(game, R.drawable.ic_gzh_globe, getString(R.string.mod_catalog_entry_title),
+            getString(R.string.mod_catalog_entry_desc),
+            () -> startActivity(new Intent(this, ModCatalogActivity.class)));
 
         // ------------------------------------------------------ directory card
         // GeneralsX @feature Flux Build 23/10/2026 One card, one folder icon: the path and its
@@ -2850,6 +2868,9 @@ public class SetupActivity extends Activity {
                 : modsOn == 0 ? getString(R.string.mods_home_all_off, installedMods.size())
                 : getString(R.string.mods_home_enabled, modsOn),
             () -> startActivityForResult(new Intent(this, ModManagerActivity.class), REQUEST_MODS));
+        UiKit.listRow(card, R.drawable.ic_gzh_globe, getString(R.string.mod_catalog_entry_title),
+            getString(R.string.mod_catalog_entry_desc),
+            () -> startActivity(new Intent(this, ModCatalogActivity.class)));
         UiKit.caption(card, getString(R.string.content_mods_hint));
 
         // GeneralsX @feature Flux Build 10/11/2026 UI restructure: the DataScripts switch on the Mods card

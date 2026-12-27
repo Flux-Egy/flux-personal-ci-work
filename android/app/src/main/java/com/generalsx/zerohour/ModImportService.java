@@ -165,6 +165,26 @@ final class ModImportService {
         throw new ImportProblem(R.string.mods_import_unsupported);
     }
 
+    // GeneralsX @feature Flux Build 27/12/2026 Import a ZIP downloaded by DownloadManager.
+    public static Result importDownloadedFile(Context ctx, File file) throws IOException {
+        return importDownloadedFile(ctx, file, new CancellationSignal());
+    }
+
+    static Result importDownloadedFile(Context ctx, File file, CancellationSignal cancellation)
+            throws IOException {
+        cancellation.throwIfCancelled();
+        if (file == null || !file.isFile()) {
+            throw new IOException("Downloaded file is missing");
+        }
+        String displayName = file.getName();
+        if (!displayName.toLowerCase(Locale.US).endsWith(".zip")) {
+            throw new ImportProblem(R.string.mods_import_zip_only);
+        }
+        File modsRoot = requireModsRoot(ctx);
+        cleanupStaleStaging(modsRoot);
+        return importZip(ctx, Uri.fromFile(file), displayName, modsRoot, cancellation);
+    }
+
     static Result importTree(Context ctx, Uri treeUri) throws IOException {
         return importTree(ctx, treeUri, new CancellationSignal());
     }

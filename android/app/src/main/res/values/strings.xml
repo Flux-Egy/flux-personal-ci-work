@@ -1444,4 +1444,34 @@
     <string name="archive_guide_title">How to install the game archive</string>
     <string name="archive_guide_body">1) Extract the game files (not .zip/.rar) into one folder on your phone, e.g. Download/Generals.\n2) Make sure these files are directly inside that folder:\n   • Zero Hour: INIZH.big, TexturesZH.big, AudioZH.big\n   • Generals: INI.big, Textures.big, Audio.big\n3) Tap “Pick game folder” and select that folder.\n4) For Online, allow unrestricted battery so sign-in does not reset when returning from the browser.</string>
     <string name="archive_guide_pick">Pick game folder</string>
+    <!-- GeneralsX @feature Flux Build 27/12/2026 Remote mod catalog -->
+    <string name="mod_catalog_entry_title">Browse Mods Online</string>
+    <string name="mod_catalog_entry_desc">See the community mod catalog and download mods in the background.</string>
+    <string name="mod_catalog_title">Mod catalog</string>
+    <string name="mod_catalog_subtitle">Community mods · read-only catalog</string>
+    <string name="mod_catalog_refresh">Refresh catalog</string>
+    <string name="mod_catalog_search_hint">Search mods</string>
+    <string name="mod_catalog_all">All</string>
+    <string name="mod_catalog_loading">Loading mod catalog…</string>
+    <string name="mod_catalog_empty">No mods are listed in the catalog yet.</string>
+    <string name="mod_catalog_count">%1$d mods</string>
+    <string name="mod_catalog_offline_cache">Offline: showing %1$d cached mods</string>
+    <string name="mod_catalog_no_matches">No mods match your search.</string>
+    <string name="mod_catalog_error">Couldn\'t load the catalog: %1$s</string>
+    <string name="mod_catalog_error_generic">connection failed</string>
+    <string name="mod_catalog_retry_load">Retry</string>
+    <string name="mod_catalog_download">Download</string>
+    <string name="mod_catalog_retry">Retry</string>
+    <string name="mod_catalog_installed">Installed</string>
+    <string name="mod_catalog_installed_toast">Installed: %1$s</string>
+    <string name="mod_catalog_import_failed">Couldn\'t install the downloaded file: %1$s</string>
+    <string name="mod_catalog_unsupported">Unsupported format</string>
+    <string name="mod_catalog_unsupported_button">Unsupported</string>
+    <string name="mod_catalog_unavailable">Download link is not available</string>
+    <string name="mod_catalog_downloading">Downloading %1$d%%</string>
+    <string name="mod_catalog_download_starting">Download starting…</string>
+    <string name="mod_catalog_installing">Installing…</string>
+    <string name="mod_catalog_download_failed">Download failed</string>
+    <string name="mod_catalog_download_started">Downloading %1$s in the background</string>
+    <string name="mod_catalog_download_error">Could not start the download.</string>
 </resources>

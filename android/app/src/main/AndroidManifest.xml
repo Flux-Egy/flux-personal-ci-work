@@ -241,6 +241,13 @@
             android:theme="@style/Theme.GeneralsZHSettings"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
+        <!-- GeneralsX @feature Flux Build 27/12/2026 Remote mod catalog (read-only Firebase). -->
+        <activity
+            android:name=".ModCatalogActivity"
+            android:exported="false"
+            android:theme="@style/Theme.GeneralsZHSettings"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
         <!-- GeneralsX @feature Flux Build 03/11/2026 In-app editor for the game's command keys
              (writes a loose Data/INI/CommandMap.ini over the game's own). -->
         <activity
