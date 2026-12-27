@@ -438,14 +438,14 @@
     <string name="mods_import_done_title">모드를 가져왔습니다</string>
     <string name="mods_import_failed_message">아무것도 설치되지 않았습니다.\n\n%1$s</string>
     <string name="mods_import_failed_title">가져오기 실패</string>
-    <string name="mods_import_file">.BIG / .ZIP 가져오기</string>
+    <string name="mods_import_file">.BIG / .ZIP / .RAR 가져오기</string>
     <string name="mods_import_folder">폴더 가져오기</string>
     <string name="mods_import_later">나중에</string>
     <string name="mods_import_picker_missing">이 기기에는 호환되는 파일 선택기가 없습니다.</string>
     <string name="mods_import_title">모드 가져오기</string>
     <string name="mods_import_working_message">선택한 모드를 복사하고 검사하는 중입니다. 검사가 성공할 때까지 설치된 모드는 바뀌지 않습니다.</string>
     <string name="mods_import_working_title">모드 가져오는 중</string>
-    <string name="mods_library_empty">설치된 모드가 없습니다. 아래의 \'모드 가져오기\'를 눌러 게임 모드(.zip 또는 .big 패키지, …ZH나 .zh 이름의 아카이브)를 추가하세요. 단축키와 컨트롤 바 구성은 조작 및 터치 탭에서 설정합니다.</string>
+    <string name="mods_library_empty">설치된 모드가 없습니다. 아래의 \'모드 가져오기\'를 눌러 게임 모드(.zip/.rar 또는 .big 패키지, …ZH나 .zh 이름의 아카이브)를 추가하세요. 단축키와 컨트롤 바 구성은 조작 및 터치 탭에서 설정합니다.</string>
     <string name="mods_no_game_message">먼저 홈에서 게임 폴더를 선택하세요.</string>
     <string name="mods_no_game_title">게임 폴더 필요</string>
     <string name="mods_title">모드</string>
@@ -470,8 +470,8 @@
     <string name="mods_home_none">모드 없음</string>
     <string name="mods_home_enabled">켜진 모드: %1$d</string>
     <string name="mods_home_all_off">설치됨: %1$d개, 모두 꺼짐</string>
-    <string name="mods_import_zip_only">Mod는 .zip 파일 또는 폴더로만 가져올 수 있습니다. 안에 있는 .big 파일은 그대로 작동합니다.</string>
-    <string name="mods_import_unsupported">폴더, .big 파일(또는 …ZH나 .zh 이름의 아카이브) 또는 .zip 아카이브를 선택하세요.</string>
+    <string name="mods_import_zip_only">Mod는 .zip/.rar 파일 또는 폴더로만 가져올 수 있습니다. 안에 있는 .big 파일은 그대로 작동합니다.</string>
+    <string name="mods_import_unsupported">폴더, .big 파일(또는 …ZH나 .zh 이름의 아카이브) 또는 .zip/.rar 아카이브를 선택하세요.</string>
     <string name="mods_import_full_game">이것은 모드가 아니라 완전한 게임입니다: 게임 자체의 아카이브(INI, W3D, Textures)가 있습니다. 대신 홈에서 이 폴더를 게임 폴더로 선택하세요.</string>
     <string name="mods_import_no_big">.big 아카이브를 찾지 못했습니다. 이 화면의 모드는 .big 파일이 든 폴더입니다.</string>
     <string name="mods_card_ok">켜진 다른 모드와 함께 작동합니다</string>
@@ -646,7 +646,7 @@
     <string name="touch_editor_alpha_label">불투명도 %1$s %2$d%%</string>
     <string name="touch_editor_tap_button">버튼을 탭하세요</string>
     <string name="touch_editor_to_resize">크기 조절</string>
-<string name="setup_tools_hotkeys_title">단축키 및 모드 설정</string><string name="setup_tools_hotkeys_help">사용자 지정 단축키 .ini 파일, UI 패키지 또는 전체 .zip/.big 모드(예: Leikeze Hotkeys 또는 ControlBarPro)를 가져옵니다.</string><string name="setup_tools_import_hotkeys_btn">모드 / 단축키 가져오기</string><string name="setup_tools_restore_hotkeys_btn">기본 단축키 복원</string><string name="setup_mouse_mode_warning">⚠️ 경고: 실제 마우스나 키보드가 연결되어 있는 경우 이 옵션을 활성화하지 마십시오. 이 모드는 터치 전용입니다.</string>    <string name="mods_import_ini_hotkey">단일 INI 파일입니다. 단축키 및 컨트롤 바 패키지는 조작 및 터치 → 단축키 및 컨트롤 바에서 가져옵니다.</string>
+<string name="setup_tools_hotkeys_title">단축키 및 모드 설정</string><string name="setup_tools_hotkeys_help">사용자 지정 단축키 .ini 파일, UI 패키지 또는 전체 .zip/.rar/.big 모드(예: Leikeze Hotkeys 또는 ControlBarPro)를 가져옵니다.</string><string name="setup_tools_import_hotkeys_btn">모드 / 단축키 가져오기</string><string name="setup_tools_restore_hotkeys_btn">기본 단축키 복원</string><string name="setup_mouse_mode_warning">⚠️ 경고: 실제 마우스나 키보드가 연결되어 있는 경우 이 옵션을 활성화하지 마십시오. 이 모드는 터치 전용입니다.</string>    <string name="mods_import_ini_hotkey">단일 INI 파일입니다. 단축키 및 컨트롤 바 패키지는 조작 및 터치 → 단축키 및 컨트롤 바에서 가져옵니다.</string>
     <string name="setup_interface_hotkeys_ui_title">단축키 및 컨트롤 바</string>
     <string name="setup_interface_hotkeys_ui_help">유닛, 건물, 명령 키를 편집하거나 단축키 팩(.zip, .ini, .csf, .wnd 또는 …ZH나 .zh 이름의 아카이브) 또는 컨트롤 바(.zip, .big, …ZH 또는 .zh)를 가져옵니다. 복원은 교체된 모든 파일을 되돌립니다.</string>
     <string name="setup_interface_import_hotkeys_btn">단축키 패키지 가져오기 (.zip / .ini / .csf)</string>

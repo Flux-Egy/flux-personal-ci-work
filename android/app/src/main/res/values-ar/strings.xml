@@ -445,14 +445,14 @@
     <string name="mods_import_done_title">الـ Mod اتستورد</string>
     <string name="mods_import_failed_message">مفيش حاجة اتسطّبت.\n\n%1$s</string>
     <string name="mods_import_failed_title">الاستيراد فشل</string>
-    <string name="mods_import_file">استورد .BIG / .ZIP</string>
+    <string name="mods_import_file">استورد .BIG / .ZIP / .RAR</string>
     <string name="mods_import_folder">استورد مجلد</string>
     <string name="mods_import_later">بعدين</string>
     <string name="mods_import_picker_missing">مفيش برنامج مناسب لاختيار الملفات على الجهاز ده.</string>
     <string name="mods_import_title">استورد Mod</string>
     <string name="mods_import_working_message">بننسخ ونفحص الـ Mod اللي اخترته. الـ Mods المتسطّبة مش هتتغير غير لما الفحص ينجح.</string>
     <string name="mods_import_working_title">بنستورد الـ Mod</string>
-    <string name="mods_library_empty">مفيش Mods متسطّبة. دوس «استورد Mod» تحت عشان تضيف تعديلات كاملة للعبة (حزم .zip أو .big، أو أرشيفات اسمها …ZH أو .zh). الـ Hotkeys وأشكال الـ Control Bar بتتظبط من قسم التحكم واللمس.</string>
+    <string name="mods_library_empty">مفيش Mods متسطّبة. دوس «استورد Mod» تحت عشان تضيف تعديلات كاملة للعبة (حزم .zip أو .rar أو .big، أو أرشيفات اسمها …ZH أو .zh). الـ Hotkeys وأشكال الـ Control Bar بتتظبط من قسم التحكم واللمس.</string>
     <string name="mods_no_game_message">اختار مجلد اللعبة من الرئيسية قبل ما تدير الـ Mods.</string>
     <string name="mods_no_game_title">محتاجين مجلد اللعبة</string>
     <string name="mods_title">الـ Mods</string>
@@ -477,8 +477,9 @@
     <string name="mods_home_none">مفيش Mods</string>
     <string name="mods_home_enabled">الـ Mods المشغّلة: %1$d</string>
     <string name="mods_home_all_off">متسطّب: %1$d، وكلهم مقفولين</string>
-    <string name="mods_import_zip_only">الـ Mods بتتستورد كـ .zip أو مجلد بس. ملفات .big اللي جواهم بتشتغل عادي.</string>
-    <string name="mods_import_unsupported">اختار مجلد، أو ملف .big (أو أرشيف اسمه …ZH أو .zh)، أو أرشيف .zip.</string>
+    <string name="mods_import_zip_only">الـ Mods بتتستورد كـ .zip أو .rar أو مجلد بس. ملفات .big اللي جواهم بتشتغل عادي.</string>
+    <string name="mods_import_rar_encrypted">أرشيف الـ RAR ده محمي بكلمة سر. فك ضغطه على كمبيوتر واستورد الفولدر اللي طلع، أو استخدم أرشيف من غير حماية.</string>
+    <string name="mods_import_unsupported">اختار مجلد، أو ملف .big (أو أرشيف اسمه …ZH أو .zh)، أو أرشيف .zip أو .rar.</string>
     <string name="mods_import_full_game">دي لعبة كاملة مش Mod: فيها أرشيفات اللعبة نفسها (INI و W3D و Textures). اختار مجلدها كمجلد اللعبة من الرئيسية بدل كده.</string>
     <string name="mods_import_no_big">ملقيناش أي أرشيف .big. الـ Mod في الشاشة دي عبارة عن مجلد فيه ملفات .big.</string>
     <string name="mods_card_ok">شغال مع باقي الـ Mods المشغّلة</string>
@@ -656,7 +657,7 @@
     <string name="touch_editor_tap_button">دوس على زرار</string>
     <string name="touch_editor_to_resize">عشان تغيّر حجمه</string>
 <string name="setup_tools_hotkeys_title">ظبط الـ Mods والـ Hotkeys</string>
-    <string name="setup_tools_hotkeys_help">استورد ملفات .ini للـ Hotkeys، أو حزم واجهة، أو Mods كاملة .zip/.big (زي Leikeze Hotkeys أو ControlBarPro).</string>
+    <string name="setup_tools_hotkeys_help">استورد ملفات .ini للـ Hotkeys، أو حزم واجهة، أو Mods كاملة .zip/.rar/.big (زي Leikeze Hotkeys أو ControlBarPro).</string>
     <string name="setup_tools_import_hotkeys_btn">استورد Mod / Hotkeys</string>
     <string name="setup_tools_restore_hotkeys_btn">رجّع الـ Hotkeys الأصلية</string>
     <string name="setup_mouse_mode_warning">⚠️ تحذير: متشغّلش الخيار ده لو فيه ماوس أو كيبورد حقيقي متوصّل. الوضع ده للمس بس عشان الأوامر متتلخبطش.</string>

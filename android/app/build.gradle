@@ -168,12 +168,15 @@ dependencies {
     // GeneralsX @feature Flux Build 23/10/2026 Navigation drawer (DrawerLayout) used by Setup.
     implementation 'androidx.drawerlayout:drawerlayout:1.2.0'
 
+    // GeneralsX @feature Flux Build 27/12/2026 Pure-Java RAR4/RAR5 extraction, including
+    // RAR 5.0-7.x compression. JitPack-free single JAR from Maven Central; Apache-2.0.
+    implementation 'io.github.realburst:unrar5j:v3.0.1'
     // GeneralsX @bugfix Android port 11/07/2026 explicit dependency for
     // WindowInsetsCompat (InsetUtil.java) -- pulled in transitively by
     // Material already, but declared directly since we call its APIs.
     implementation 'androidx.core:core:1.13.1'
-    // GeneralsX @tweak Flux Build 08/11/2026 RAR and TAR map imports removed with their
-    // libraries; maps are imported as .map or .zip only.
+    // GeneralsX @tweak Flux Build 08/11/2026 TAR map imports removed with their
+    // library; maps are imported as .map or .zip only. Mod archives support ZIP and RAR.
 }
 
 // GeneralsX @feature Flux Build 10/11/2026 Stage the bundled HUD packs: every file in references/hud/ must

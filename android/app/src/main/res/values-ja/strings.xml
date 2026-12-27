@@ -410,14 +410,14 @@
     <string name="mods_import_done_title">Mod をインポートしました</string>
     <string name="mods_import_failed_message">何もインストールされませんでした。\n\n%1$s</string>
     <string name="mods_import_failed_title">インポートに失敗しました</string>
-    <string name="mods_import_file">.BIG / .ZIP をインポート</string>
+    <string name="mods_import_file">.BIG / .ZIP / .RAR をインポート</string>
     <string name="mods_import_folder">フォルダをインポート</string>
     <string name="mods_import_later">後で</string>
     <string name="mods_import_picker_missing">この端末では互換性のあるファイルピッカーが利用できません。</string>
     <string name="mods_import_title">Mod をインポート</string>
     <string name="mods_import_working_message">選択した Mod をコピーして検証しています。検証に成功するまでインストール済み Mod は変更されません。</string>
     <string name="mods_import_working_title">Mod をインポート中</string>
-    <string name="mods_library_empty">インストールされている Mod はありません。下の「Mod をインポート」をタップして、ゲーム全体の改変データ（.zip / .big パッケージ、または …ZH や .zh で終わるアーカイブ）を追加してください。ホットキーとコントロールバーのスキームは「操作とタッチ」タブで設定します。</string>
+    <string name="mods_library_empty">インストールされている Mod はありません。下の「Mod をインポート」をタップして、ゲーム全体の改変データ（.zip/.rar / .big パッケージ、または …ZH や .zh で終わるアーカイブ）を追加してください。ホットキーとコントロールバーのスキームは「操作とタッチ」タブで設定します。</string>
     <string name="mods_no_game_message">Mod を管理する前に、「ホーム」でゲームフォルダを選択してください。</string>
     <string name="mods_no_game_title">ゲームフォルダが必要です</string>
     <string name="mods_title">Mod</string>
@@ -442,8 +442,8 @@
     <string name="mods_home_none">Mod なし</string>
     <string name="mods_home_enabled">有効な Mod: %1$d</string>
     <string name="mods_home_all_off">インストール済み: %1$d（すべてオフ）</string>
-    <string name="mods_import_zip_only">Mod のインポートは .zip ファイルまたはフォルダのみに対応しています。その中に入っている .big ファイルはそのまま動作します。</string>
-    <string name="mods_import_unsupported">フォルダ、.big ファイル（または …ZH もしくは .zh のアーカイブ）、または .zip アーカイブを選択してください。</string>
+    <string name="mods_import_zip_only">Mod のインポートは .zip/.rar ファイルまたはフォルダのみに対応しています。その中に入っている .big ファイルはそのまま動作します。</string>
+    <string name="mods_import_unsupported">フォルダ、.big ファイル（または …ZH もしくは .zh のアーカイブ）、または .zip/.rar アーカイブを選択してください。</string>
     <string name="mods_import_full_game">これは Mod ではなくゲーム本体です（ゲーム固有のアーカイブ INI、W3D、Textures が含まれています）。代わりに「ホーム」でゲームフォルダとしてこのフォルダを選択してください。</string>
     <string name="mods_import_no_big">.big アーカイブが見つかりませんでした。この画面での Mod は .big ファイルを含むフォルダである必要があります。</string>
     <string name="mods_card_ok">オンになっている他の Mod と併用可能</string>
@@ -615,7 +615,7 @@
     <string name="touch_editor_tap_button">ボタンをタップ</string>
     <string name="touch_editor_to_resize">してサイズ変更</string>
     <string name="setup_tools_hotkeys_title">MOD・ホットキー設定</string>
-    <string name="setup_tools_hotkeys_help">カスタムホットキーの .ini ファイル、UI パッケージ、または .zip/.big 形式のMOD（Leikeze Hotkeys や ControlBarPro など）をインポートします。</string>
+    <string name="setup_tools_hotkeys_help">カスタムホットキーの .ini ファイル、UI パッケージ、または .zip/.rar/.big 形式のMOD（Leikeze Hotkeys や ControlBarPro など）をインポートします。</string>
     <string name="setup_tools_import_hotkeys_btn">MOD / ホットキーをインポート</string>
     <string name="setup_tools_restore_hotkeys_btn">デフォルトのホットキーに戻す</string>
     <string name="setup_mouse_mode_warning">⚠️ 警告: 物理マウスやキーボードを接続している場合は、このオプションを有効にしないでください。入力の競合を防ぐため、このモードはタッチ操作専用です。</string>

@@ -90,7 +90,7 @@ final class RemoteMod {
         if (candidate.isEmpty()) candidate = name + ".zip";
         String displayName = safeFileName(candidate);
         if (displayName.isEmpty()) displayName = "mod-" + Math.abs(id.hashCode()) + ".zip";
-        boolean supported = displayName.toLowerCase(Locale.ROOT).endsWith(".zip");
+        boolean supported = isSupportedArchiveName(displayName);
         boolean canDownload = supported && !downloadUrl.isEmpty();
 
         return new RemoteMod(id, name, category, creator, description, downloadUrl, file,
@@ -120,9 +120,16 @@ final class RemoteMod {
         return normalizeInstallKey(displayFileName);
     }
 
+    // GeneralsX @feature Flux Build 27/12/2026 RAR archives are supported alongside ZIP.
+    static boolean isSupportedArchiveName(String name) {
+        String lower = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+        return lower.endsWith(".zip") || lower.endsWith(".rar");
+    }
+
     static String normalizeInstallKey(String value) {
         String s = value == null ? "" : value.trim();
-        if (s.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+        String lower = s.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".zip") || lower.endsWith(".rar")) {
             s = s.substring(0, s.length() - 4);
         }
         s = s.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ");

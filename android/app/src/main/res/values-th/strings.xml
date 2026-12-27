@@ -410,14 +410,14 @@
     <string name="mods_import_done_title">นำเข้าม็อดแล้ว</string>
     <string name="mods_import_failed_message">ไม่มีไฟล์ใดถูกติดตั้ง\n\n%1$s</string>
     <string name="mods_import_failed_title">นำเข้าไม่สำเร็จ</string>
-    <string name="mods_import_file">นำเข้า .BIG / .ZIP</string>
+    <string name="mods_import_file">นำเข้า .BIG / .ZIP / .RAR</string>
     <string name="mods_import_folder">นำเข้าโฟลเดอร์</string>
     <string name="mods_import_later">ภายหลัง</string>
     <string name="mods_import_picker_missing">ไม่พบตัวเลือกไฟล์ที่เข้ากันได้บนอุปกรณ์นี้</string>
     <string name="mods_import_title">นำเข้าม็อด</string>
     <string name="mods_import_working_message">กำลังคัดลอกและตรวจสอบม็อดที่เลือก ม็อดที่ติดตั้งไว้จะไม่ถูกแก้ไขจนกว่าการตรวจสอบจะสำเร็จ</string>
     <string name="mods_import_working_title">กำลังนำเข้าม็อด</string>
-    <string name="mods_library_empty">ยังไม่มีม็อดที่ติดตั้ง แตะ “นำเข้าม็อด” ด้านล่างเพื่อเพิ่มม็อดตัวเกมเต็มรูปแบบ (แพ็กเกจ .zip หรือ .big หรือไฟล์ที่ลงท้ายด้วย …ZH หรือ .zh) ส่วนปุ่มลัดและรูปแบบแถบควบคุมสามารถตั้งค่าได้ในแท็บการควบคุมและการสัมผัส</string>
+    <string name="mods_library_empty">ยังไม่มีม็อดที่ติดตั้ง แตะ “นำเข้าม็อด” ด้านล่างเพื่อเพิ่มม็อดตัวเกมเต็มรูปแบบ (แพ็กเกจ .zip/.rar หรือ .big หรือไฟล์ที่ลงท้ายด้วย …ZH หรือ .zh) ส่วนปุ่มลัดและรูปแบบแถบควบคุมสามารถตั้งค่าได้ในแท็บการควบคุมและการสัมผัส</string>
     <string name="mods_no_game_message">โปรดเลือกโฟลเดอร์เกมในหน้าแรกก่อนจัดการม็อด</string>
     <string name="mods_no_game_title">ต้องเลือกโฟลเดอร์เกมก่อน</string>
     <string name="mods_title">ม็อด</string>
@@ -442,8 +442,8 @@
     <string name="mods_home_none">ไม่มีม็อด</string>
     <string name="mods_home_enabled">ม็อดที่เปิดใช้: %1$d</string>
     <string name="mods_home_all_off">ติดตั้งแล้ว: %1$d, ปิดใช้งานทั้งหมด</string>
-    <string name="mods_import_zip_only">สามารถนำเข้าม็อดได้เฉพาะไฟล์ .zip หรือโฟลเดอร์เท่านั้น ไฟล์ .big ที่อยู่ข้างในจะยังคงใช้งานได้ตามปกติ</string>
-    <string name="mods_import_unsupported">โปรดเลือกโฟลเดอร์ ไฟล์ .big (หรือไฟล์เก็บถาวรที่ลงท้ายด้วย …ZH หรือ .zh) หรือไฟล์เก็บถาวร .zip</string>
+    <string name="mods_import_zip_only">สามารถนำเข้าม็อดได้เฉพาะไฟล์ .zip/.rar หรือโฟลเดอร์เท่านั้น ไฟล์ .big ที่อยู่ข้างในจะยังคงใช้งานได้ตามปกติ</string>
+    <string name="mods_import_unsupported">โปรดเลือกโฟลเดอร์ ไฟล์ .big (หรือไฟล์เก็บถาวรที่ลงท้ายด้วย …ZH หรือ .zh) หรือไฟล์เก็บถาวร .zip/.rar</string>
     <string name="mods_import_full_game">นี่คือตัวเกมฉบับเต็ม ไม่ใช่ม็อด: มีไฟล์เก็บถาวรหลักของตัวเกมอยู่ (INI, W3D, Textures) ให้เลือกโฟลเดอร์นี้เป็นโฟลเดอร์เกมในหน้าแรกแทน</string>
     <string name="mods_import_no_big">ไม่พบไฟล์เก็บถาวร .big ม็อดสำหรับหน้านี้ต้องเป็นโฟลเดอร์ที่มีไฟล์ .big</string>
     <string name="mods_card_ok">ใช้งานร่วมกับม็อดอื่นที่เปิดอยู่ได้</string>
@@ -615,7 +615,7 @@
     <string name="touch_editor_tap_button">แตะปุ่ม</string>
     <string name="touch_editor_to_resize">เพื่อปรับขนาด</string>
     <string name="setup_tools_hotkeys_title">การตั้งค่าม็อดและปุ่มลัด</string>
-    <string name="setup_tools_hotkeys_help">นำเข้าไฟล์ปุ่มลัด .ini แพ็กเกจ UI หรือม็อดเต็มรูปแบบ .zip/.big (เช่น Leikeze Hotkeys หรือ ControlBarPro)</string>
+    <string name="setup_tools_hotkeys_help">นำเข้าไฟล์ปุ่มลัด .ini แพ็กเกจ UI หรือม็อดเต็มรูปแบบ .zip/.rar/.big (เช่น Leikeze Hotkeys หรือ ControlBarPro)</string>
     <string name="setup_tools_import_hotkeys_btn">นำเข้าม็อด / ปุ่มลัด</string>
     <string name="setup_tools_restore_hotkeys_btn">คืนค่าปุ่มลัดเริ่มต้น</string>
     <string name="setup_mouse_mode_warning">⚠️ คำเตือน: ห้ามเปิดใช้ตัวเลือกนี้หากคุณเชื่อมต่อเมาส์หรือคีย์บอร์ดจริงอยู่ โหมดนี้สำหรับหน้าจอสัมผัสเท่านั้นเพื่อป้องกันการรับคำสั่งชนกัน</string>

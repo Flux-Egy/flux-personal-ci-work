@@ -438,14 +438,14 @@
     <string name="mods_import_done_title">Mod zaimportowany</string>
     <string name="mods_import_failed_message">Nic nie zostało zainstalowane.\n\n%1$s</string>
     <string name="mods_import_failed_title">Import nieudany</string>
-    <string name="mods_import_file">Importuj .BIG / .ZIP</string>
+    <string name="mods_import_file">Importuj .BIG / .ZIP / .RAR</string>
     <string name="mods_import_folder">Importuj folder</string>
     <string name="mods_import_later">Później</string>
     <string name="mods_import_picker_missing">Na tym urządzeniu nie ma zgodnego wyboru plików.</string>
     <string name="mods_import_title">Importuj mod</string>
     <string name="mods_import_working_message">Wybrany mod jest kopiowany i sprawdzany. Zainstalowane mody nie zmieniają się, dopóki sprawdzenie się nie powiedzie.</string>
     <string name="mods_import_working_title">Importowanie moda</string>
-    <string name="mods_library_empty">Brak zainstalowanych modów. Stuknij „Importuj mod” poniżej, aby dodać pełne modyfikacje gry (paczki .zip lub .big albo archiwa o nazwie …ZH lub .zh). Skróty klawiszowe i paski sterowania ustawisz w karcie Sterowanie i dotyk.</string>
+    <string name="mods_library_empty">Brak zainstalowanych modów. Stuknij „Importuj mod” poniżej, aby dodać pełne modyfikacje gry (paczki .zip/.rar lub .big albo archiwa o nazwie …ZH lub .zh). Skróty klawiszowe i paski sterowania ustawisz w karcie Sterowanie i dotyk.</string>
     <string name="mods_no_game_message">Najpierw wybierz folder gry na stronie głównej.</string>
     <string name="mods_no_game_title">Potrzebny folder gry</string>
     <string name="mods_title">Mody</string>
@@ -470,8 +470,8 @@
     <string name="mods_home_none">Bez modów</string>
     <string name="mods_home_enabled">Włączone mody: %1$d</string>
     <string name="mods_home_all_off">Zainstalowano: %1$d, wszystkie wyłączone</string>
-    <string name="mods_import_zip_only">Mody są importowane tylko jako plik .zip lub folder. Pliki .big w nich nadal działają.</string>
-    <string name="mods_import_unsupported">Wybierz folder, plik .big (lub archiwum o nazwie …ZH lub .zh) albo archiwum .zip.</string>
+    <string name="mods_import_zip_only">Mody są importowane tylko jako plik .zip/.rar lub folder. Pliki .big w nich nadal działają.</string>
+    <string name="mods_import_unsupported">Wybierz folder, plik .big (lub archiwum o nazwie …ZH lub .zh) albo archiwum .zip/.rar.</string>
     <string name="mods_import_full_game">To cała gra, a nie mod: ma własne archiwa gry (INI, W3D, Textures). Wybierz jej folder jako folder gry na stronie głównej.</string>
     <string name="mods_import_no_big">Nie znaleziono żadnego archiwum .big. Mod dla tego ekranu to folder z plikami .big.</string>
     <string name="mods_card_ok">Działa z pozostałymi włączonymi modami</string>
@@ -646,7 +646,7 @@
     <string name="touch_editor_alpha_label">Krycie %1$s %2$d%%</string>
     <string name="touch_editor_tap_button">Dotknij przycisku</string>
     <string name="touch_editor_to_resize">aby zmienić rozmiar</string>
-<string name="setup_tools_hotkeys_title">Konfiguracja skrótów i modów</string><string name="setup_tools_hotkeys_help">Importuj pliki .ini ze skrótami klawiszowymi, pakiety interfejsu lub pełne mody .zip/.big (np. Leikeze Hotkeys lub ControlBarPro).</string><string name="setup_tools_import_hotkeys_btn">Importuj mod / skróty</string><string name="setup_tools_restore_hotkeys_btn">Przywróć domyślne skróty</string><string name="setup_mouse_mode_warning">⚠️ Ostrzeżenie: NIE włączaj tej opcji, jeśli masz podłączoną fizyczną mysz lub klawiaturę. Ten tryb jest przeznaczony tylko do dotyku.</string>    <string name="mods_import_ini_hotkey">To pojedynczy plik INI. Paczki skrótów i pasków sterowania importuje się w Sterowanie i dotyk → Skróty klawiszowe i pasek sterowania.</string>
+<string name="setup_tools_hotkeys_title">Konfiguracja skrótów i modów</string><string name="setup_tools_hotkeys_help">Importuj pliki .ini ze skrótami klawiszowymi, pakiety interfejsu lub pełne mody .zip/.rar/.big (np. Leikeze Hotkeys lub ControlBarPro).</string><string name="setup_tools_import_hotkeys_btn">Importuj mod / skróty</string><string name="setup_tools_restore_hotkeys_btn">Przywróć domyślne skróty</string><string name="setup_mouse_mode_warning">⚠️ Ostrzeżenie: NIE włączaj tej opcji, jeśli masz podłączoną fizyczną mysz lub klawiaturę. Ten tryb jest przeznaczony tylko do dotyku.</string>    <string name="mods_import_ini_hotkey">To pojedynczy plik INI. Paczki skrótów i pasków sterowania importuje się w Sterowanie i dotyk → Skróty klawiszowe i pasek sterowania.</string>
     <string name="setup_interface_hotkeys_ui_title">Skróty klawiszowe i pasek sterowania</string>
     <string name="setup_interface_hotkeys_ui_help">Edytuj klawisze jednostek, budynków i rozkazów albo zaimportuj pakiet skrótów (.zip, .ini, .csf, .wnd lub archiwum o nazwie …ZH lub .zh) lub pasek sterowania (.zip, .big, …ZH lub .zh). Przywróć przywraca wszystkie zastąpione pliki.</string>
     <string name="setup_interface_import_hotkeys_btn">Importuj paczkę skrótów (.zip / .ini / .csf)</string>

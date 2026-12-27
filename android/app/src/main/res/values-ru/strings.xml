@@ -440,14 +440,14 @@
     <string name="mods_import_done_title">Мод импортирован</string>
     <string name="mods_import_failed_message">Ничего не установлено.\n\n%1$s</string>
     <string name="mods_import_failed_title">Импорт не удался</string>
-    <string name="mods_import_file">Импорт .BIG / .ZIP</string>
+    <string name="mods_import_file">Импорт .BIG / .ZIP / .RAR</string>
     <string name="mods_import_folder">Импорт папки</string>
     <string name="mods_import_later">Позже</string>
     <string name="mods_import_picker_missing">На устройстве нет подходящего выбора файлов.</string>
     <string name="mods_import_title">Импорт мода</string>
     <string name="mods_import_working_message">Выбранный мод копируется и проверяется. Установленные моды не меняются, пока проверка не пройдёт.</string>
     <string name="mods_import_working_title">Импорт мода</string>
-    <string name="mods_library_empty">Моды не установлены. Нажмите «Импорт мода» ниже, чтобы добавить полноценные модификации (.zip, .big или архивы с именем …ZH или .zh). Горячие клавиши и схемы панели управления настраиваются на вкладке «Управление и касания».</string>
+    <string name="mods_library_empty">Моды не установлены. Нажмите «Импорт мода» ниже, чтобы добавить полноценные модификации (.zip/.rar, .big или архивы с именем …ZH или .zh). Горячие клавиши и схемы панели управления настраиваются на вкладке «Управление и касания».</string>
     <string name="mods_no_game_message">Сначала выберите папку игры на главной.</string>
     <string name="mods_no_game_title">Нужна папка игры</string>
     <string name="mods_title">Моды</string>
@@ -472,8 +472,8 @@
     <string name="mods_home_none">Без модов</string>
     <string name="mods_home_enabled">Включено модов: %1$d</string>
     <string name="mods_home_all_off">Установлено модов: %1$d, все выключены</string>
-    <string name="mods_import_zip_only">Моды импортируются только как файл .zip или папка. Файлы .big внутри них работают как раньше.</string>
-    <string name="mods_import_unsupported">Выберите папку, файл .big (или архив с именем …ZH или .zh) или архив .zip.</string>
+    <string name="mods_import_zip_only">Моды импортируются только как файл .zip/.rar или папка. Файлы .big внутри них работают как раньше.</string>
+    <string name="mods_import_unsupported">Выберите папку, файл .big (или архив с именем …ZH или .zh) или архив .zip/.rar.</string>
     <string name="mods_import_full_game">Это целая игра, а не мод: в ней собственные архивы игры (INI, W3D, Textures). Выберите её папку как папку игры на главной.</string>
     <string name="mods_import_no_big">Не найден ни один архив .big. Мод для этого экрана — папка с файлами .big.</string>
     <string name="mods_card_ok">Совместим с остальными включёнными модами</string>
@@ -648,7 +648,7 @@
     <string name="touch_editor_alpha_label">Прозрачность %1$s %2$d%%</string>
     <string name="touch_editor_tap_button">Нажмите кнопку</string>
     <string name="touch_editor_to_resize">чтобы изменить размер</string>
-<string name="setup_tools_hotkeys_title">Конфигурация клавиш и модов</string><string name="setup_tools_hotkeys_help">Импорт файлов горячих клавиш .ini, пакетов интерфейса или полных модов .zip/.big (например, Leikeze Hotkeys или ControlBarPro).</string><string name="setup_tools_import_hotkeys_btn">Импортировать мод / клавиши</string><string name="setup_tools_restore_hotkeys_btn">Сбросить на стандартные клавиши</string><string name="setup_mouse_mode_warning">⚠️ Внимание: НЕ включайте эту опцию, если подключена физическая мышь или клавиатура. Этот режим предназначен ТОЛЬКО для сенсорного управления.</string>    <string name="mods_import_ini_hotkey">Это отдельный INI-файл. Наборы горячих клавиш и панели управления импортируются в разделе «Управление и касания» → «Горячие клавиши и панель управления».</string>
+<string name="setup_tools_hotkeys_title">Конфигурация клавиш и модов</string><string name="setup_tools_hotkeys_help">Импорт файлов горячих клавиш .ini, пакетов интерфейса или полных модов .zip/.rar/.big (например, Leikeze Hotkeys или ControlBarPro).</string><string name="setup_tools_import_hotkeys_btn">Импортировать мод / клавиши</string><string name="setup_tools_restore_hotkeys_btn">Сбросить на стандартные клавиши</string><string name="setup_mouse_mode_warning">⚠️ Внимание: НЕ включайте эту опцию, если подключена физическая мышь или клавиатура. Этот режим предназначен ТОЛЬКО для сенсорного управления.</string>    <string name="mods_import_ini_hotkey">Это отдельный INI-файл. Наборы горячих клавиш и панели управления импортируются в разделе «Управление и касания» → «Горячие клавиши и панель управления».</string>
     <string name="setup_interface_hotkeys_ui_title">Горячие клавиши и панель управления</string>
     <string name="setup_interface_hotkeys_ui_help">Изменяйте клавиши юнитов, зданий и команд или импортируйте пакет горячих клавиш (.zip, .ini, .csf, .wnd или архив с именем …ZH или .zh) или панель управления (.zip, .big, …ZH или .zh). «Восстановить» возвращает все заменённые файлы.</string>
     <string name="setup_interface_import_hotkeys_btn">Импорт набора клавиш (.zip / .ini / .csf)</string>

@@ -438,14 +438,14 @@
     <string name="mods_import_done_title">Mod importovany</string>
     <string name="mods_import_failed_message">Ničto ne jest ustanovjeno.\n\n%1$s</string>
     <string name="mods_import_failed_title">Import ne udal se</string>
-    <string name="mods_import_file">Importovati .BIG / .ZIP</string>
+    <string name="mods_import_file">Importovati .BIG / .ZIP / .RAR</string>
     <string name="mods_import_folder">Import papky</string>
     <string name="mods_import_later">Pozdněje</string>
     <string name="mods_import_picker_missing">Na tom ustrojstvu ne jest podhodečego izbora fajlov.</string>
     <string name="mods_import_title">Import moda</string>
     <string name="mods_import_working_message">Izbrany mod se kopiruje i prověrjaje. Ustanovjene mody ne měnjajut se, dokolě prověrka ne uspěje.</string>
     <string name="mods_import_working_title">Importovanje moda</string>
-    <string name="mods_library_empty">Nema ustanovjenyh modov. Tisnite «Importovati mod» niže, da byste dodali polne modifikacije igry (pakety .zip ili .big, ili arhivy s imenom …ZH ili .zh). Bystre klavišy i paneli upravjenja nastavjajut se v kartě Upravjenje i dotyk.</string>
+    <string name="mods_library_empty">Nema ustanovjenyh modov. Tisnite «Importovati mod» niže, da byste dodali polne modifikacije igry (pakety .zip/.rar ili .big, ili arhivy s imenom …ZH ili .zh). Bystre klavišy i paneli upravjenja nastavjajut se v kartě Upravjenje i dotyk.</string>
     <string name="mods_no_game_message">Najprvo izberite papku igry na glavnoj stranici.</string>
     <string name="mods_no_game_title">Trěbna papka igry</string>
     <string name="mods_title">Mody</string>
@@ -470,8 +470,8 @@
     <string name="mods_home_none">Bez modov</string>
     <string name="mods_home_enabled">Vključene mody: %1$d</string>
     <string name="mods_home_all_off">Instalovano modov: %1$d, vse vyključene</string>
-    <string name="mods_import_zip_only">Mody se importujut samo kako fajl .zip ili papka. Fajly .big v njih rabotajut dale.</string>
-    <string name="mods_import_unsupported">Izberite papku, datoteku .big (ili arhiv s imenom …ZH ili .zh) ili arhiv .zip.</string>
+    <string name="mods_import_zip_only">Mody se importujut samo kako fajl .zip/.rar ili papka. Fajly .big v njih rabotajut dale.</string>
+    <string name="mods_import_unsupported">Izberite papku, datoteku .big (ili arhiv s imenom …ZH ili .zh) ili arhiv .zip/.rar.</string>
     <string name="mods_import_full_game">To jest cěla igra, ne mod: ona imaje svoje arhivy igry (INI, W3D, Textures). Izberite jej papku kako papku igry na glavnoj stranici.</string>
     <string name="mods_import_no_big">Ne jest najdeny nijedin arhiv .big. Mod za toj ekran jest papka s fajlami .big.</string>
     <string name="mods_card_ok">Rabotaje s drugymi vključenymi modami</string>
@@ -646,7 +646,7 @@
     <string name="touch_editor_alpha_label">%1$s Alpha %2$d%%</string>
     <string name="touch_editor_tap_button">Tap button</string>
     <string name="touch_editor_to_resize">to resize</string>
-<string name="setup_tools_hotkeys_title">Konfiguracija klaviš i modov</string><string name="setup_tools_hotkeys_help">Importirajte .ini fajly klavišur, pakety interfejsa ili polne .zip/.big mody (naprimer Leikeze Hotkeys ili ControlBarPro).</string><string name="setup_tools_import_hotkeys_btn">Import mod / klaviše</string><string name="setup_tools_restore_hotkeys_btn">Vratiti standardne klaviše</string><string name="setup_mouse_mode_warning">⚠️ Vnimanje: NE vključajte toj izbor, ako imate priključenu fizičnu myš ili klaviaturu. Toj režim jest samo za dotyk.</string>    <string name="mods_import_ini_hotkey">To jest jedin INI-fajl. Pakety bystryh klaviš i panelij upravjenja se importujut v Upravjenje i dotyk → Bystre klavišy i panel upravjenja.</string>
+<string name="setup_tools_hotkeys_title">Konfiguracija klaviš i modov</string><string name="setup_tools_hotkeys_help">Importirajte .ini fajly klavišur, pakety interfejsa ili polne .zip/.rar/.big mody (naprimer Leikeze Hotkeys ili ControlBarPro).</string><string name="setup_tools_import_hotkeys_btn">Import mod / klaviše</string><string name="setup_tools_restore_hotkeys_btn">Vratiti standardne klaviše</string><string name="setup_mouse_mode_warning">⚠️ Vnimanje: NE vključajte toj izbor, ako imate priključenu fizičnu myš ili klaviaturu. Toj režim jest samo za dotyk.</string>    <string name="mods_import_ini_hotkey">To jest jedin INI-fajl. Pakety bystryh klaviš i panelij upravjenja se importujut v Upravjenje i dotyk → Bystre klavišy i panel upravjenja.</string>
     <string name="setup_interface_hotkeys_ui_title">Bystre klavišy i panel upravjenja</string>
     <string name="setup_interface_hotkeys_ui_help">Izměnjajte klaviše jedinic, zgrad i komand ili importujte paket hotkejev (.zip, .ini, .csf, .wnd ili arhiv s imenom …ZH ili .zh) ili kontrolnu panel (.zip, .big, …ZH ili .zh). Vosstanoviti vråćaje vse zaměnjene datoteky.</string>
     <string name="setup_interface_import_hotkeys_btn">Importovati paket klaviš (.zip / .ini / .csf)</string>

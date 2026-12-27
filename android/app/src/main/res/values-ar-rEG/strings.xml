@@ -413,7 +413,7 @@
     <string name="mods_import_done_title">المود اتستورد</string>
     <string name="mods_import_failed_message">ماتسطّبش حاجة.\n\n%1$s</string>
     <string name="mods_import_failed_title">الاستيراد فشل</string>
-    <string name="mods_import_file">استورد .BIG / .ZIP</string>
+    <string name="mods_import_file">استورد .BIG / .ZIP / .RAR</string>
     <string name="mods_import_folder">استورد فولدر</string>
     <string name="mods_import_later">بعدين</string>
     <string name="mods_import_picker_missing">مفيش أداة اختيار ملفات مناسبة على الجهاز ده.</string>
@@ -444,7 +444,8 @@
     <string name="mods_home_none">مفيش مودات</string>
     <string name="mods_home_enabled">المودات الشغالة: %1$d</string>
     <string name="mods_home_all_off">متسطّب: %1$d، كلهم مقفولين</string>
-    <string name="mods_import_unsupported">اختار فولدر، أو ملف .big (أو أرشيف اسمه …ZH أو .zh)، أو أرشيف .zip.</string>
+    <string name="mods_import_rar_encrypted">أرشيف الـ RAR ده محمي بكلمة سر. فك ضغطه على كمبيوتر واستورد الفولدر اللي طلع، أو استخدم أرشيف من غير حماية.</string>
+    <string name="mods_import_unsupported">اختار فولدر، أو ملف .big (أو أرشيف اسمه …ZH أو .zh)، أو أرشيف .zip أو .rar.</string>
     <string name="mods_import_full_game">دي لعبة كاملة، مش مود: فيها أرشيفات اللعبة نفسها (INI وW3D وTextures). اختار فولدرها كفولدر اللعبة من الرئيسية بدل كده.</string>
     <string name="mods_import_no_big">مالقيناش أي أرشيف .big. المود في الشاشة دي عبارة عن فولدر فيه ملفات .big.</string>
     <string name="mods_card_ok">شغال مع المودات التانية الشغالة</string>
@@ -614,7 +615,7 @@
     <string name="touch_editor_tap_button">دوس على زرار</string>
     <string name="touch_editor_to_resize">عشان تغيّر حجمه</string>
     <string name="setup_tools_hotkeys_title">إعدادات المودات والـ Hotkeys</string>
-    <string name="setup_tools_hotkeys_help">استورد ملفات .ini للـ hotkeys، أو باكدجات واجهة، أو مودات كاملة .zip/.big (زي Leikeze Hotkeys أو ControlBarPro).</string>
+    <string name="setup_tools_hotkeys_help">استورد ملفات .ini للـ hotkeys، أو باكدجات واجهة، أو مودات كاملة .zip/.rar/.big (زي Leikeze Hotkeys أو ControlBarPro).</string>
     <string name="setup_tools_import_hotkeys_btn">استورد مود / Hotkeys</string>
     <string name="setup_tools_restore_hotkeys_btn">رجّع الـ Hotkeys الافتراضية</string>
     <string name="setup_mouse_mode_warning">⚠️ تحذير: ماتشغّلش الاختيار ده لو عندك ماوس أو كيبورد حقيقي متوصل. الوضع ده للّمس بس عشان مايحصلش تعارض.</string>
@@ -1103,7 +1104,7 @@
     <string name="setup_res_scaling_gsr">GSR %1$s×</string>
     <string name="setup_res_scaling_bilinear">bilinear %1$s×</string>
     <string name="setup_res_scaling_over2">bilinear %1$s× (دقة أعلى هتبقى أوضح)</string>
-    <string name="mods_import_zip_only">الـ Mods بتتستورد كـ .zip أو مجلد بس. ملفات .big اللي جواهم بتشتغل عادي.</string>
+    <string name="mods_import_zip_only">الـ Mods بتتستورد كـ .zip أو .rar أو مجلد بس. ملفات .big اللي جواهم بتشتغل عادي.</string>
     <string name="setup_button_import_map">استورد خريطة (.map أو .zip)</string>
     <string name="setup_toast_pick_archive">اختار ملف .map أو أرشيف .zip</string>
     <string name="setup_tools_import_map_desc">انسخ ملف .map أو .zip أو أكتر لمجلد Maps بتاع اللعبة (تقدر تختار كذا ملف مرة واحدة). لحد 2000 خريطة و 1.5 GB لكل ZIP.</string>

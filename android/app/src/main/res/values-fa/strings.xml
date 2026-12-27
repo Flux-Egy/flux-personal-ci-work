@@ -438,14 +438,14 @@
     <string name="mods_import_done_title">ماد وارد شد</string>
     <string name="mods_import_failed_message">چیزی نصب نشد.\n\n%1$s</string>
     <string name="mods_import_failed_title">وارد کردن ناموفق بود</string>
-    <string name="mods_import_file">وارد کردن ‎.BIG / .ZIP</string>
+    <string name="mods_import_file">وارد کردن ‎.BIG / .ZIP / .RAR</string>
     <string name="mods_import_folder">وارد کردن پوشه</string>
     <string name="mods_import_later">بعداً</string>
     <string name="mods_import_picker_missing">انتخابگر فایل سازگاری روی این دستگاه نیست.</string>
     <string name="mods_import_title">وارد کردن ماد</string>
     <string name="mods_import_working_message">ماد انتخاب‌شده کپی و بررسی می‌شود. تا بررسی موفق نشود، مادهای نصب‌شده تغییر نمی‌کنند.</string>
     <string name="mods_import_working_title">در حال وارد کردن ماد</string>
-    <string name="mods_library_empty">هیچ مادی نصب نشده است. برای افزودن ماد کامل بازی (بسته‌های ‎.zip یا ‎.big یا آرشیوهایی با نام …ZH یا .zh) روی «وارد کردن ماد» در پایین بزنید. کلیدهای میان‌بر و نوارهای فرمان در زبانه کنترل و لمس تنظیم می‌شوند.</string>
+    <string name="mods_library_empty">هیچ مادی نصب نشده است. برای افزودن ماد کامل بازی (بسته‌های ‎.zip/.rar یا ‎.big یا آرشیوهایی با نام …ZH یا .zh) روی «وارد کردن ماد» در پایین بزنید. کلیدهای میان‌بر و نوارهای فرمان در زبانه کنترل و لمس تنظیم می‌شوند.</string>
     <string name="mods_no_game_message">ابتدا در صفحه اصلی پوشه بازی را انتخاب کنید.</string>
     <string name="mods_no_game_title">پوشه بازی لازم است</string>
     <string name="mods_title">مادها</string>
@@ -470,8 +470,8 @@
     <string name="mods_home_none">بدون ماد</string>
     <string name="mods_home_enabled">مادهای روشن: %1$d</string>
     <string name="mods_home_all_off">نصب‌شده: %1$d، همه خاموش</string>
-    <string name="mods_import_zip_only">Modها فقط به صورت فایل .zip یا پوشه وارد می‌شوند. فایل‌های .big داخل آن‌ها همچنان کار می‌کنند.</string>
-    <string name="mods_import_unsupported">یک پوشه، فایل .big (یا آرشیوی با نام …ZH یا .zh) یا آرشیو .zip انتخاب کنید.</string>
+    <string name="mods_import_zip_only">Modها فقط به صورت فایل .zip/.rar یا پوشه وارد می‌شوند. فایل‌های .big داخل آن‌ها همچنان کار می‌کنند.</string>
+    <string name="mods_import_unsupported">یک پوشه، فایل .big (یا آرشیوی با نام …ZH یا .zh) یا آرشیو .zip/.rar انتخاب کنید.</string>
     <string name="mods_import_full_game">این یک بازی کامل است، نه ماد: آرشیوهای خود بازی (INI، W3D، Textures) را دارد. به جای آن، پوشه‌اش را در صفحه اصلی به‌عنوان پوشه بازی انتخاب کنید.</string>
     <string name="mods_import_no_big">هیچ آرشیو .big پیدا نشد. ماد برای این صفحه پوشه‌ای با فایل‌های .big است.</string>
     <string name="mods_card_ok">با دیگر مادهای روشن کار می‌کند</string>

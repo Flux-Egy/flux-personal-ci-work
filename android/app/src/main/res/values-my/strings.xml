@@ -410,14 +410,14 @@
     <string name="mods_import_done_title">Mod တင်သွင်းပြီးပါပြီ</string>
     <string name="mods_import_failed_message">မည်သည့်အရာမှ ထည့်သွင်းမထားပါ။\n\n%1$s</string>
     <string name="mods_import_failed_title">တင်သွင်းမှု မအောင်မြင်ပါ</string>
-    <string name="mods_import_file">.BIG / .ZIP တင်သွင်းမည်</string>
+    <string name="mods_import_file">.BIG / .ZIP / .RAR တင်သွင်းမည်</string>
     <string name="mods_import_folder">ဖိုင်တွဲ တင်သွင်းမည်</string>
     <string name="mods_import_later">နောက်မှ</string>
     <string name="mods_import_picker_missing">ဤစက်တွင် ကိုက်ညီသော ဖိုင်ရွေးချယ်သည့်စနစ် မရှိပါ။</string>
     <string name="mods_import_title">Mod တင်သွင်းမည်</string>
     <string name="mods_import_working_message">ရွေးချယ်ထားသော Mod ကို ကူးယူစစ်ဆေးနေသည်။ စစ်ဆေးမှု မအောင်မြင်မချင်း ထည့်သွင်းထားသော Mod များကို ပြောင်းလဲမည်မဟုတ်ပါ။</string>
     <string name="mods_import_working_title">Mod တင်သွင်းနေသည်</string>
-    <string name="mods_library_empty">Mod များ ထည့်သွင်းမထားသေးပါ။ ဂိမ်းပြုပြင်မှုအပြည့်အစုံ (.zip သို့မဟုတ် .big အထုပ်များ၊ သို့မဟုတ် …ZH သို့မဟုတ် .zh အမည်ရှိ ဖိုင်အုပ်စုများ) ထည့်ရန် အောက်ရှိ “Mod တင်သွင်းမည်” ကို နှိပ်ပါ။ Hotkey များနှင့် Control Bar ပုံစံများကို “ထိန်းချုပ်မှုနှင့် အထိအတွေ့” တက်ဘ်အောက်တွင် ချိန်ညှိနိုင်သည်။</string>
+    <string name="mods_library_empty">Mod များ ထည့်သွင်းမထားသေးပါ။ ဂိမ်းပြုပြင်မှုအပြည့်အစုံ (.zip/.rar သို့မဟုတ် .big အထုပ်များ၊ သို့မဟုတ် …ZH သို့မဟုတ် .zh အမည်ရှိ ဖိုင်အုပ်စုများ) ထည့်ရန် အောက်ရှိ “Mod တင်သွင်းမည်” ကို နှိပ်ပါ။ Hotkey များနှင့် Control Bar ပုံစံများကို “ထိန်းချုပ်မှုနှင့် အထိအတွေ့” တက်ဘ်အောက်တွင် ချိန်ညှိနိုင်သည်။</string>
     <string name="mods_no_game_message">Mod များကို မစီမံခင် ပင်မမျက်နှာပြင်တွင် ဂိမ်းဖိုင်တွဲကို ရွေးချယ်ပါ။</string>
     <string name="mods_no_game_title">ဂိမ်းဖိုင်တွဲ လိုအပ်သည်</string>
     <string name="mods_title">Mod များ</string>
@@ -442,8 +442,8 @@
     <string name="mods_home_none">Mod မရှိပါ</string>
     <string name="mods_home_enabled">ဖွင့်ထားသော Mod များ- %1$d</string>
     <string name="mods_home_all_off">ထည့်သွင်းထားသည်- %1$d၊ အားလုံးပိတ်ထားသည်</string>
-    <string name="mods_import_zip_only">Mod များကို .zip ဖိုင်များ သို့မဟုတ် ဖိုင်တွဲများအဖြစ်သာ တင်သွင်းနိုင်သည်။ ၎င်းတို့အတွင်းရှိ .big ဖိုင်များမှာမူ အလုပ်လုပ်နေဆဲဖြစ်သည်။</string>
-    <string name="mods_import_unsupported">ဖိုင်တွဲတစ်ခု၊ .big ဖိုင်တစ်ခု (သို့မဟုတ် …ZH သို့မဟုတ် .zh အမည်ရှိ archive တစ်ခု) သို့မဟုတ် .zip archive တစ်ခုကို ရွေးချယ်ပါ။</string>
+    <string name="mods_import_zip_only">Mod များကို .zip/.rar ဖိုင်များ သို့မဟုတ် ဖိုင်တွဲများအဖြစ်သာ တင်သွင်းနိုင်သည်။ ၎င်းတို့အတွင်းရှိ .big ဖိုင်များမှာမူ အလုပ်လုပ်နေဆဲဖြစ်သည်။</string>
+    <string name="mods_import_unsupported">ဖိုင်တွဲတစ်ခု၊ .big ဖိုင်တစ်ခု (သို့မဟုတ် …ZH သို့မဟုတ် .zh အမည်ရှိ archive တစ်ခု) သို့မဟုတ် .zip/.rar archive တစ်ခုကို ရွေးချယ်ပါ။</string>
     <string name="mods_import_full_game">ဤသည်မှာ Mod မဟုတ်ဘဲ ဂိမ်းအပြည့်အစုံ ဖြစ်သည်- ဂိမ်း၏ ကိုယ်ပိုင် archive များ (INI, W3D, Textures) ပါဝင်နေသည်။ ထိုအစား ပင်မမျက်နှာပြင်တွင် ၎င်း၏ဖိုင်တွဲကို ဂိမ်းဖိုင်တွဲအဖြစ် ရွေးချယ်ပါ။</string>
     <string name="mods_import_no_big">.big archive မတွေ့ပါ။ ဤမျက်နှာပြင်အတွက် Mod ဆိုသည်မှာ .big ဖိုင်များ ပါဝင်သော ဖိုင်တွဲတစ်ခု ဖြစ်သည်။</string>
     <string name="mods_card_ok">ဖွင့်ထားသော အခြား Mod များနှင့် တွဲဖက်အလုပ်လုပ်သည်</string>
@@ -615,7 +615,7 @@
     <string name="touch_editor_tap_button">ခလုတ်ကို နှိပ်ပါ</string>
     <string name="touch_editor_to_resize">အရွယ်အစားပြောင်းရန်</string>
     <string name="setup_tools_hotkeys_title">Mod နှင့် အမြန်ခလုတ် ပြင်ဆင်မှု</string>
-    <string name="setup_tools_hotkeys_help">စိတ်ကြိုက် အမြန်ခလုတ် .ini ဖိုင်များ၊ UI ဖိုင်ထုပ်များ သို့မဟုတ် .zip/.big mod အပြည့်အစုံ (ဥပမာ Leikeze Hotkeys သို့မဟုတ် ControlBarPro) ကို တင်သွင်းပါ။</string>
+    <string name="setup_tools_hotkeys_help">စိတ်ကြိုက် အမြန်ခလုတ် .ini ဖိုင်များ၊ UI ဖိုင်ထုပ်များ သို့မဟုတ် .zip/.rar/.big mod အပြည့်အစုံ (ဥပမာ Leikeze Hotkeys သို့မဟုတ် ControlBarPro) ကို တင်သွင်းပါ။</string>
     <string name="setup_tools_import_hotkeys_btn">Mod / အမြန်ခလုတ်များ တင်သွင်းရန်</string>
     <string name="setup_tools_restore_hotkeys_btn">မူလ အမြန်ခလုတ်များ ပြန်ယူရန်</string>
     <string name="setup_mouse_mode_warning">⚠️ သတိပေးချက်- ပြင်ပ မောက်စ်/ကီးဘုတ် ချိတ်ဆက်ထားပါက ဤရွေးချယ်မှုကို လုံးဝ မဖွင့်ပါနှင့်။ ဤမုဒ်သည် ထိတွေ့စနစ်အတွက်သာ ဖြစ်ပြီး ထည့်သွင်းမှုချင်း ပဋိပက္ခမဖြစ်စေရန် ဖြစ်ပါသည်။</string>

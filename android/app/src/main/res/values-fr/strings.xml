@@ -438,14 +438,14 @@
     <string name="mods_import_done_title">Mod importé</string>
     <string name="mods_import_failed_message">Rien n\'a été installé.\n\n%1$s</string>
     <string name="mods_import_failed_title">Échec de l\'import</string>
-    <string name="mods_import_file">Importer .BIG / .ZIP</string>
+    <string name="mods_import_file">Importer .BIG / .ZIP / .RAR</string>
     <string name="mods_import_folder">Importer un dossier</string>
     <string name="mods_import_later">Plus tard</string>
     <string name="mods_import_picker_missing">Aucun sélecteur de fichiers compatible sur cet appareil.</string>
     <string name="mods_import_title">Importer un mod</string>
     <string name="mods_import_working_message">Copie et vérification du mod choisi. Les mods installés ne changent pas tant que la vérification n\'a pas réussi.</string>
     <string name="mods_import_working_title">Import du mod</string>
-    <string name="mods_library_empty">Aucun mod installé. Touchez « Importer un mod » ci-dessous pour ajouter des modifications complètes du jeu (paquets .zip ou .big, ou archives nommées …ZH ou .zh). Les raccourcis et les barres de commande se règlent dans l\'onglet Commandes et tactile.</string>
+    <string name="mods_library_empty">Aucun mod installé. Touchez « Importer un mod » ci-dessous pour ajouter des modifications complètes du jeu (paquets .zip/.rar ou .big, ou archives nommées …ZH ou .zh). Les raccourcis et les barres de commande se règlent dans l\'onglet Commandes et tactile.</string>
     <string name="mods_no_game_message">Choisissez d\'abord le dossier du jeu sur l\'accueil.</string>
     <string name="mods_no_game_title">Dossier du jeu requis</string>
     <string name="mods_title">Mods</string>
@@ -470,8 +470,8 @@
     <string name="mods_home_none">Aucun mod</string>
     <string name="mods_home_enabled">Mods activés : %1$d</string>
     <string name="mods_home_all_off">Installés : %1$d, tous désactivés</string>
-    <string name="mods_import_zip_only">Les mods s\'importent uniquement sous forme de fichier .zip ou de dossier. Les fichiers .big qu\'ils contiennent fonctionnent toujours.</string>
-    <string name="mods_import_unsupported">Choisissez un dossier, un fichier .big (ou une archive nommée …ZH ou .zh) ou une archive .zip.</string>
+    <string name="mods_import_zip_only">Les mods s\'importent uniquement sous forme de fichier .zip/.rar ou de dossier. Les fichiers .big qu\'ils contiennent fonctionnent toujours.</string>
+    <string name="mods_import_unsupported">Choisissez un dossier, un fichier .big (ou une archive nommée …ZH ou .zh) ou une archive .zip/.rar.</string>
     <string name="mods_import_full_game">Ceci est un jeu complet, pas un mod : il contient les archives propres au jeu (INI, W3D, Textures). Choisissez plutôt son dossier comme dossier du jeu sur l’accueil.</string>
     <string name="mods_import_no_big">Aucune archive .big trouvée. Un mod pour cet écran est un dossier contenant des fichiers .big.</string>
     <string name="mods_card_ok">Fonctionne avec les autres mods activés</string>
@@ -646,7 +646,7 @@
     <string name="touch_editor_alpha_label">Opacité %1$s %2$d%%</string>
     <string name="touch_editor_tap_button">Touchez un bouton</string>
     <string name="touch_editor_to_resize">pour redimensionner</string>
-<string name="setup_tools_hotkeys_title">Configuration des raccourcis et mods</string><string name="setup_tools_hotkeys_help">Importez des fichiers .ini de raccourcis, des packs d\'interface ou des mods complets .zip/.big (comme Leikeze Hotkeys ou ControlBarPro).</string><string name="setup_tools_import_hotkeys_btn">Importer un mod / raccourcis</string><string name="setup_tools_restore_hotkeys_btn">Rétablir les raccourcis par défaut</string><string name="setup_mouse_mode_warning">⚠️ Attention : N’activez PAS cette option si une souris ou un clavier physique est connecté. Ce mode est réservé au tactile.</string>    <string name="mods_import_ini_hotkey">C\'est un fichier INI isolé. Les paquets de raccourcis et de barre de commande s\'importent dans Commandes et tactile → Raccourcis et barre de commande.</string>
+<string name="setup_tools_hotkeys_title">Configuration des raccourcis et mods</string><string name="setup_tools_hotkeys_help">Importez des fichiers .ini de raccourcis, des packs d\'interface ou des mods complets .zip/.rar/.big (comme Leikeze Hotkeys ou ControlBarPro).</string><string name="setup_tools_import_hotkeys_btn">Importer un mod / raccourcis</string><string name="setup_tools_restore_hotkeys_btn">Rétablir les raccourcis par défaut</string><string name="setup_mouse_mode_warning">⚠️ Attention : N’activez PAS cette option si une souris ou un clavier physique est connecté. Ce mode est réservé au tactile.</string>    <string name="mods_import_ini_hotkey">C\'est un fichier INI isolé. Les paquets de raccourcis et de barre de commande s\'importent dans Commandes et tactile → Raccourcis et barre de commande.</string>
     <string name="setup_interface_hotkeys_ui_title">Raccourcis et barre de commande</string>
     <string name="setup_interface_hotkeys_ui_help">Modifiez les touches des unités, bâtiments et ordres, ou importez un pack de raccourcis (.zip, .ini, .csf, .wnd ou une archive nommée …ZH ou .zh) ou une barre de commande (.zip, .big, …ZH ou .zh). Restaurer remet en place tous les fichiers remplacés.</string>
     <string name="setup_interface_import_hotkeys_btn">Importer des raccourcis (.zip / .ini / .csf)</string>

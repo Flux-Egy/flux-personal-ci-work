@@ -438,14 +438,14 @@
     <string name="mods_import_done_title">Mod importiert</string>
     <string name="mods_import_failed_message">Nichts wurde installiert.\n\n%1$s</string>
     <string name="mods_import_failed_title">Import fehlgeschlagen</string>
-    <string name="mods_import_file">.BIG / .ZIP importieren</string>
+    <string name="mods_import_file">.BIG / .ZIP / .RAR importieren</string>
     <string name="mods_import_folder">Ordner importieren</string>
     <string name="mods_import_later">Später</string>
     <string name="mods_import_picker_missing">Auf diesem Gerät ist keine passende Dateiauswahl verfügbar.</string>
     <string name="mods_import_title">Mod importieren</string>
     <string name="mods_import_working_message">Die gewählte Mod wird kopiert und geprüft. Installierte Mods bleiben unverändert, bis die Prüfung erfolgreich ist.</string>
     <string name="mods_import_working_title">Mod wird importiert</string>
-    <string name="mods_library_empty">Keine Mods installiert. Tippe unten auf „Mod importieren“, um vollständige Spielmodifikationen hinzuzufügen (.zip- oder .big-Pakete oder Archive mit dem Namen …ZH oder .zh). Hotkeys und Steuerleisten werden im Tab „Steuerung &amp; Touch“ eingerichtet.</string>
+    <string name="mods_library_empty">Keine Mods installiert. Tippe unten auf „Mod importieren“, um vollständige Spielmodifikationen hinzuzufügen (.zip/.rar- oder .big-Pakete oder Archive mit dem Namen …ZH oder .zh). Hotkeys und Steuerleisten werden im Tab „Steuerung &amp; Touch“ eingerichtet.</string>
     <string name="mods_no_game_message">Wählen Sie zuerst auf der Startseite den Spielordner.</string>
     <string name="mods_no_game_title">Spielordner nötig</string>
     <string name="mods_title">Mods</string>
@@ -470,8 +470,8 @@
     <string name="mods_home_none">Keine Mods</string>
     <string name="mods_home_enabled">Mods an: %1$d</string>
     <string name="mods_home_all_off">Installiert: %1$d, alle ausgeschaltet</string>
-    <string name="mods_import_zip_only">Mods werden nur als .zip-Datei oder Ordner importiert. .big-Dateien darin funktionieren weiterhin.</string>
-    <string name="mods_import_unsupported">Wähle einen Ordner, eine .big-Datei (oder ein Archiv mit dem Namen …ZH oder .zh) oder ein .zip-Archiv.</string>
+    <string name="mods_import_zip_only">Mods werden nur als .zip/.rar-Datei oder Ordner importiert. .big-Dateien darin funktionieren weiterhin.</string>
+    <string name="mods_import_unsupported">Wähle einen Ordner, eine .big-Datei (oder ein Archiv mit dem Namen …ZH oder .zh) oder ein .zip/.rar-Archiv.</string>
     <string name="mods_import_full_game">Das ist ein komplettes Spiel, keine Mod: Es enthält die eigenen Archive des Spiels (INI, W3D, Textures). Wählen Sie seinen Ordner stattdessen auf der Startseite als Spielordner.</string>
     <string name="mods_import_no_big">Kein .big-Archiv gefunden. Eine Mod für diesen Bildschirm ist ein Ordner mit .big-Dateien.</string>
     <string name="mods_card_ok">Funktioniert mit den anderen eingeschalteten Mods</string>
@@ -646,7 +646,7 @@
     <string name="touch_editor_alpha_label">Deckkraft %1$s %2$d%%</string>
     <string name="touch_editor_tap_button">Taste antippen</string>
     <string name="touch_editor_to_resize">zum Anpassen</string>
-<string name="setup_tools_hotkeys_title">Tasten- und Mod-Konfiguration</string><string name="setup_tools_hotkeys_help">Importieren Sie benutzerdefinierte Hotkey-.ini-Dateien, UI-Pakete oder vollständige .zip/.big-Mods (wie Leikeze Hotkeys oder ControlBarPro).</string><string name="setup_tools_import_hotkeys_btn">Mod / Hotkeys importieren</string><string name="setup_tools_restore_hotkeys_btn">Standard-Hotkeys wiederherstellen</string><string name="setup_mouse_mode_warning">⚠️ Warnung: Aktivieren Sie diese Option NICHT, wenn eine physische Maus/Tastatur angeschlossen ist. Dieser Modus ist nur für Touch gedacht.</string>    <string name="mods_import_ini_hotkey">Das ist eine einzelne INI-Datei. Hotkey- und Steuerleistenpakete importierst du unter Steuerung &amp; Touch → Hotkeys &amp; Steuerleiste.</string>
+<string name="setup_tools_hotkeys_title">Tasten- und Mod-Konfiguration</string><string name="setup_tools_hotkeys_help">Importieren Sie benutzerdefinierte Hotkey-.ini-Dateien, UI-Pakete oder vollständige .zip/.rar/.big-Mods (wie Leikeze Hotkeys oder ControlBarPro).</string><string name="setup_tools_import_hotkeys_btn">Mod / Hotkeys importieren</string><string name="setup_tools_restore_hotkeys_btn">Standard-Hotkeys wiederherstellen</string><string name="setup_mouse_mode_warning">⚠️ Warnung: Aktivieren Sie diese Option NICHT, wenn eine physische Maus/Tastatur angeschlossen ist. Dieser Modus ist nur für Touch gedacht.</string>    <string name="mods_import_ini_hotkey">Das ist eine einzelne INI-Datei. Hotkey- und Steuerleistenpakete importierst du unter Steuerung &amp; Touch → Hotkeys &amp; Steuerleiste.</string>
     <string name="setup_interface_hotkeys_ui_title">Hotkeys &amp; Steuerleiste</string>
     <string name="setup_interface_hotkeys_ui_help">Bearbeite Einheiten-, Gebäude- und Befehlstasten oder importiere ein Hotkey-Paket (.zip, .ini, .csf, .wnd oder ein Archiv mit dem Namen …ZH oder .zh) oder eine Steuerleiste (.zip, .big, …ZH oder .zh). Wiederherstellen setzt alle ersetzten Dateien zurück.</string>
     <string name="setup_interface_import_hotkeys_btn">Hotkey-Paket importieren (.zip / .ini / .csf)</string>

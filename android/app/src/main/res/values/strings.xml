@@ -452,14 +452,14 @@
     <string name="mods_import_done_title">Mod imported</string>
     <string name="mods_import_failed_message">Nothing was installed.\n\n%1$s</string>
     <string name="mods_import_failed_title">Import failed</string>
-    <string name="mods_import_file">Import .BIG / .ZIP</string>
+    <string name="mods_import_file">Import .BIG / .ZIP / .RAR</string>
     <string name="mods_import_folder">Import folder</string>
     <string name="mods_import_later">Later</string>
     <string name="mods_import_picker_missing">No compatible file picker is available on this device.</string>
     <string name="mods_import_title">Import mod</string>
     <string name="mods_import_working_message">Copying and checking the selected mod. Installed mods are not changed until the check succeeds.</string>
     <string name="mods_import_working_title">Importing mod</string>
-    <string name="mods_library_empty">No mods installed. Tap \'Import Mod\' below to add full game modifications (.zip or .big packages, or archives named …ZH or .zh). Hotkeys and Control Bar schemes are configured under the Controls &amp; Touch tab.</string>
+    <string name="mods_library_empty">No mods installed. Tap \'Import Mod\' below to add full game modifications (.zip, .rar or .big packages, or archives named …ZH or .zh). Hotkeys and Control Bar schemes are configured under the Controls &amp; Touch tab.</string>
     <string name="mods_no_game_message">Choose the game folder on Home before managing mods.</string>
     <string name="mods_no_game_title">Game folder needed</string>
     <string name="mods_title">Mods</string>
@@ -484,8 +484,9 @@
     <string name="mods_home_none">No mods</string>
     <string name="mods_home_enabled">Mods on: %1$d</string>
     <string name="mods_home_all_off">Installed: %1$d, all switched off</string>
-    <string name="mods_import_zip_only">Mods are imported as .zip files or folders only. .big files inside them still work.</string>
-    <string name="mods_import_unsupported">Choose a folder, a .big file (or an archive named …ZH or .zh) or a .zip archive.</string>
+    <string name="mods_import_zip_only">Mods are imported as .zip or .rar files or folders only. .big files inside them still work.</string>
+    <string name="mods_import_rar_encrypted">This RAR archive is password-protected. Extract it on a computer and import the extracted folder, or use an unprotected archive.</string>
+    <string name="mods_import_unsupported">Choose a folder, a .big file (or an archive named …ZH or .zh), a .zip archive, or a .rar archive.</string>
     <string name="mods_import_full_game">This is a complete game, not a mod: it has the game\'s own archives (INI, W3D, Textures). Pick its folder as the game folder on Home instead.</string>
     <string name="mods_import_no_big">No .big archive was found. A mod for this screen is a folder with .big files.</string>
     <string name="mods_card_ok">Works with the other mods switched on</string>
@@ -658,7 +659,7 @@
     <string name="touch_editor_alpha_label">%1$s Alpha %2$d%%</string>
     <string name="touch_editor_tap_button">Tap button</string>
     <string name="touch_editor_to_resize">to resize</string>
-<string name="setup_tools_hotkeys_title">Mod &amp; Hotkey Configuration</string><string name="setup_tools_hotkeys_help">Import custom hotkey .ini files, UI packages, or full .zip/.big mods (such as Leikeze Hotkeys or ControlBarPro).</string><string name="setup_tools_import_hotkeys_btn">Import Mod / Hotkeys</string><string name="setup_tools_restore_hotkeys_btn">Restore Default Hotkeys</string><string name="setup_mouse_mode_warning">⚠️ Warning: Do NOT enable this option if you have a physical mouse/keyboard connected. This mode is for touch only to prevent input conflicts.</string>    <string name="mods_import_ini_hotkey">This is a single INI file. Hotkey and control bar packs are imported under Controls &amp; Touch → Hotkeys &amp; Control Bar UI.</string>
+<string name="setup_tools_hotkeys_title">Mod &amp; Hotkey Configuration</string><string name="setup_tools_hotkeys_help">Import custom hotkey .ini files, UI packages, or full .zip/.rar/.big mods (such as Leikeze Hotkeys or ControlBarPro).</string><string name="setup_tools_import_hotkeys_btn">Import Mod / Hotkeys</string><string name="setup_tools_restore_hotkeys_btn">Restore Default Hotkeys</string><string name="setup_mouse_mode_warning">⚠️ Warning: Do NOT enable this option if you have a physical mouse/keyboard connected. This mode is for touch only to prevent input conflicts.</string>    <string name="mods_import_ini_hotkey">This is a single INI file. Hotkey and control bar packs are imported under Controls &amp; Touch → Hotkeys &amp; Control Bar UI.</string>
     <string name="setup_interface_hotkeys_ui_title">Hotkeys &amp; Control Bar UI</string>
     <string name="setup_interface_hotkeys_ui_help">Edit unit, building and command keys, or import a hotkey pack (.zip, .ini, .csf, .wnd, or an archive named …ZH or .zh) or a control bar (.zip, .big, …ZH or .zh). Restore puts back every file these replaced.</string>
     <string name="setup_interface_import_hotkeys_btn">Import Hotkey Pack (.zip / .ini / .csf)</string>

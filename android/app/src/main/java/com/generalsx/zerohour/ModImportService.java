@@ -10,6 +10,8 @@
 
 package com.generalsx.zerohour;
 
+import be.stef.rar.RarArchive;
+
 import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
@@ -25,6 +27,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.channels.FileChannel;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -39,7 +42,7 @@ import java.util.zip.ZipInputStream;
  *
  * User-selected content is untrusted. Everything is copied into
  * Mods/.installing/<uuid> first, every destination is canonical-path checked,
- * BIG archives are header-validated, ZIP traversal is rejected, and the final
+ * BIG archives are header-validated, ZIP/RAR traversal is rejected, and the final
  * install becomes visible only through a same-filesystem rename after all
  * validation succeeds. A failed import therefore cannot half-install a mod.
  *
@@ -137,7 +140,10 @@ final class ModImportService {
         if (lower.endsWith(".zip")) {
             return importZip(ctx, uri, displayName, modsRoot, cancellation);
         }
-        if (lower.endsWith(".rar") || lower.endsWith(".7z")) {
+        if (lower.endsWith(".rar")) {
+            return importRar(ctx, uri, displayName, modsRoot, cancellation);
+        }
+        if (lower.endsWith(".7z")) {
             throw new ImportProblem(R.string.mods_import_zip_only);
         }
         if (lower.endsWith(".big")) {
@@ -165,7 +171,7 @@ final class ModImportService {
         throw new ImportProblem(R.string.mods_import_unsupported);
     }
 
-    // GeneralsX @feature Flux Build 27/12/2026 Import a ZIP downloaded by DownloadManager.
+    // GeneralsX @feature Flux Build 27/12/2026 Import a ZIP or RAR downloaded by DownloadManager.
     public static Result importDownloadedFile(Context ctx, File file) throws IOException {
         return importDownloadedFile(ctx, file, new CancellationSignal());
     }
@@ -177,12 +183,17 @@ final class ModImportService {
             throw new IOException("Downloaded file is missing");
         }
         String displayName = file.getName();
-        if (!displayName.toLowerCase(Locale.US).endsWith(".zip")) {
+        String lower = displayName.toLowerCase(Locale.US);
+        if (!lower.endsWith(".zip") && !lower.endsWith(".rar")) {
             throw new ImportProblem(R.string.mods_import_zip_only);
         }
         File modsRoot = requireModsRoot(ctx);
         cleanupStaleStaging(modsRoot);
-        return importZip(ctx, Uri.fromFile(file), displayName, modsRoot, cancellation);
+        Uri uri = Uri.fromFile(file);
+        if (lower.endsWith(".rar")) {
+            return importRar(ctx, uri, displayName, modsRoot, cancellation);
+        }
+        return importZip(ctx, uri, displayName, modsRoot, cancellation);
     }
 
     static Result importTree(Context ctx, Uri treeUri) throws IOException {
@@ -297,7 +308,7 @@ final class ModImportService {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
                 cancellation.throwIfCancelled();
-                String entryName = normalizeZipPath(entry.getName());
+                String entryName = normalizeArchivePath(entry.getName());
                 if (entryName.isEmpty()) {
                     zip.closeEntry();
                     continue;
@@ -305,16 +316,14 @@ final class ModImportService {
                 String lowerEntry = entryName.toLowerCase(Locale.US);
                 // GeneralsX @feature Flux Build v1.3.0 29/10/2026 Tolerant extraction:
                 // Skip auxiliary Windows executables and batch scripts without failing the import.
-                if (lowerEntry.endsWith(".exe") || lowerEntry.endsWith(".dll") || lowerEntry.endsWith(".msi")
-                        || lowerEntry.endsWith(".bat") || lowerEntry.endsWith(".cmd") || lowerEntry.endsWith(".reg")
-                        || lowerEntry.endsWith(".lnk")) {
+                if (isSkippedArchiveEntry(lowerEntry)) {
                     zip.closeEntry();
                     continue;
                 }
                 File dest = resolveSafeRelative(stage, entryName);
                 String canonicalKey = dest.getCanonicalPath();
                 if (!seenPaths.add(canonicalKey)) {
-                    throw new IOException("ZIP contains a duplicate path: " + entryName);
+                    throw new IOException("Archive contains a duplicate path: " + entryName);
                 }
                 if (entry.isDirectory()) {
                     if (!dest.isDirectory() && !dest.mkdirs()) {
@@ -331,32 +340,7 @@ final class ModImportService {
                 zip.closeEntry();
             }
 
-            if (looksLikeGame(stage, 0)) {
-                throw new ImportProblem(R.string.mods_import_full_game);
-            }
-            // GeneralsX @bugfix Flux Build 03/11/2026 A hotkey or interface pack (label tables,
-            // window layouts, a command map; no archives, no unit data) is recognised BEFORE the
-            // loose-file packing below: packing first turned a pack laid out as Data/INI/... into a
-            // switched-off "mod" in mods/. It is installed where the engine reads it instead.
-            File gameRoot = modsRoot != null ? modsRoot.getParentFile() : null;
-            if (gameRoot != null && gameRoot.isDirectory() && HotkeyPackInstaller.isHotkeyPack(stage)) {
-                HotkeyPackInstaller.Result hotkeys = HotkeyPackInstaller.installTree(ctx, gameRoot, stage);
-                deleteRecursively(stage);
-                return new Result(gameRoot, hotkeys.installed, 0, stats.bytes);
-            }
-            File installRoot = singleFolderInside(stage);
-            fixMapLeafStructure(installRoot);
-            ModPacker.ensurePacked(installRoot);
-            stats.bigCount = verifyBigArchives(stage, cancellation);
-            if (stats.bigCount == 0) {
-                throw new ImportProblem(R.string.mods_import_no_big);
-            }
-
-            File target = uniqueTarget(modsRoot, name, false);
-            cancellation.throwIfCancelled();
-            finishInstall(installRoot, target);
-            deleteRecursively(stage);
-            return new Result(target, stats.fileCount, stats.bigCount, stats.bytes);
+            return finishArchiveStage(ctx, modsRoot, stage, name, stats, cancellation);
         } catch (IOException | RuntimeException e) {
             deleteRecursively(stage);
             if (cancellation.isCancelled()) throw new ImportCancelledException();
@@ -364,7 +348,168 @@ final class ModImportService {
         }
     }
 
-    // RAR and 7z support removed per v1.3.7-hotfix: only .zip, .big and folders are imported.
+    // GeneralsX @feature Flux Build 27/12/2026 RAR4/RAR5 (including RAR 7.x) mod archives.
+    private static Result importRar(Context ctx, Uri uri, String displayName, File modsRoot,
+                                    CancellationSignal cancellation)
+            throws IOException {
+        String baseName = displayName.substring(0, displayName.length() - 4);
+        String name = sanitizeInstallName(baseName, false);
+        File stagingRoot = stagingRoot(modsRoot);
+        File stage = new File(stagingRoot, UUID.randomUUID().toString());
+        if (!stage.mkdirs()) {
+            throw new IOException("Could not create staging directory");
+        }
+
+        File temporaryArchive = null;
+        Stats stats = new Stats();
+        try {
+            File archiveFile = null;
+            if ("file".equalsIgnoreCase(uri.getScheme()) && uri.getPath() != null) {
+                archiveFile = new File(uri.getPath());
+                if (!archiveFile.isFile()) {
+                    throw new IOException("Could not open selected RAR archive");
+                }
+            } else {
+                temporaryArchive = new File(stagingRoot, UUID.randomUUID().toString() + ".rar");
+                try (InputStream raw = ctx.getContentResolver().openInputStream(uri)) {
+                    if (raw == null) {
+                        throw new IOException("Could not open selected RAR archive");
+                    }
+                    copyArchiveToTemp(raw, temporaryArchive, cancellation);
+                }
+                archiveFile = temporaryArchive;
+            }
+
+            try (FileInputStream stream = new FileInputStream(archiveFile);
+                 FileChannel channel = stream.getChannel()) {
+                RarArchive archive;
+                try {
+                    archive = RarArchive.open(channel, null);
+                } catch (IOException e) {
+                    throw new IOException("Could not read RAR archive: " + e.getMessage(), e);
+                }
+                if (archive.areHeadersLocked()) {
+                    throw new ImportProblem(R.string.mods_import_rar_encrypted);
+                }
+                long heap = Runtime.getRuntime().maxMemory();
+                long dictionaryLimit = Math.min(512L * 1024L * 1024L,
+                    Math.max(32L * 1024L * 1024L, heap / 4L));
+                archive.setMaxDictionarySize(dictionaryLimit);
+
+                Set<String> seenPaths = new HashSet<>();
+                for (RarArchive.Entry entry : archive.getEntries()) {
+                    cancellation.throwIfCancelled();
+                    if (entry.isEncrypted() || archive.requiresPassword(entry)) {
+                        throw new ImportProblem(R.string.mods_import_rar_encrypted);
+                    }
+                    String entryName = normalizeArchivePath(entry.getName());
+                    if (entryName.isEmpty()) {
+                        continue;
+                    }
+                    String lowerEntry = entryName.toLowerCase(Locale.US);
+                    if (isSkippedArchiveEntry(lowerEntry)) {
+                        continue;
+                    }
+                    File dest = resolveSafeRelative(stage, entryName);
+                    String canonicalKey = dest.getCanonicalPath();
+                    if (!seenPaths.add(canonicalKey)) {
+                        throw new IOException("Archive contains a duplicate path: " + entryName);
+                    }
+                    boolean directory = entry.isDirectory() || entryName.endsWith("/");
+                    if (directory) {
+                        if (!dest.isDirectory() && !dest.mkdirs()) {
+                            throw new IOException("Could not create directory: " + entryName);
+                        }
+                        continue;
+                    }
+                    long size = entry.getUnpackedSize();
+                    if (size < 0) {
+                        throw new IOException("RAR contains an invalid file size: " + entryName);
+                    }
+                    stats.addFile();
+                    stats.addBytes(size);
+                    File parent = dest.getParentFile();
+                    if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                        throw new IOException("Could not create directory for: " + entryName);
+                    }
+                    try (BufferedOutputStream out = new BufferedOutputStream(
+                            new FileOutputStream(dest), BUFFER_SIZE)) {
+                        archive.extract(entry, out);
+                    }
+                }
+            }
+            return finishArchiveStage(ctx, modsRoot, stage, name, stats, cancellation);
+        } catch (IOException | RuntimeException e) {
+            deleteRecursively(stage);
+            if (cancellation.isCancelled()) throw new ImportCancelledException();
+            throw e;
+        } finally {
+            if (temporaryArchive != null) {
+                temporaryArchive.delete();
+            }
+        }
+    }
+
+    private static Result finishArchiveStage(Context ctx, File modsRoot, File stage, String name,
+                                             Stats stats, CancellationSignal cancellation)
+            throws IOException {
+        if (looksLikeGame(stage, 0)) {
+            throw new ImportProblem(R.string.mods_import_full_game);
+        }
+        // GeneralsX @bugfix Flux Build 03/11/2026 A hotkey or interface pack (label tables,
+        // window layouts, a command map; no archives, no unit data) is recognised BEFORE the
+        // loose-file packing below: packing first turned a pack laid out as Data/INI/... into a
+        // switched-off "mod" in mods/. It is installed where the engine reads it instead.
+        File gameRoot = modsRoot != null ? modsRoot.getParentFile() : null;
+        if (gameRoot != null && gameRoot.isDirectory() && HotkeyPackInstaller.isHotkeyPack(stage)) {
+            HotkeyPackInstaller.Result hotkeys = HotkeyPackInstaller.installTree(ctx, gameRoot, stage);
+            deleteRecursively(stage);
+            return new Result(gameRoot, hotkeys.installed, 0, stats.bytes);
+        }
+        File installRoot = singleFolderInside(stage);
+        fixMapLeafStructure(installRoot);
+        ModPacker.ensurePacked(installRoot);
+        stats.bigCount = verifyBigArchives(stage, cancellation);
+        if (stats.bigCount == 0) {
+            throw new ImportProblem(R.string.mods_import_no_big);
+        }
+
+        File target = uniqueTarget(modsRoot, name, false);
+        cancellation.throwIfCancelled();
+        finishInstall(installRoot, target);
+        deleteRecursively(stage);
+        return new Result(target, stats.fileCount, stats.bigCount, stats.bytes);
+    }
+
+    private static boolean isSkippedArchiveEntry(String lowerEntry) {
+        return lowerEntry.endsWith(".exe") || lowerEntry.endsWith(".dll")
+            || lowerEntry.endsWith(".msi") || lowerEntry.endsWith(".bat")
+            || lowerEntry.endsWith(".cmd") || lowerEntry.endsWith(".reg")
+            || lowerEntry.endsWith(".lnk");
+    }
+
+    private static void copyArchiveToTemp(InputStream in, File dest,
+                                          CancellationSignal cancellation) throws IOException {
+        File parent = dest.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            throw new IOException("Could not create RAR staging directory");
+        }
+        long total = 0;
+        byte[] buffer = new byte[BUFFER_SIZE];
+        try (BufferedOutputStream out = new BufferedOutputStream(
+                new FileOutputStream(dest), BUFFER_SIZE)) {
+            int n;
+            while ((n = in.read(buffer)) >= 0) {
+                if (n == 0) continue;
+                cancellation.throwIfCancelled();
+                total += n;
+                if (total > MAX_TOTAL_BYTES) {
+                    throw new IOException("Mod archive exceeds the 8 GiB import safety limit");
+                }
+                out.write(buffer, 0, n);
+            }
+        }
+    }
 
     private static Result importMap(Context ctx, Uri uri, String displayName, File modsRoot,
                                     CancellationSignal cancellation)
@@ -785,16 +930,16 @@ final class ModImportService {
         }
     }
 
-    private static String normalizeZipPath(String raw) throws IOException {
+    private static String normalizeArchivePath(String raw) throws IOException {
         if (raw == null || raw.indexOf(0) >= 0) {
-            throw new IOException("ZIP contains an invalid path");
+            throw new IOException("Archive contains an invalid path");
         }
         String path = raw.replace('\\', '/');
         while (path.startsWith("./")) {
             path = path.substring(2);
         }
         if (path.startsWith("/") || path.matches("^[A-Za-z]:.*")) {
-            throw new IOException("ZIP contains an absolute path: " + raw);
+            throw new IOException("Archive contains an absolute path: " + raw);
         }
         return path;
     }

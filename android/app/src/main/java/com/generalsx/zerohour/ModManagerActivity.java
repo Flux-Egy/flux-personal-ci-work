@@ -53,8 +53,8 @@ import java.util.concurrent.Executors;
  * mod's picture, kind and game, and what it does with the other mods switched on -- red (will not
  * start together), amber (changes the same game rules), grey (replaces the same art). A page per
  * mod (screenshots, readme, file groups, file check, share, delete), filters, a search, the old
- * '!' archives with a button to move one into mods/, and import of a folder, a .big, a .zip or a
- * shared mod set. The game is started from Home as always; the engine gets the list at launch
+ * '!' archives with a button to move one into mods/, and import of a folder, a .big, a .zip/.rar
+ * archive or a shared mod set. The game is started from Home as always; the engine gets the list at launch
  * (ModManager.writeActiveList). The importer and the file check come from the GeneralsX fork by
  * realkot, used with permission.
  */
@@ -777,6 +777,9 @@ public class ModManagerActivity extends Activity {
                         intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
                             "application/zip",
                             "application/x-zip-compressed",
+                            "application/x-rar-compressed",
+                            "application/vnd.rar",
+                            "application/x-rar",
                             "application/octet-stream"
                         });
                         pick(intent, REQUEST_IMPORT_FILE);
