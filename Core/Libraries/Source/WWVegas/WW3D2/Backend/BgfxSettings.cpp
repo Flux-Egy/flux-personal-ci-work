@@ -103,20 +103,21 @@ extern "C" void GGC_GetBgfxBloomParams(float * params)
 		return;
 	}
 
+	// BgfxBackend::GetBloomParams expects: x = enabled, y = threshold, z = intensity.
 	const BgfxVisualPreset preset = GetBgfxVisualPreset();
 	if (preset == BgfxVisualPreset::Reforged)
 	{
-		params[0] = 0.45f; // intensity
+		params[0] = 1.0f;  // enabled
 		params[1] = 0.78f; // threshold
-		params[2] = 0.0f;
+		params[2] = 0.45f; // intensity
 		params[3] = 0.0f;
 		return;
 	}
 	if (preset == BgfxVisualPreset::High)
 	{
-		params[0] = 0.30f; // intensity
+		params[0] = 1.0f;  // enabled
 		params[1] = 0.82f; // threshold
-		params[2] = 0.0f;
+		params[2] = 0.30f; // intensity
 		params[3] = 0.0f;
 		return;
 	}
@@ -164,7 +165,7 @@ extern "C" void GGC_GetBgfxSSAOParams(float * params)
 
 	if (GetBgfxVisualPreset() == BgfxVisualPreset::Reforged)
 	{
-		params[0] = 0.5f;  // enable/mix
+		params[0] = 1.0f;  // enable (BgfxBackend::IsBgfxSSAOEnabled tests > 0.5)
 		params[1] = 1.0f;  // radius
 		params[2] = 0.85f; // intensity
 		params[3] = 0.0f;
