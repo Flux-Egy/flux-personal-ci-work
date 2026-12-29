@@ -736,9 +736,13 @@ public class SetupActivity extends Activity {
                 buildAutoConfigSection(page);
                 buildSimRateSection(page);
                 buildInternalResolutionSection(page);
-                // On bgfx builds, legacy GLES/ANGLE/DXVK/GSR1 controls are hidden; show bgfx Vulkan status instead.
+                // On bgfx builds, show the Classic / Reforged mode selector.
+                // Classic exposes the standard Low/Medium/High/Very High presets;
+                // Reforged exposes dedicated post-FX/shadow/render-scale controls.
                 buildRenderBackendSection(page);
-                buildGraphicsPresetSection(page);
+                if (!isBgfxReforgedMode()) {
+                    buildGraphicsPresetSection(page);
+                }
                 buildNoShellMapSection(page);
                 // Custom Vulkan driver (Mesa Turnip on Adreno) stays active for bgfx Vulkan.
                 applyRecommendedDriverIfNeeded();
@@ -4935,30 +4939,58 @@ public class SetupActivity extends Activity {
                 R.color.gzh_on_surface, R.color.gzh_surface_container_high);
         }
 
-        // Visual-only look selector (zero simulation/CRC/lockstep impact):
-        // Classic (pure original look, 0.85x), Balanced (0.80x), Reforged (HDR+Bloom+SSAO+PCF+1.0x), Perf (0.70x).
-        final String[] presets = { "classic", "balanced", "reforged", "performance" };
-        final CharSequence[] presetLabels = {
+        // Classic vs Reforged visual mode selector (zero simulation/CRC/lockstep impact).
+        // Classic: standard original lighting + Low/Medium/High/Very High presets card below.
+        // Reforged: dedicated visual enhancements card (render scale, shadows, bloom, grade, etc.).
+        final boolean reforged = isBgfxReforgedMode();
+        UiKit.body(content, getString(R.string.setup_bgfx_mode_title));
+        CharSequence[] modeLabels = {
             getString(R.string.setup_bgfx_look_classic),
-            getString(R.string.setup_bgfx_look_balanced),
-            getString(R.string.setup_bgfx_look_reforged),
-            getString(R.string.setup_bgfx_look_perf)
+            getString(R.string.setup_bgfx_look_reforged)
         };
-        String curPreset = readSimpleCfg("bgfx_preset.cfg", "balanced");
-        int selIdx = 1;
-        for (int i = 0; i < presets.length; i++) {
-            if (presets[i].equalsIgnoreCase(curPreset)) {
-                selIdx = i;
-                break;
-            }
-        }
-        UiKit.body(content, getString(R.string.setup_bgfx_look_title));
-        UiKit.segmented(content, presetLabels, selIdx, index -> {
-            if (writeSimpleCfg("bgfx_preset.cfg", presets[index])) {
-                gxToast(this, getString(R.string.setup_bgfx_look_saved, presetLabels[index]), Toast.LENGTH_SHORT).show();
-            }
+        UiKit.segmented(content, modeLabels, reforged ? 1 : 0, index -> {
+            String nextMode = (index == 1) ? "reforged" : "classic";
+            writeSimpleCfg("bgfx_mode.cfg", nextMode);
+            writeSimpleCfg("bgfx_preset.cfg", nextMode);
+            gxToast(this, getString(R.string.setup_bgfx_look_saved, modeLabels[index]), Toast.LENGTH_SHORT).show();
+            showTab(TAB_GRAPHICS);
         });
-        UiKit.supporting(content, getString(R.string.setup_bgfx_look_desc));
+        UiKit.supporting(content, getString(reforged
+            ? R.string.setup_bgfx_mode_reforged_desc
+            : R.string.setup_bgfx_mode_classic_desc));
+
+        if (reforged) {
+            final java.util.Map<String, String> rf = readKvCfg("bgfx_reforged.cfg");
+            UiKit.body(content, getString(R.string.setup_bgfx_rf_scale_title));
+            final String[] scales = { "0.70", "0.85", "0.95", "1.00" };
+            final CharSequence[] scaleLabels = { "0.70x", "0.85x", "0.95x", "1.00x" };
+            String curScale = rf.containsKey("scale") ? rf.get("scale") : "0.85";
+            int scaleIdx = 1;
+            for (int i = 0; i < scales.length; i++) {
+                if (scales[i].equals(curScale)) { scaleIdx = i; break; }
+            }
+            UiKit.segmented(content, scaleLabels, scaleIdx, index -> {
+                rf.put("scale", scales[index]);
+                writeKvCfg("bgfx_reforged.cfg", rf);
+            });
+
+            addReforgedToggle(content, rf, "shadows", true,
+                R.string.setup_bgfx_rf_shadows_title, R.string.setup_bgfx_rf_shadows_desc);
+            addReforgedToggle(content, rf, "pcf", true,
+                R.string.setup_bgfx_rf_pcf_title, R.string.setup_bgfx_rf_pcf_desc);
+            addReforgedToggle(content, rf, "bloom", true,
+                R.string.setup_bgfx_rf_bloom_title, R.string.setup_bgfx_rf_bloom_desc);
+            addReforgedToggle(content, rf, "colorgrade", true,
+                R.string.setup_bgfx_rf_grade_title, R.string.setup_bgfx_rf_grade_desc);
+            addReforgedToggle(content, rf, "soft_particles", true,
+                R.string.setup_bgfx_rf_softp_title, R.string.setup_bgfx_rf_softp_desc);
+            addReforgedToggle(content, rf, "ssao", false,
+                R.string.setup_bgfx_rf_ssao_title, R.string.setup_bgfx_rf_ssao_desc);
+            addReforgedToggle(content, rf, "hdr", false,
+                R.string.setup_bgfx_rf_hdr_title, R.string.setup_bgfx_rf_hdr_desc);
+            addReforgedToggle(content, rf, "srgb", false,
+                R.string.setup_bgfx_rf_srgb_title, R.string.setup_bgfx_rf_srgb_desc);
+        }
 
         boolean diagOn = !"0".equals(readSimpleCfg("bgfx_diag.cfg", "1"));
         SwitchCompat diagSwitch = UiKit.switchRow(content,
@@ -4967,6 +4999,58 @@ public class SetupActivity extends Activity {
         diagSwitch.setChecked(diagOn);
         diagSwitch.setOnCheckedChangeListener((btn, checked) ->
             writeSimpleCfg("bgfx_diag.cfg", checked ? "1" : "0"));
+    }
+
+    private boolean isBgfxReforgedMode() {
+        String mode = readSimpleCfg("bgfx_mode.cfg", null);
+        if (mode == null) {
+            mode = readSimpleCfg("bgfx_preset.cfg", "classic");
+        }
+        return "reforged".equalsIgnoreCase(mode) || "ultra".equalsIgnoreCase(mode);
+    }
+
+    private void addReforgedToggle(LinearLayout parent, final java.util.Map<String, String> rf,
+                                   final String key, boolean defVal, int titleRes, int descRes) {
+        String raw = rf.get(key);
+        boolean checked = (raw == null) ? defVal : !"0".equals(raw);
+        SwitchCompat sw = UiKit.switchRow(parent, getString(titleRes), getString(descRes));
+        sw.setChecked(checked);
+        sw.setOnCheckedChangeListener((btn, isChecked) -> {
+            rf.put(key, isChecked ? "1" : "0");
+            writeKvCfg("bgfx_reforged.cfg", rf);
+        });
+    }
+
+    private java.util.Map<String, String> readKvCfg(String name) {
+        java.util.Map<String, String> map = new java.util.LinkedHashMap<>();
+        File f = new File(getFilesDir(), name);
+        if (!f.isFile()) return map;
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                int eq = line.indexOf('=');
+                if (eq > 0) {
+                    map.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
+                }
+            }
+        } catch (java.io.IOException ignored) {}
+        return map;
+    }
+
+    private boolean writeKvCfg(String name, java.util.Map<String, String> map) {
+        File f = new File(getFilesDir(), name);
+        try (java.io.FileWriter w = new java.io.FileWriter(f, false)) {
+            for (java.util.Map.Entry<String, String> e : map.entrySet()) {
+                w.write(e.getKey());
+                w.write('=');
+                w.write(e.getValue());
+                w.write('\n');
+            }
+            return true;
+        } catch (java.io.IOException e) {
+            gxToast(this, String.valueOf(e.getMessage()), Toast.LENGTH_LONG).show();
+            return false;
+        }
     }
 
     private String readSimpleCfg(String name, String fallback) {

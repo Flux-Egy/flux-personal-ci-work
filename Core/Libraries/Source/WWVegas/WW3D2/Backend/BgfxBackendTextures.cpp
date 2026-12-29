@@ -338,7 +338,10 @@ static unsigned GetBytesPerPixel(bgfx::TextureFormat::Enum bgfxFmt)
 // and desktop GL support it and keep the 16-bit upload.
 static bool ShouldExpandA1R5G5B5ToBGRA8()
 {
-#if defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+    // Mobile Vulkan/WebGL drivers either lack native BGR5A1 sRGB/mip upload or
+    // disagree with D3D's A1R5G5B5 channel packing (causing !diag_whf_ctor
+    // 2048x1024 terrain atlas failures). Expand to BGRA8 unconditionally.
     return true;
 #else
     const bgfx::Caps * caps = bgfx::getCaps();
@@ -1891,12 +1894,33 @@ static bool TryCreateImmutableBaseMip(TextureClass *tex2d,
     return bgfx::isValid(*outHandle);
 }
 
+static bool FormatSupportsSrgb(bgfx::TextureFormat::Enum fmt)
+{
+    switch (fmt)
+    {
+        case bgfx::TextureFormat::RGBA8:
+        case bgfx::TextureFormat::BGRA8:
+        case bgfx::TextureFormat::BC1:
+        case bgfx::TextureFormat::BC2:
+        case bgfx::TextureFormat::BC3:
+        case bgfx::TextureFormat::BC7:
+        case bgfx::TextureFormat::ETC2:
+        case bgfx::TextureFormat::ETC2A:
+        case bgfx::TextureFormat::ASTC4x4:
+            return true;
+        default:
+            return false;
+    }
+}
+
 static bgfx::TextureHandle CreateBgfxTextureFromSnapshots(TextureClass *tex2d,
     const std::vector<TextureBaseClass::TextureMipSnapshot> &mips,
     const TextureUploadPlan &plan)
 {
     const TextureBaseClass::TextureMipSnapshot &baseMip = mips[0];
-    const uint64_t texFlags = g_device.srgbEnabled ? BGFX_TEXTURE_SRGB : BGFX_TEXTURE_NONE;
+    const uint64_t texFlags = (g_device.srgbEnabled && FormatSupportsSrgb(plan.createFormat))
+        ? BGFX_TEXTURE_SRGB
+        : BGFX_TEXTURE_NONE;
 
     bgfx::TextureHandle immutableHandle = BGFX_INVALID_HANDLE;
     if (TryCreateImmutableBaseMip(tex2d, mips, plan, texFlags, &immutableHandle))
@@ -1912,6 +1936,16 @@ static bgfx::TextureHandle CreateBgfxTextureFromSnapshots(TextureClass *tex2d,
         plan.createFormat,
         texFlags,
         nullptr);
+    if (!bgfx::isValid(handle) && texFlags != BGFX_TEXTURE_NONE)
+    {
+        handle = bgfx::createTexture2D(
+            static_cast<uint16_t>(baseMip.Width),
+            static_cast<uint16_t>(baseMip.Height),
+            plan.createMipCount > 1, 1,
+            plan.createFormat,
+            BGFX_TEXTURE_NONE,
+            nullptr);
+    }
     if (!bgfx::isValid(handle))
     {
         BgfxDiag_LogTextureIssue("createTexture2D-failed",

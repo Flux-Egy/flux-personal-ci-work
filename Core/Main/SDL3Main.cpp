@@ -766,9 +766,52 @@ int main(int argc, char* argv[])
 			snprintf(fontsDir, sizeof(fontsDir), "%s/fonts", externalPath);
 			setenv("GENERALSX_BUNDLED_FONTS_DIR", fontsDir, 1);
 		}
-		// bgfx Android visual preset (Classic / Balanced / Reforged / Performance) & full diagnostics log.
-		// Written by SetupActivity into internalPath/{bgfx_preset.cfg, bgfx_diag.cfg}.
+		// bgfx Android visual mode (Classic / Reforged + per-feature Reforged overrides) & diagnostics log.
+		// Written by SetupActivity into internalPath/{bgfx_mode.cfg, bgfx_reforged.cfg, bgfx_diag.cfg}.
 		if (internalPath != nullptr) {
+			char modePath[1024];
+			snprintf(modePath, sizeof(modePath), "%s/bgfx_mode.cfg", internalPath);
+			FILE *mf = fopen(modePath, "r");
+			if (mf != nullptr) {
+				char buf[64] = {};
+				if (fgets(buf, sizeof(buf), mf) != nullptr) {
+					size_t len = strlen(buf);
+					while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r' || buf[len - 1] == ' ')) {
+						buf[--len] = '\0';
+					}
+					if (len > 0) {
+						setenv("GX_BGFX_MODE", buf, 0);
+					}
+				}
+				fclose(mf);
+			}
+			char rfPath[1024];
+			snprintf(rfPath, sizeof(rfPath), "%s/bgfx_reforged.cfg", internalPath);
+			FILE *rf = fopen(rfPath, "r");
+			if (rf != nullptr) {
+				char line[128];
+				while (fgets(line, sizeof(line), rf) != nullptr) {
+					size_t len = strlen(line);
+					while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r' || line[len - 1] == ' ')) {
+						line[--len] = '\0';
+					}
+					char *eq = strchr(line, '=');
+					if (eq == nullptr || eq == line) continue;
+					*eq = '\0';
+					const char *k = line;
+					const char *v = eq + 1;
+					if (strcmp(k, "scale") == 0)               setenv("GX_BGFX_RF_SCALE", v, 0);
+					else if (strcmp(k, "shadows") == 0)        setenv("GX_BGFX_RF_SHADOWS", v, 0);
+					else if (strcmp(k, "pcf") == 0)            setenv("GX_BGFX_RF_PCF", v, 0);
+					else if (strcmp(k, "bloom") == 0)          setenv("GX_BGFX_RF_BLOOM", v, 0);
+					else if (strcmp(k, "colorgrade") == 0)     setenv("GX_BGFX_RF_COLORGRADE", v, 0);
+					else if (strcmp(k, "soft_particles") == 0) setenv("GX_BGFX_RF_SOFT_PARTICLES", v, 0);
+					else if (strcmp(k, "ssao") == 0)           setenv("GX_BGFX_RF_SSAO", v, 0);
+					else if (strcmp(k, "hdr") == 0)            setenv("GX_BGFX_RF_HDR", v, 0);
+					else if (strcmp(k, "srgb") == 0)           setenv("GX_BGFX_RF_SRGB", v, 0);
+				}
+				fclose(rf);
+			}
 			char presetPath[1024];
 			snprintf(presetPath, sizeof(presetPath), "%s/bgfx_preset.cfg", internalPath);
 			FILE *pf = fopen(presetPath, "r");

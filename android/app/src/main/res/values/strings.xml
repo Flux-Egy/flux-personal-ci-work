@@ -1435,4 +1435,24 @@
     <string name="setup_bgfx_look_desc">Safe visual-only switch (never changes game logic or online sync). Classic keeps original lighting at 0.85x scale; Reforged enables HDR, bloom, SSAO, sun shadows, sRGB and soft particles.</string>
     <string name="setup_bgfx_diag_title">Full bgfx diagnostics log</string>
     <string name="setup_bgfx_diag_desc">Writes bgfx-diag.log (GPU caps, missing/failed textures, skipped draws, shader errors, frame spikes, memory). Share it from View Logs.</string>
+    <string name="setup_bgfx_mode_title">Graphics Mode (render only)</string>
+    <string name="setup_bgfx_mode_classic_desc">Classic mode uses original game lighting and colors with the Low / Medium / High / Very High presets below. Zero online sync impact.</string>
+    <string name="setup_bgfx_mode_reforged_desc">Reforged mode unlocks modern lighting, shadow maps and post-effects below (visual only, zero online sync impact). Applies on next launch.</string>
+    <string name="setup_bgfx_rf_scale_title">3D Render Scale</string>
+    <string name="setup_bgfx_rf_shadows_title">Sun &amp; dynamic shadows</string>
+    <string name="setup_bgfx_rf_shadows_desc">2048 mobile shadow map for buildings, units and aircraft.</string>
+    <string name="setup_bgfx_rf_pcf_title">Soft shadow edges (PCF)</string>
+    <string name="setup_bgfx_rf_pcf_desc">Smoother shadow edges with slightly higher GPU cost.</string>
+    <string name="setup_bgfx_rf_bloom_title">Bloom</string>
+    <string name="setup_bgfx_rf_bloom_desc">Subtle glow on explosions, lasers and bright lights.</string>
+    <string name="setup_bgfx_rf_grade_title">Warm cinematic color grade</string>
+    <string name="setup_bgfx_rf_grade_desc">Balanced saturation and contrast without bleaching desert maps.</string>
+    <string name="setup_bgfx_rf_softp_title">Soft particles</string>
+    <string name="setup_bgfx_rf_softp_desc">Smooth blending where smoke/fire meets terrain and buildings.</string>
+    <string name="setup_bgfx_rf_ssao_title">SSAO (half-res)</string>
+    <string name="setup_bgfx_rf_ssao_desc">Contact shadows in corners. Off by default for better FPS.</string>
+    <string name="setup_bgfx_rf_hdr_title">HDR rendering (heavy)</string>
+    <string name="setup_bgfx_rf_hdr_desc">RGBA16F scene buffer. Uses extra GPU memory and lowers FPS.</string>
+    <string name="setup_bgfx_rf_srgb_title">sRGB color space (experimental)</string>
+    <string name="setup_bgfx_rf_srgb_desc">May brighten desert terrain on mobile. Off by default.</string>
 </resources>

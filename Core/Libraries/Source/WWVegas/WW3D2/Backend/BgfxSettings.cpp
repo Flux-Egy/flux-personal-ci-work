@@ -25,56 +25,52 @@
 
 namespace
 {
-	// Render-only visual presets for Android/bgfx (zero simulation/CRC/lockstep impact).
-	// Set via GX_BGFX_PRESET: performance | classic | balanced (default) | high | reforged
-	enum class BgfxVisualPreset
+	// Render-only visual mode for Android/bgfx (zero simulation/CRC/lockstep impact).
+	// Mode: GX_BGFX_MODE = classic (default) | reforged
+	// Per-feature overrides in Reforged mode:
+	//   GX_BGFX_RF_SCALE          (0.50..1.50, default 0.85)
+	//   GX_BGFX_RF_SHADOWS        (0/1, default 1)
+	//   GX_BGFX_RF_PCF            (0/1, default 1)
+	//   GX_BGFX_RF_BLOOM          (0/1, default 1)
+	//   GX_BGFX_RF_COLORGRADE     (0/1, default 1)
+	//   GX_BGFX_RF_SOFT_PARTICLES (0/1, default 1)
+	//   GX_BGFX_RF_SSAO           (0/1, default 0)
+	//   GX_BGFX_RF_HDR            (0/1, default 0)
+	//   GX_BGFX_RF_SRGB           (0/1, default 0)
+	bool EnvBool(const char * name, bool fallback)
 	{
-		Performance,
-		Classic,
-		Balanced,
-		High,
-		Reforged
-	};
+		const char * v = std::getenv(name);
+		if (v == nullptr || v[0] == '\0')
+		{
+			return fallback;
+		}
+		return v[0] != '0' && v[0] != 'n' && v[0] != 'N' && v[0] != 'f' && v[0] != 'F';
+	}
 
-	BgfxVisualPreset GetBgfxVisualPreset()
+	bool IsReforgedMode()
 	{
 		static int cached = -1;
 		if (cached < 0)
 		{
-			const char *env = std::getenv("GX_BGFX_PRESET");
-			if (env != nullptr)
+			const char * mode = std::getenv("GX_BGFX_MODE");
+			if (mode != nullptr && mode[0] != '\0')
 			{
-				if (std::strcmp(env, "performance") == 0 || std::strcmp(env, "perf") == 0)
-					cached = static_cast<int>(BgfxVisualPreset::Performance);
-				else if (std::strcmp(env, "classic") == 0)
-					cached = static_cast<int>(BgfxVisualPreset::Classic);
-				else if (std::strcmp(env, "high") == 0)
-					cached = static_cast<int>(BgfxVisualPreset::High);
-				else if (std::strcmp(env, "reforged") == 0 || std::strcmp(env, "ultra") == 0)
-					cached = static_cast<int>(BgfxVisualPreset::Reforged);
-				else
-					cached = static_cast<int>(BgfxVisualPreset::Balanced);
+				cached = (std::strcmp(mode, "reforged") == 0 || std::strcmp(mode, "ultra") == 0) ? 1 : 0;
 			}
 			else
 			{
-				cached = static_cast<int>(BgfxVisualPreset::Balanced);
+				// Legacy fallback for older GX_BGFX_PRESET env var
+				const char * preset = std::getenv("GX_BGFX_PRESET");
+				cached = (preset != nullptr && (std::strcmp(preset, "reforged") == 0 || std::strcmp(preset, "ultra") == 0)) ? 1 : 0;
 			}
 		}
-		return static_cast<BgfxVisualPreset>(cached);
+		return cached != 0;
 	}
 }
 
 extern "C" const char * GGC_GetBgfxPresetName()
 {
-	switch (GetBgfxVisualPreset())
-	{
-		case BgfxVisualPreset::Performance: return "performance";
-		case BgfxVisualPreset::Classic:     return "classic";
-		case BgfxVisualPreset::Balanced:    return "balanced";
-		case BgfxVisualPreset::High:        return "high";
-		case BgfxVisualPreset::Reforged:    return "reforged";
-	}
-	return "balanced";
+	return IsReforgedMode() ? "reforged" : "classic";
 }
 
 extern "C" void GGC_GetBgfxWipeParams(float * params)
@@ -83,7 +79,6 @@ extern "C" void GGC_GetBgfxWipeParams(float * params)
 	{
 		return;
 	}
-
 	params[0] = 0.5f;
 	params[1] = 0.0f;
 	params[2] = 0.0f;
@@ -96,13 +91,12 @@ extern "C" void GGC_GetBgfxColorGradeParams(float * params)
 	{
 		return;
 	}
-
-	const BgfxVisualPreset preset = GetBgfxVisualPreset();
-	if (preset == BgfxVisualPreset::High || preset == BgfxVisualPreset::Reforged)
+	if (IsReforgedMode() && EnvBool("GX_BGFX_RF_COLORGRADE", true))
 	{
-		params[0] = (preset == BgfxVisualPreset::Reforged) ? 0.55f : 0.40f; // strength
-		params[1] = (preset == BgfxVisualPreset::Reforged) ? 1.12f : 1.08f; // saturation
-		params[2] = (preset == BgfxVisualPreset::Reforged) ? 0.08f : 0.05f; // contrast
+		// Subtle warm cinematic grade without bleaching desert maps.
+		params[0] = 1.0f;  // enabled
+		params[1] = 1.08f; // saturation
+		params[2] = 0.04f; // contrast
 		params[3] = 0.0f;
 		return;
 	}
@@ -118,21 +112,12 @@ extern "C" void GGC_GetBgfxBloomParams(float * params)
 	{
 		return;
 	}
-
-	const BgfxVisualPreset preset = GetBgfxVisualPreset();
-	if (preset == BgfxVisualPreset::Reforged)
+	if (IsReforgedMode() && EnvBool("GX_BGFX_RF_BLOOM", true))
 	{
-		params[0] = 0.45f; // intensity
-		params[1] = 0.78f; // threshold
-		params[2] = 0.0f;
-		params[3] = 0.0f;
-		return;
-	}
-	if (preset == BgfxVisualPreset::High)
-	{
-		params[0] = 0.30f; // intensity
+		// Contract: x = enabled (1.0), y = threshold, z = intensity.
+		params[0] = 1.0f;  // enabled
 		params[1] = 0.82f; // threshold
-		params[2] = 0.0f;
+		params[2] = 0.28f; // intensity
 		params[3] = 0.0f;
 		return;
 	}
@@ -144,7 +129,7 @@ extern "C" void GGC_GetBgfxBloomParams(float * params)
 
 extern "C" int GGC_GetBgfxHdrEnabled()
 {
-	return GetBgfxVisualPreset() == BgfxVisualPreset::Reforged ? 1 : 0;
+	return (IsReforgedMode() && EnvBool("GX_BGFX_RF_HDR", false)) ? 1 : 0;
 }
 
 extern "C" void GGC_GetBgfxPostFx2Params(float * params)
@@ -153,7 +138,6 @@ extern "C" void GGC_GetBgfxPostFx2Params(float * params)
 	{
 		return;
 	}
-
 	params[0] = 0.0f;
 	params[1] = 0.0f;
 	params[2] = 0.0f;
@@ -163,16 +147,22 @@ extern "C" void GGC_GetBgfxPostFx2Params(float * params)
 extern "C" float GGC_GetBgfxRenderScale()
 {
 #if defined(__ANDROID__)
-	switch (GetBgfxVisualPreset())
+	if (IsReforgedMode())
 	{
-		case BgfxVisualPreset::Performance: return 0.70f;
-		case BgfxVisualPreset::Classic:     return 0.85f;
-		case BgfxVisualPreset::Balanced:    return 0.80f;
-		case BgfxVisualPreset::High:        return 0.90f;
-		case BgfxVisualPreset::Reforged:    return 1.00f;
+		const char * s = std::getenv("GX_BGFX_RF_SCALE");
+		if (s != nullptr && s[0] != '\0')
+		{
+			float v = static_cast<float>(std::atof(s));
+			if (v < 0.50f) v = 0.50f;
+			if (v > 1.50f) v = 1.50f;
+			return v;
+		}
+		return 0.85f;
 	}
-#endif
+	return 1.00f;
+#else
 	return 1.0f;
+#endif
 }
 
 extern "C" void GGC_GetBgfxSSAOParams(float * params)
@@ -181,12 +171,11 @@ extern "C" void GGC_GetBgfxSSAOParams(float * params)
 	{
 		return;
 	}
-
-	if (GetBgfxVisualPreset() == BgfxVisualPreset::Reforged)
+	if (IsReforgedMode() && EnvBool("GX_BGFX_RF_SSAO", false))
 	{
-		params[0] = 0.5f;  // enable/mix
+		params[0] = 1.0f;  // enabled
 		params[1] = 1.0f;  // radius
-		params[2] = 0.85f; // intensity
+		params[2] = 0.75f; // intensity
 		params[3] = 0.0f;
 		return;
 	}
@@ -202,7 +191,6 @@ extern "C" void GGC_GetBgfxMaterialFxParams(float * params)
 	{
 		return;
 	}
-
 	params[0] = 0.0f;
 	params[1] = 0.0f;
 	params[2] = 3.0f;
@@ -220,7 +208,6 @@ extern "C" void GGC_GetBgfxShadowMapParams(float * params)
 	{
 		return;
 	}
-
 	params[0] = 0.0006f;
 	params[1] = 0.35f;
 	params[2] = 0.0f;
@@ -239,12 +226,12 @@ extern "C" const char * GGC_GetBgfxRenderer()
 
 extern "C" int GGC_GetBgfxSrgb()
 {
-	return GetBgfxVisualPreset() == BgfxVisualPreset::Reforged ? 1 : 0;
+	return (IsReforgedMode() && EnvBool("GX_BGFX_RF_SRGB", false)) ? 1 : 0;
 }
 
 extern "C" int GGC_GetBgfxShadowFullPcf()
 {
-	return GetBgfxVisualPreset() == BgfxVisualPreset::Reforged ? 1 : 0;
+	return (IsReforgedMode() && EnvBool("GX_BGFX_RF_PCF", true)) ? 1 : 0;
 }
 
 extern "C" void GGC_GetBgfxDiagnosticFlags(int * logStats, int * noSceneFramebuffer, int * noPostFx)
@@ -284,9 +271,7 @@ extern "C" void GGC_GetBgfxSoftParticleParams(float * params)
 	{
 		return;
 	}
-
-	const BgfxVisualPreset preset = GetBgfxVisualPreset();
-	params[0] = (preset == BgfxVisualPreset::High || preset == BgfxVisualPreset::Reforged) ? 1.0f : 0.0f;
+	params[0] = (IsReforgedMode() && EnvBool("GX_BGFX_RF_SOFT_PARTICLES", true)) ? 1.0f : 0.0f;
 	params[1] = 80.0f;
 	params[2] = 0.0f;
 	params[3] = 0.0f;

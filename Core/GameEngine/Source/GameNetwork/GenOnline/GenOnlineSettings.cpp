@@ -1239,13 +1239,22 @@ extern "C" int GGC_GetBgfxShadowMapEnabled()
 {
 #if defined(GGC_RENDER_BACKEND_BGFX) && RTS_ZEROHOUR
 #if defined(__ANDROID__)
-	// Enable sun/point shadow maps in Reforged look; keep OFF in Classic/Balanced/Perf unless overridden.
-	const char *preset = std::getenv("GX_BGFX_PRESET");
-	if (preset != nullptr && (std::strcmp(preset, "reforged") == 0 || std::strcmp(preset, "ultra") == 0))
+	const char *mode = std::getenv("GX_BGFX_MODE");
+	const bool isReforged = (mode != nullptr && (std::strcmp(mode, "reforged") == 0 || std::strcmp(mode, "ultra") == 0));
+	if (!isReforged)
 	{
-		return 1;
+		const char *preset = std::getenv("GX_BGFX_PRESET");
+		if (preset == nullptr || (std::strcmp(preset, "reforged") != 0 && std::strcmp(preset, "ultra") != 0))
+		{
+			return 0;
+		}
 	}
-	return 0;
+	const char *sh = std::getenv("GX_BGFX_RF_SHADOWS");
+	if (sh != nullptr && sh[0] == '0')
+	{
+		return 0;
+	}
+	return 1;
 #else
 	return GenOnlineServicesManager::Settings.Graphics_SunShadows() ? 1 : 0;
 #endif

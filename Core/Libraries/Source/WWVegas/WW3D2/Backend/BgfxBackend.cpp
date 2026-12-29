@@ -3379,8 +3379,7 @@ static float GetSceneRenderScale()
     }
 #endif
 #if defined(__ANDROID__)
-    // Mobile: default to 0.80 when untouched so 3D fillrate drops ~36% while 2D UI stays native crisp.
-    if (env == nullptr && std::fabs(scale - 1.0f) < 0.001f) { scale = 0.80f; }
+    // Respect GGC_GetBgfxRenderScale() / GGC_BGFX_RENDER_SCALE directly (Classic=1.0, Reforged=user choice).
     if (scale < 0.5f) { scale = 0.5f; }
     if (scale > 1.5f) { scale = 1.5f; }
 #else
@@ -4378,47 +4377,62 @@ static bool CreateSceneFramebuffer()
     }
 
     // TheSuperHackers @feature bobtista 15/06/2026 Half-res bloom ping-pong
-    // targets. The bright-pass and separable blur run here; the result is added
-    // back over the scene in the composite.
+    // targets. Only allocate on Android when bloom is active to save RT memory.
     {
-        const uint16_t bloomW = static_cast<uint16_t>(w > 1 ? w / 2 : 1);
-        const uint16_t bloomH = static_cast<uint16_t>(h > 1 ? h / 2 : 1);
-        const uint64_t bloomFlags = BGFX_TEXTURE_RT
-            | BGFX_SAMPLER_U_CLAMP
-            | BGFX_SAMPLER_V_CLAMP;
-        g_device.bloomBrightTex = bgfx::createTexture2D(
-            bloomW, bloomH, false, 1, sceneColorFormat, bloomFlags);
-        if (bgfx::isValid(g_device.bloomBrightTex))
+        float bloomCheck[4];
+        GetBloomParams(bloomCheck);
+#if defined(__ANDROID__)
+        const bool allocBloom = bloomCheck[0] > 0.5f;
+#else
+        const bool allocBloom = true;
+#endif
+        if (allocBloom)
         {
-            g_device.bloomBrightFB = bgfx::createFrameBuffer(1, &g_device.bloomBrightTex, false);
-            bgfx::setName(g_device.bloomBrightTex, "bloomBright");
+            const uint16_t bloomW = static_cast<uint16_t>(w > 1 ? w / 2 : 1);
+            const uint16_t bloomH = static_cast<uint16_t>(h > 1 ? h / 2 : 1);
+            const uint64_t bloomFlags = BGFX_TEXTURE_RT
+                | BGFX_SAMPLER_U_CLAMP
+                | BGFX_SAMPLER_V_CLAMP;
+            g_device.bloomBrightTex = bgfx::createTexture2D(
+                bloomW, bloomH, false, 1, sceneColorFormat, bloomFlags);
+            if (bgfx::isValid(g_device.bloomBrightTex))
+            {
+                g_device.bloomBrightFB = bgfx::createFrameBuffer(1, &g_device.bloomBrightTex, false);
+                bgfx::setName(g_device.bloomBrightTex, "bloomBright");
+            }
+            g_device.bloomBlurTex = bgfx::createTexture2D(
+                bloomW, bloomH, false, 1, sceneColorFormat, bloomFlags);
+            if (bgfx::isValid(g_device.bloomBlurTex))
+            {
+                g_device.bloomBlurFB = bgfx::createFrameBuffer(1, &g_device.bloomBlurTex, false);
+                bgfx::setName(g_device.bloomBlurTex, "bloomBlur");
+            }
+            g_device.bloomWidth = bloomW;
+            g_device.bloomHeight = bloomH;
         }
-        g_device.bloomBlurTex = bgfx::createTexture2D(
-            bloomW, bloomH, false, 1, sceneColorFormat, bloomFlags);
-        if (bgfx::isValid(g_device.bloomBlurTex))
-        {
-            g_device.bloomBlurFB = bgfx::createFrameBuffer(1, &g_device.bloomBlurTex, false);
-            bgfx::setName(g_device.bloomBlurTex, "bloomBlur");
-        }
-        g_device.bloomWidth = bloomW;
-        g_device.bloomHeight = bloomH;
     }
 
-    // TheSuperHackers @feature bobtista 15/06/2026 Full-res SSAO targets (raw +
-    // blurred). Only allocated when SSAO is enabled; the AO is multiplied over the
-    // scene in the composite.
+    // TheSuperHackers @feature bobtista 15/06/2026 SSAO targets (half-res on Android
+    // to cut bandwidth/memory 4x). Only allocated when SSAO is enabled.
     if (IsBgfxSSAOEnabled())
     {
+#if defined(__ANDROID__)
+        const uint16_t aoW = static_cast<uint16_t>(w > 1 ? w / 2 : 1);
+        const uint16_t aoH = static_cast<uint16_t>(h > 1 ? h / 2 : 1);
+#else
+        const uint16_t aoW = w;
+        const uint16_t aoH = h;
+#endif
         const uint64_t aoFlags = BGFX_TEXTURE_RT
             | BGFX_SAMPLER_U_CLAMP
             | BGFX_SAMPLER_V_CLAMP;
-        g_device.ssaoTex = bgfx::createTexture2D(w, h, false, 1, bgfx::TextureFormat::RGBA8, aoFlags);
+        g_device.ssaoTex = bgfx::createTexture2D(aoW, aoH, false, 1, bgfx::TextureFormat::RGBA8, aoFlags);
         if (bgfx::isValid(g_device.ssaoTex))
         {
             g_device.ssaoFB = bgfx::createFrameBuffer(1, &g_device.ssaoTex, false);
             bgfx::setName(g_device.ssaoTex, "ssaoRGBA8");
         }
-        g_device.ssaoBlurTex = bgfx::createTexture2D(w, h, false, 1, bgfx::TextureFormat::RGBA8, aoFlags);
+        g_device.ssaoBlurTex = bgfx::createTexture2D(aoW, aoH, false, 1, bgfx::TextureFormat::RGBA8, aoFlags);
         if (bgfx::isValid(g_device.ssaoBlurTex))
         {
             g_device.ssaoBlurFB = bgfx::createFrameBuffer(1, &g_device.ssaoBlurTex, false);
@@ -4480,11 +4494,19 @@ static bool CreateSceneFramebuffer()
     // and (because the toggle suppresses the legacy stencil/blob shadows) the scene loses ALL
     // shadows after the first frame. The render-time toggle (SetupSunShadowView) decides
     // whether to use it; the target itself is cheap (one 2048 R32F + D24S8) and harmless idle.
+#if defined(__ANDROID__)
+    // Mobile: only allocate shadow targets when sun shadows are enabled (Classic keeps them OFF),
+    // and cap atlas sizes to 2048/512 to cut RT VRAM from ~227 MB to ~45-65 MB.
+    if (IsBgfxShadowMapEnabled())
+#endif
     {
         // TheSuperHackers @feature bobtista 17/06/2026 4096 atlas (2048 per cascade tile) halves the
-        // shadow texel size for crisp shadows when zoomed in; affordable now that the caster set is
-        // kept tight (only casters whose shadow reaches the view). One 4096 R32F + D24S8 ~= 96MB.
+        // shadow texel size for crisp shadows when zoomed in; mobile uses 2048 to save ~96MB VRAM.
+#if defined(__ANDROID__)
+        const uint16_t shadowSize = 2048;
+#else
         const uint16_t shadowSize = 4096;
+#endif
         const uint64_t shadowColorFlags = BGFX_TEXTURE_RT
             | BGFX_SAMPLER_POINT
             | BGFX_SAMPLER_U_CLAMP
@@ -4530,10 +4552,17 @@ static bool CreateSceneFramebuffer()
         }
     }
 
-    // TheSuperHackers @feature bobtista 23/06/2026 Point-light shadow map: 1024x1024 perspective
+    // TheSuperHackers @feature bobtista 23/06/2026 Point-light shadow map: perspective
     // depth target for the brightest dynamic point light (e.g. nuke fireball).
+#if defined(__ANDROID__)
+    if (IsBgfxShadowMapEnabled())
+#endif
     {
+#if defined(__ANDROID__)
+        const uint16_t pointShadowSize = 512;
+#else
         const uint16_t pointShadowSize = 1024;
+#endif
         const uint64_t pointShadowColorFlags = BGFX_TEXTURE_RT
             | BGFX_SAMPLER_POINT
             | BGFX_SAMPLER_U_CLAMP
@@ -4678,8 +4707,15 @@ static void SubmitSSAO()
 
     float identity[16];
     IdentityMatrix(identity);
-    const uint16_t w = g_device.sceneRenderWidth > 0 ? g_device.sceneRenderWidth : static_cast<uint16_t>(g_device.width);
-    const uint16_t h = g_device.sceneRenderHeight > 0 ? g_device.sceneRenderHeight : static_cast<uint16_t>(g_device.height);
+    const uint16_t rawW = g_device.sceneRenderWidth > 0 ? g_device.sceneRenderWidth : static_cast<uint16_t>(g_device.width);
+    const uint16_t rawH = g_device.sceneRenderHeight > 0 ? g_device.sceneRenderHeight : static_cast<uint16_t>(g_device.height);
+#if defined(__ANDROID__)
+    const uint16_t w = static_cast<uint16_t>(rawW > 1 ? rawW / 2 : 1);
+    const uint16_t h = static_cast<uint16_t>(rawH > 1 ? rawH / 2 : 1);
+#else
+    const uint16_t w = rawW;
+    const uint16_t h = rawH;
+#endif
     const uint64_t sampleFlags = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
     const uint64_t fullscreenState = BGFX_STATE_WRITE_RGB
         | BGFX_STATE_WRITE_A

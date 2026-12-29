@@ -1357,4 +1357,24 @@
     <string name="setup_bgfx_look_desc">تبديل بصري آمن مبيغيرش اللوجيك أو التزامن أونلاين. الكلاسيك بيبقي على الإضاءة الأصلية بدقة 0.85x، وريفورجيد بيشغل HDR وBloom وSSAO وظلال وsRGB وجزيئات ناعمة.</string>
     <string name="setup_bgfx_diag_title">سجل تشخيص bgfx الكامل</string>
     <string name="setup_bgfx_diag_desc">بيكتب bgfx-diag.log (قدرات الكرت، التكستشرز الناقصة/الفاشلة، الـ draws المتخطاة، أخطاء الـ shaders، هبوط الفريمات والذاكرة). شاركه من عرض اللوجات.</string>
+    <string name="setup_bgfx_mode_title">وضع الجرافيكس (عرض بس)</string>
+    <string name="setup_bgfx_mode_classic_desc">وضع كلاسيك بيرجع الإضاءة والألوان الأصلية مع إعدادات منخفض / متوسط / عالي / عالي جداً تحت. مبيأثرش على التزامن أونلاين.</string>
+    <string name="setup_bgfx_mode_reforged_desc">وضع ريفورجيد بيفتح إعدادات الإضاءة والظلال والمؤثرات الحديثة تحت (عرض بس ومبيأثرش على التزامن). بيتطبق في التشغيل الجاي.</string>
+    <string name="setup_bgfx_rf_scale_title">دقة عرض العالم 3D</string>
+    <string name="setup_bgfx_rf_shadows_title">ظلال الشمس والإضاءة</string>
+    <string name="setup_bgfx_rf_shadows_desc">خريطة ظلال 2048 للموبايل للمباني والوحدات والطيارات.</string>
+    <string name="setup_bgfx_rf_pcf_title">حواف ظلال ناعمة (PCF)</string>
+    <string name="setup_bgfx_rf_pcf_desc">تنعيم حواف الظلال بحمل بسيط على الكرت.</string>
+    <string name="setup_bgfx_rf_bloom_title">توهج Bloom</string>
+    <string name="setup_bgfx_rf_bloom_desc">توهج خفيف للانفجارات والليزر والإضاءات العالية.</string>
+    <string name="setup_bgfx_rf_grade_title">تعديل ألوان دافئ</string>
+    <string name="setup_bgfx_rf_grade_desc">تشبع وتباين متوازن من غير ما يبيّض الرمل.</string>
+    <string name="setup_bgfx_rf_softp_title">جزيئات ناعمة</string>
+    <string name="setup_bgfx_rf_softp_desc">دمج ناعم للدخان والنار مع الأرض والمباني.</string>
+    <string name="setup_bgfx_rf_ssao_title">ظلال الزوايا SSAO (نص الدقة)</string>
+    <string name="setup_bgfx_rf_ssao_desc">ظلال تلامس بالزوايا. مطفي افتراضياً عشان الفريمات.</string>
+    <string name="setup_bgfx_rf_hdr_title">إضاءة HDR (تقيلة)</string>
+    <string name="setup_bgfx_rf_hdr_desc">ذاكرة RGBA16F. بتاخد رام كرت أكتر وبتقلل الفريمات.</string>
+    <string name="setup_bgfx_rf_srgb_title">ألوان sRGB (تجريبي)</string>
+    <string name="setup_bgfx_rf_srgb_desc">ممكن يفتّح الصحرا على الموبايل. مطفي افتراضياً.</string>
 </resources>
