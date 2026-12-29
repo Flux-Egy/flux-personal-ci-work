@@ -1426,4 +1426,13 @@
     <string name="setup_bgfx_backend_label">bgfx · Vulkan</string>
     <string name="setup_bgfx_backend_desc">Native bgfx Vulkan renderer (no DXVK/GLES translation layer). Custom Vulkan drivers (Mesa Turnip) are supported on Adreno GPUs.</string>
     <string name="wb_menu_autopaint">Auto paint</string>
+    <string name="setup_bgfx_look_title">Graphics Look (render only)</string>
+    <string name="setup_bgfx_look_classic">Classic</string>
+    <string name="setup_bgfx_look_balanced">Balanced</string>
+    <string name="setup_bgfx_look_reforged">Reforged</string>
+    <string name="setup_bgfx_look_perf">Perf</string>
+    <string name="setup_bgfx_look_saved">Graphics look set to %1$s (applies next launch)</string>
+    <string name="setup_bgfx_look_desc">Safe visual-only switch (never changes game logic or online sync). Classic keeps original lighting at 0.85x scale; Reforged enables HDR, bloom, SSAO, sun shadows, sRGB and soft particles.</string>
+    <string name="setup_bgfx_diag_title">Full bgfx diagnostics log</string>
+    <string name="setup_bgfx_diag_desc">Writes bgfx-diag.log (GPU caps, missing/failed textures, skipped draws, shader errors, frame spikes, memory). Share it from View Logs.</string>
 </resources>

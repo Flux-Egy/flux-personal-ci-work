@@ -1239,7 +1239,12 @@ extern "C" int GGC_GetBgfxShadowMapEnabled()
 {
 #if defined(GGC_RENDER_BACKEND_BGFX) && RTS_ZEROHOUR
 #if defined(__ANDROID__)
-	// Mobile default OFF (saves 3 sun + 2 point shadow passes/frame); GGC_BGFX_SHADOWMAP=1 still enables it.
+	// Enable sun/point shadow maps in Reforged look; keep OFF in Classic/Balanced/Perf unless overridden.
+	const char *preset = std::getenv("GX_BGFX_PRESET");
+	if (preset != nullptr && (std::strcmp(preset, "reforged") == 0 || std::strcmp(preset, "ultra") == 0))
+	{
+		return 1;
+	}
 	return 0;
 #else
 	return GenOnlineServicesManager::Settings.Graphics_SunShadows() ? 1 : 0;

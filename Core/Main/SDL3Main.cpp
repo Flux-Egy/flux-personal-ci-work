@@ -766,6 +766,40 @@ int main(int argc, char* argv[])
 			snprintf(fontsDir, sizeof(fontsDir), "%s/fonts", externalPath);
 			setenv("GENERALSX_BUNDLED_FONTS_DIR", fontsDir, 1);
 		}
+		// bgfx Android visual preset (Classic / Balanced / Reforged / Performance) & full diagnostics log.
+		// Written by SetupActivity into internalPath/{bgfx_preset.cfg, bgfx_diag.cfg}.
+		if (internalPath != nullptr) {
+			char presetPath[1024];
+			snprintf(presetPath, sizeof(presetPath), "%s/bgfx_preset.cfg", internalPath);
+			FILE *pf = fopen(presetPath, "r");
+			if (pf != nullptr) {
+				char buf[64] = {};
+				if (fgets(buf, sizeof(buf), pf) != nullptr) {
+					size_t len = strlen(buf);
+					while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r' || buf[len - 1] == ' ')) {
+						buf[--len] = '\0';
+					}
+					if (len > 0) {
+						setenv("GX_BGFX_PRESET", buf, 0);
+					}
+				}
+				fclose(pf);
+			}
+			char diagCfgPath[1024];
+			snprintf(diagCfgPath, sizeof(diagCfgPath), "%s/bgfx_diag.cfg", internalPath);
+			bool diagEnabled = true; // default ON in experimental diagnostic build
+			FILE *df = fopen(diagCfgPath, "r");
+			if (df != nullptr) {
+				char buf[16] = {};
+				if (fgets(buf, sizeof(buf), df) != nullptr && buf[0] == '0') {
+					diagEnabled = false;
+				}
+				fclose(df);
+			}
+			setenv("GX_BGFX_DIAG_LOG", diagEnabled ? "1" : "0", 0);
+			const char *diagDir = (externalPath != nullptr) ? externalPath : internalPath;
+			setenv("GX_BGFX_DIAG_DIR", diagDir, 0);
+		}
 		if (cachePath != nullptr) {
 			// DXVK shader cache: regenerable, belongs in the OS-purgeable dir.
 			// Must be set before the d3d8 .so loads.

@@ -1914,12 +1914,30 @@ static bgfx::TextureHandle CreateBgfxTextureFromSnapshots(TextureClass *tex2d,
         nullptr);
     if (!bgfx::isValid(handle))
     {
+        BgfxDiag_LogTextureIssue("createTexture2D-failed",
+                                 tex2d->Get_Full_Path().str(),
+                                 static_cast<int>(tex2d->Get_Asset_Type()),
+                                 static_cast<int>(tex2d->Get_Texture_Format()),
+                                 static_cast<int>(plan.createFormat),
+                                 static_cast<int>(baseMip.Width),
+                                 static_cast<int>(baseMip.Height),
+                                 static_cast<int>(plan.createMipCount),
+                                 static_cast<int>(tex2d->Get_Pool()));
         return BGFX_INVALID_HANDLE;
     }
 
     g_stats.textureCreates++;
     if (!UploadBgfxTextureMips(tex2d, handle, mips, plan))
     {
+        BgfxDiag_LogTextureIssue("upload-mips-failed",
+                                 tex2d->Get_Full_Path().str(),
+                                 static_cast<int>(tex2d->Get_Asset_Type()),
+                                 static_cast<int>(tex2d->Get_Texture_Format()),
+                                 static_cast<int>(plan.createFormat),
+                                 static_cast<int>(baseMip.Width),
+                                 static_cast<int>(baseMip.Height),
+                                 static_cast<int>(plan.createMipCount),
+                                 static_cast<int>(tex2d->Get_Pool()));
         g_caches.deferredDestroys.push_back(handle);
         return BGFX_INVALID_HANDLE;
     }
@@ -2040,6 +2058,11 @@ bgfx::TextureHandle EnsureBgfxTexture(TextureBaseClass * tex, bool baseMipOnly)
         fprintf(stderr, "[BgfxBackend] Unsupported texture type %d for %s; binding white fallback\n",
                 static_cast<int>(tex->Get_Asset_Type()),
                 tex->Get_Texture_Name().str());
+        BgfxDiag_LogTextureIssue("unsupported-asset-type",
+                                 tex->Get_Texture_Name().str(),
+                                 static_cast<int>(tex->Get_Asset_Type()),
+                                 -1, -1, 0, 0, 0,
+                                 static_cast<int>(tex->Get_Pool()));
         textureCache[tex] = BGFX_INVALID_HANDLE;
         return BGFX_INVALID_HANDLE;
     }
@@ -2081,6 +2104,12 @@ bgfx::TextureHandle EnsureBgfxTexture(TextureBaseClass * tex, bool baseMipOnly)
             WWDEBUG_SAY(("[BgfxBackend] EnsureBgfxTexture: no CPU texture snapshot for %s",
                          tex2d->Get_Full_Path().str()));
         }
+        BgfxDiag_LogTextureIssue("no-cpu-mips",
+                                 tex2d->Get_Full_Path().str(),
+                                 static_cast<int>(tex->Get_Asset_Type()),
+                                 static_cast<int>(tex2d->Get_Texture_Format()),
+                                 -1, 0, 0, 0,
+                                 static_cast<int>(tex->Get_Pool()));
         return BGFX_INVALID_HANDLE;
     }
 
@@ -2095,6 +2124,15 @@ bgfx::TextureHandle EnsureBgfxTexture(TextureBaseClass * tex, bool baseMipOnly)
                          tex2d->Get_Full_Path().str(),
                          static_cast<int>(tex2d->Get_Texture_Format())));
         }
+        BgfxDiag_LogTextureIssue("unknown-format-plan-failed",
+                                 tex2d->Get_Full_Path().str(),
+                                 static_cast<int>(tex->Get_Asset_Type()),
+                                 static_cast<int>(tex2d->Get_Texture_Format()),
+                                 -1,
+                                 static_cast<int>(mips[0].Width),
+                                 static_cast<int>(mips[0].Height),
+                                 static_cast<int>(mips.size()),
+                                 static_cast<int>(tex->Get_Pool()));
         textureCache[tex] = BGFX_INVALID_HANDLE;
         return BGFX_INVALID_HANDLE;
     }
@@ -2401,6 +2439,10 @@ void BgfxBackend::Capture_Shroud_Texture(TextureClass * dst_texture,
         {
             WWDEBUG_SAY(("[BgfxBackend] Shroud texture CREATE FAILED: dst=%ux%u fmt=%d",
                          dst_width, dst_height, static_cast<int>(format)));
+            BgfxDiag_LogTextureIssue("shroud-create-failed",
+                                     "shroud",
+                                     0, static_cast<int>(format), static_cast<int>(bgfxFmt),
+                                     static_cast<int>(dst_width), static_cast<int>(dst_height), 1, 0);
         }
         forceFullUpload = true;
     }
@@ -2603,6 +2645,10 @@ bool SortedArraySnapshotEligible(const std::vector<TextureBaseClass::TextureMipS
         && base.Format != WW3D_FORMAT_DXT1 && base.Format != WW3D_FORMAT_DXT3
         && base.Format != WW3D_FORMAT_DXT5)
     {
+        BgfxDiag_LogTextureIssue("sorted-array-reject-fmt", "<batch>", 0,
+                                 static_cast<int>(base.Format), -1,
+                                 static_cast<int>(base.Width), static_cast<int>(base.Height),
+                                 static_cast<int>(mips.size()), 0);
         if (s_trace)
         {
             static bool s_logged = false;

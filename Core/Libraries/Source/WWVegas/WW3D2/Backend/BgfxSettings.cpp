@@ -26,10 +26,11 @@
 namespace
 {
 	// Render-only visual presets for Android/bgfx (zero simulation/CRC/lockstep impact).
-	// Set via GX_BGFX_PRESET: performance | balanced (default) | high | reforged
+	// Set via GX_BGFX_PRESET: performance | classic | balanced (default) | high | reforged
 	enum class BgfxVisualPreset
 	{
 		Performance,
+		Classic,
 		Balanced,
 		High,
 		Reforged
@@ -45,6 +46,8 @@ namespace
 			{
 				if (std::strcmp(env, "performance") == 0 || std::strcmp(env, "perf") == 0)
 					cached = static_cast<int>(BgfxVisualPreset::Performance);
+				else if (std::strcmp(env, "classic") == 0)
+					cached = static_cast<int>(BgfxVisualPreset::Classic);
 				else if (std::strcmp(env, "high") == 0)
 					cached = static_cast<int>(BgfxVisualPreset::High);
 				else if (std::strcmp(env, "reforged") == 0 || std::strcmp(env, "ultra") == 0)
@@ -59,6 +62,19 @@ namespace
 		}
 		return static_cast<BgfxVisualPreset>(cached);
 	}
+}
+
+extern "C" const char * GGC_GetBgfxPresetName()
+{
+	switch (GetBgfxVisualPreset())
+	{
+		case BgfxVisualPreset::Performance: return "performance";
+		case BgfxVisualPreset::Classic:     return "classic";
+		case BgfxVisualPreset::Balanced:    return "balanced";
+		case BgfxVisualPreset::High:        return "high";
+		case BgfxVisualPreset::Reforged:    return "reforged";
+	}
+	return "balanced";
 }
 
 extern "C" void GGC_GetBgfxWipeParams(float * params)
@@ -147,9 +163,13 @@ extern "C" void GGC_GetBgfxPostFx2Params(float * params)
 extern "C" float GGC_GetBgfxRenderScale()
 {
 #if defined(__ANDROID__)
-	if (GetBgfxVisualPreset() == BgfxVisualPreset::Performance)
+	switch (GetBgfxVisualPreset())
 	{
-		return 0.75f;
+		case BgfxVisualPreset::Performance: return 0.70f;
+		case BgfxVisualPreset::Classic:     return 0.85f;
+		case BgfxVisualPreset::Balanced:    return 0.80f;
+		case BgfxVisualPreset::High:        return 0.90f;
+		case BgfxVisualPreset::Reforged:    return 1.00f;
 	}
 #endif
 	return 1.0f;

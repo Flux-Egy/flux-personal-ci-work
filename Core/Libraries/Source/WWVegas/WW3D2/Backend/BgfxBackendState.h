@@ -792,3 +792,19 @@ int  BgfxSortedTextureArrayGetSlot(TextureBaseClass * texture, int * outLayer, f
 void BgfxSortedTextureArrayReleaseTexture(TextureBaseClass * texture);
 bgfx::TextureHandle BgfxSortedTextureArrayPageHandle(int page);
 void BgfxSortedTextureArrayShutdown();
+
+// --- Comprehensive diagnostics logger (implemented in BgfxBackend.cpp) ------
+// Zero-allocation fast path when disabled; writes <GX_BGFX_DIAG_DIR>/bgfx-diag.log
+// (and rotates previous session to bgfx-diag-prev.log) when GX_BGFX_DIAG_LOG=1.
+bool BgfxDiag_Enabled();
+void BgfxDiag_LogTextureIssue(const char * reason,
+                              const char * name,
+                              int assetType,
+                              int ww3dFmt,
+                              int bgfxFmt,
+                              int width,
+                              int height,
+                              int mips,
+                              int pool);
+void BgfxDiag_LogResource(const char * kind, const char * detail, bool ok);
+void BgfxDiag_LogLine(const char * tag, const char * fmt, ...);

@@ -236,6 +236,12 @@ public class LogViewerActivity extends Activity {
         sb.append(getString(R.string.logviewer_section_prev_log));
         sb.append(prevLog != null && prevLog.exists() ? readHeadAndTail(prevLog) : getString(R.string.logviewer_prev_log_absent));
 
+        File bgfxDiag = findLogFile("bgfx-diag.log");
+        if (bgfxDiag != null && bgfxDiag.exists()) {
+            sb.append("\n\n=== bgfx-diag.log ===\n");
+            sb.append(readHeadAndTail(bgfxDiag));
+        }
+
         // Additional logs if present
         File onlineLog = findLogFile("GeneralsOnline.log");
         if (onlineLog.exists() && onlineLog.length() > 0) {
@@ -271,6 +277,7 @@ public class LogViewerActivity extends Activity {
     private void clearLogs() {
         String[] logs = {
             "crash.log", "crash-prev.log", "generals-stderr.log", "generals-stderr-prev.log",
+            "bgfx-diag.log", "bgfx-diag-prev.log",
             "GeneralsOnline.log", "gx_trace.txt", "gx_perf.txt"
         };
         for (String logName : logs) {
@@ -312,6 +319,7 @@ public class LogViewerActivity extends Activity {
                     new java.io.FileOutputStream(zipFile, false))) {
                 String[] sharedLogs = {
                     "crash.log", "crash-prev.log", "generals-stderr.log", "generals-stderr-prev.log",
+                    "bgfx-diag.log", "bgfx-diag-prev.log",
                     "GeneralsOnline.log", "gx_trace.txt", "gx_perf.txt", NetworkTrace.LOG_NAME, NetworkTrace.LOG_NAME + ".prev"
                 };
                 for (String name : sharedLogs) {

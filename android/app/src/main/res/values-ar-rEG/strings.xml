@@ -1348,4 +1348,13 @@
     <string name="setup_bgfx_backend_label">bgfx · Vulkan</string>
     <string name="setup_bgfx_backend_desc">محرك رسوميات bgfx Vulkan الأصلي (من غير طبقة ترجمة DXVK أو GLES). بيدعم تعريفات Vulkan المخصصة (Mesa Turnip) على معالجات Adreno.</string>
     <string name="wb_menu_autopaint">تلوين لوحده</string>
+    <string name="setup_bgfx_look_title">شكل الجرافيكس (عرض بس)</string>
+    <string name="setup_bgfx_look_classic">كلاسيك</string>
+    <string name="setup_bgfx_look_balanced">متوازن</string>
+    <string name="setup_bgfx_look_reforged">ريفورجيد</string>
+    <string name="setup_bgfx_look_perf">أداء</string>
+    <string name="setup_bgfx_look_saved">اتظبط شكل الجرافيكس على %1$s (بيتطبق في التشغيل الجاي)</string>
+    <string name="setup_bgfx_look_desc">تبديل بصري آمن مبيغيرش اللوجيك أو التزامن أونلاين. الكلاسيك بيبقي على الإضاءة الأصلية بدقة 0.85x، وريفورجيد بيشغل HDR وBloom وSSAO وظلال وsRGB وجزيئات ناعمة.</string>
+    <string name="setup_bgfx_diag_title">سجل تشخيص bgfx الكامل</string>
+    <string name="setup_bgfx_diag_desc">بيكتب bgfx-diag.log (قدرات الكرت، التكستشرز الناقصة/الفاشلة، الـ draws المتخطاة، أخطاء الـ shaders، هبوط الفريمات والذاكرة). شاركه من عرض اللوجات.</string>
 </resources>

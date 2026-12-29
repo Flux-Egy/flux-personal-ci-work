@@ -4934,6 +4934,61 @@ public class SetupActivity extends Activity {
                 getString(R.string.setup_render_backend_gpu, gpu),
                 R.color.gzh_on_surface, R.color.gzh_surface_container_high);
         }
+
+        // Visual-only look selector (zero simulation/CRC/lockstep impact):
+        // Classic (pure original look, 0.85x), Balanced (0.80x), Reforged (HDR+Bloom+SSAO+PCF+1.0x), Perf (0.70x).
+        final String[] presets = { "classic", "balanced", "reforged", "performance" };
+        final CharSequence[] presetLabels = {
+            getString(R.string.setup_bgfx_look_classic),
+            getString(R.string.setup_bgfx_look_balanced),
+            getString(R.string.setup_bgfx_look_reforged),
+            getString(R.string.setup_bgfx_look_perf)
+        };
+        String curPreset = readSimpleCfg("bgfx_preset.cfg", "balanced");
+        int selIdx = 1;
+        for (int i = 0; i < presets.length; i++) {
+            if (presets[i].equalsIgnoreCase(curPreset)) {
+                selIdx = i;
+                break;
+            }
+        }
+        UiKit.body(content, getString(R.string.setup_bgfx_look_title));
+        UiKit.segmented(content, presetLabels, selIdx, index -> {
+            if (writeSimpleCfg("bgfx_preset.cfg", presets[index])) {
+                gxToast(this, getString(R.string.setup_bgfx_look_saved, presetLabels[index]), Toast.LENGTH_SHORT).show();
+            }
+        });
+        UiKit.supporting(content, getString(R.string.setup_bgfx_look_desc));
+
+        boolean diagOn = !"0".equals(readSimpleCfg("bgfx_diag.cfg", "1"));
+        SwitchCompat diagSwitch = UiKit.switchRow(content,
+            getString(R.string.setup_bgfx_diag_title),
+            getString(R.string.setup_bgfx_diag_desc));
+        diagSwitch.setChecked(diagOn);
+        diagSwitch.setOnCheckedChangeListener((btn, checked) ->
+            writeSimpleCfg("bgfx_diag.cfg", checked ? "1" : "0"));
+    }
+
+    private String readSimpleCfg(String name, String fallback) {
+        File f = new File(getFilesDir(), name);
+        if (!f.isFile()) return fallback;
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+            String line = r.readLine();
+            if (line != null && !line.trim().isEmpty()) return line.trim();
+        } catch (java.io.IOException ignored) {}
+        return fallback;
+    }
+
+    private boolean writeSimpleCfg(String name, String value) {
+        File f = new File(getFilesDir(), name);
+        try (java.io.FileWriter w = new java.io.FileWriter(f, false)) {
+            w.write(value);
+            w.write("\n");
+            return true;
+        } catch (java.io.IOException e) {
+            gxToast(this, String.valueOf(e.getMessage()), Toast.LENGTH_LONG).show();
+            return false;
+        }
     }
 
     private void onPickRenderBackend(String choice) {
