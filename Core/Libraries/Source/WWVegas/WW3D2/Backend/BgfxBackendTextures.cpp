@@ -1913,6 +1913,18 @@ static bool FormatSupportsSrgb(bgfx::TextureFormat::Enum fmt)
     }
 }
 
+static bool IsProceduralMutableTexture(TextureClass *tex2d)
+{
+#if defined(__ANDROID__)
+    if (tex2d == nullptr) return false;
+    const char *tn = tex2d->Get_Texture_Name().str();
+    return tn != nullptr && std::strncmp(tn, "!diag_whf_ctor", 14) == 0;
+#else
+    (void)tex2d;
+    return false;
+#endif
+}
+
 static bgfx::TextureHandle CreateBgfxTextureFromSnapshots(TextureClass *tex2d,
     const std::vector<TextureBaseClass::TextureMipSnapshot> &mips,
     const TextureUploadPlan &plan)
@@ -1922,19 +1934,25 @@ static bgfx::TextureHandle CreateBgfxTextureFromSnapshots(TextureClass *tex2d,
         ? BGFX_TEXTURE_SRGB
         : BGFX_TEXTURE_NONE;
 
-    bgfx::TextureHandle immutableHandle = BGFX_INVALID_HANDLE;
-    if (TryCreateImmutableBaseMip(tex2d, mips, plan, texFlags, &immutableHandle))
+    // Procedural recycled textures (e.g. Render2DSentenceClass font atlases on Android)
+    // change contents constantly; keep them mutable so updateTexture2D updates in place
+    // instead of destroying/recreating 100k+ immutable GPU textures per match.
+    if (!IsProceduralMutableTexture(tex2d))
     {
-        g_stats.textureCreates++;
-        uint64_t est = static_cast<uint64_t>(baseMip.Width) * static_cast<uint64_t>(baseMip.Height) * 4u;
-        BgfxDiag_RecordTexCreate(tex2d->Get_Full_Path().str(),
-                                 static_cast<int>(baseMip.Width),
-                                 static_cast<int>(baseMip.Height),
-                                 static_cast<int>(tex2d->Get_Texture_Format()),
-                                 static_cast<int>(plan.createFormat),
-                                 static_cast<int>(plan.createMipCount),
-                                 est, true);
-        return immutableHandle;
+        bgfx::TextureHandle immutableHandle = BGFX_INVALID_HANDLE;
+        if (TryCreateImmutableBaseMip(tex2d, mips, plan, texFlags, &immutableHandle))
+        {
+            g_stats.textureCreates++;
+            uint64_t est = static_cast<uint64_t>(baseMip.Width) * static_cast<uint64_t>(baseMip.Height) * 4u;
+            BgfxDiag_RecordTexCreate(tex2d->Get_Full_Path().str(),
+                                     static_cast<int>(baseMip.Width),
+                                     static_cast<int>(baseMip.Height),
+                                     static_cast<int>(tex2d->Get_Texture_Format()),
+                                     static_cast<int>(plan.createFormat),
+                                     static_cast<int>(plan.createMipCount),
+                                     est, true);
+            return immutableHandle;
+        }
     }
 
     bgfx::TextureHandle handle = bgfx::createTexture2D(
@@ -2072,12 +2090,15 @@ bgfx::TextureHandle EnsureBgfxTexture(TextureBaseClass * tex, bool baseMipOnly)
                 // contents. When the content-changed re-upload targets an
                 // immutable-eligible texture, destroy and recreate it via the
                 // immutable path instead of updating in place.
-                const bool immutableEligible =
-                    BuildTextureUploadPlan(textureRevision, tex2d, mips, baseMipOnly, &plan)
+                const bool planOk = BuildTextureUploadPlan(textureRevision, tex2d, mips, baseMipOnly, &plan);
+                const bool mustRecreateImmutable =
+                    planOk
+                    && !IsProceduralMutableTexture(tex2d)
                     && (plan.cacheInfo.uploadVariant == kBgfxTextureUploadNormal
                         || plan.cacheInfo.uploadVariant == kBgfxTextureUploadBaseMipOnly
                         || plan.cacheInfo.uploadVariant == kBgfxTextureUploadDxt5Expanded);
-                if (!immutableEligible
+                if (planOk
+                    && !mustRecreateImmutable
                     && baseMip.Width == cachedW
                     && baseMip.Height == cachedH)
                 {

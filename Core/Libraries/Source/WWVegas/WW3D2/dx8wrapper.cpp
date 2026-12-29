@@ -2895,6 +2895,9 @@ void DX8Wrapper::Set_Vertex_Buffer(const VertexBufferClass* vb, unsigned stream)
 	}
 #if defined(GGC_RENDER_BACKEND_BGFX)
 	Renderer::Set_Vertex_Buffer(vb, stream);
+	if (stream == 0) {
+		render_state_changed&=~(unsigned)VERTEX_BUFFER_CHANGED;
+	}
 #else
 	render_state_changed|=VERTEX_BUFFER_CHANGED;
 #endif
@@ -2925,6 +2928,7 @@ void DX8Wrapper::Set_Index_Buffer(const IndexBufferClass* ib,unsigned short inde
 	}
 #if defined(GGC_RENDER_BACKEND_BGFX)
 	Renderer::Set_Index_Buffer(ib, index_base_offset);
+	render_state_changed&=~(unsigned)INDEX_BUFFER_CHANGED;
 #else
 	render_state_changed|=INDEX_BUFFER_CHANGED;
 #endif
@@ -3311,10 +3315,14 @@ void DX8Wrapper::Apply_Render_State_Changes()
 	if (render_state_changed&VIEW_CHANGED) {
 		Renderer::Set_Transform(RenderTransform_View, render_state.view.Transpose());
 	}
-	if (render_state_changed&VERTEX_BUFFER_CHANGED) {
+	if ((render_state_changed&VERTEX_BUFFER_CHANGED)
+		&& render_state.vertex_buffer_types[0] != BUFFER_TYPE_DYNAMIC_DX8
+		&& render_state.vertex_buffer_types[0] != BUFFER_TYPE_DYNAMIC_SORTING) {
 		Renderer::Set_Vertex_Buffer(render_state.vertex_buffers[0], 0);
 	}
-	if (render_state_changed&INDEX_BUFFER_CHANGED) {
+	if ((render_state_changed&INDEX_BUFFER_CHANGED)
+		&& render_state.index_buffer_type != BUFFER_TYPE_DYNAMIC_DX8
+		&& render_state.index_buffer_type != BUFFER_TYPE_DYNAMIC_SORTING) {
 		Renderer::Set_Index_Buffer(render_state.index_buffer, render_state.index_base_offset + render_state.vba_offset);
 	}
 	render_state_changed&=((unsigned)WORLD_IDENTITY|(unsigned)VIEW_IDENTITY);
