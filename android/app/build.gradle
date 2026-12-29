@@ -173,7 +173,7 @@ dependencies {
     // Material already, but declared directly since we call its APIs.
     implementation 'androidx.core:core:1.13.1'
     // GeneralsX @feature Flux Build 29/12/2026 RAR/RAR4/RAR5/7z mod extraction (arm64-v8a verified 16 KB PT_LOAD=0x4000).
-    implementation 'me.zhanghai.android.libarchive:library:1.1.7'
+    implementation 'me.zhanghai.android.libarchive:library:1.1.6'
 }
 
 // GeneralsX @feature Flux Build 10/11/2026 Stage the bundled HUD packs: every file in references/hud/ must
