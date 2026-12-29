@@ -1462,7 +1462,8 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
         BgfxDiag_DumpSummaryLocked(s, frameIndex);
     }
 }
-} // namespace
+} // namespace (inner BgfxDiag helpers)
+} // namespace (close outer anonymous namespace for external-linkage BgfxDiag_* definitions)
 
 bool BgfxDiag_Enabled()
 {
@@ -1549,6 +1550,8 @@ void BgfxDiag_LogTextureIssue(const char * reason,
                   r, n, assetType, ww3dFmt, bgfxFmt, width, height, mips, pool);
     DiagWriteRawLocked(s, "TEX_ISSUE", buf, false);
 }
+
+namespace { // reopen outer anonymous namespace
 
 static void LogFrameStats()
 {
