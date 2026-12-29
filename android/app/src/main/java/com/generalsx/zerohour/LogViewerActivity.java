@@ -319,7 +319,7 @@ public class LogViewerActivity extends Activity {
                     new java.io.FileOutputStream(zipFile, false))) {
                 String[] sharedLogs = {
                     "crash.log", "crash-prev.log", "generals-stderr.log", "generals-stderr-prev.log",
-                    "bgfx-diag.log", "bgfx-diag-prev.log",
+                    "bgfx-diag.log", "bgfx-diag-prev.log", "bgfx-summary.json",
                     "GeneralsOnline.log", "gx_trace.txt", "gx_perf.txt", NetworkTrace.LOG_NAME, NetworkTrace.LOG_NAME + ".prev"
                 };
                 for (String name : sharedLogs) {

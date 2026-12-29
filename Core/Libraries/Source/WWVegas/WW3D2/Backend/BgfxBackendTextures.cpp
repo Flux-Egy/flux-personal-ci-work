@@ -1926,6 +1926,14 @@ static bgfx::TextureHandle CreateBgfxTextureFromSnapshots(TextureClass *tex2d,
     if (TryCreateImmutableBaseMip(tex2d, mips, plan, texFlags, &immutableHandle))
     {
         g_stats.textureCreates++;
+        uint64_t est = static_cast<uint64_t>(baseMip.Width) * static_cast<uint64_t>(baseMip.Height) * 4u;
+        BgfxDiag_RecordTexCreate(tex2d->Get_Full_Path().str(),
+                                 static_cast<int>(baseMip.Width),
+                                 static_cast<int>(baseMip.Height),
+                                 static_cast<int>(tex2d->Get_Texture_Format()),
+                                 static_cast<int>(plan.createFormat),
+                                 static_cast<int>(plan.createMipCount),
+                                 est, true);
         return immutableHandle;
     }
 
@@ -1961,6 +1969,16 @@ static bgfx::TextureHandle CreateBgfxTextureFromSnapshots(TextureClass *tex2d,
     }
 
     g_stats.textureCreates++;
+    {
+        uint64_t est = static_cast<uint64_t>(baseMip.Width) * static_cast<uint64_t>(baseMip.Height) * 4u;
+        BgfxDiag_RecordTexCreate(tex2d->Get_Full_Path().str(),
+                                 static_cast<int>(baseMip.Width),
+                                 static_cast<int>(baseMip.Height),
+                                 static_cast<int>(tex2d->Get_Texture_Format()),
+                                 static_cast<int>(plan.createFormat),
+                                 static_cast<int>(plan.createMipCount),
+                                 est, false);
+    }
     if (!UploadBgfxTextureMips(tex2d, handle, mips, plan))
     {
         BgfxDiag_LogTextureIssue("upload-mips-failed",

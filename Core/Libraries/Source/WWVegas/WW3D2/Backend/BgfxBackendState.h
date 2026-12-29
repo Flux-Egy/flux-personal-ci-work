@@ -808,3 +808,7 @@ void BgfxDiag_LogTextureIssue(const char * reason,
                               int pool);
 void BgfxDiag_LogResource(const char * kind, const char * detail, bool ok);
 void BgfxDiag_LogLine(const char * tag, const char * fmt, ...);
+void BgfxDiag_RecordTexCreate(const char * name, int width, int height,
+                              int ww3dFmt, int bgfxFmt, int mips, uint64_t estBytes,
+                              bool immutable);
+void BgfxDiag_FlushSummary(uint32_t frameIndex);

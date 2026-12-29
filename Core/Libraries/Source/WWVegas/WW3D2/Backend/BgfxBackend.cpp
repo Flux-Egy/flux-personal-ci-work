@@ -1175,11 +1175,41 @@ struct BgfxDiagState
     uint32_t windowSkipped = 0;
     uint32_t lastSpikeFrame = 0;
     std::unordered_map<std::string, uint64_t> skipCounts;
+    std::unordered_map<std::string, uint64_t> skipSigCounts;
     std::unordered_map<std::string, uint32_t> skipSamples;
     std::unordered_map<std::string, uint64_t> texIssueCounts;
     std::unordered_set<std::string> texIssueSeen;
+    struct TexCreateInfo {
+        uint64_t count = 0;
+        uint64_t totalBytes = 0;
+        int w = 0, h = 0, ww3dFmt = 0, bgfxFmt = 0, mips = 0;
+        bool immutable = false;
+    };
+    std::unordered_map<std::string, TexCreateInfo> texCreates;
+    std::vector<std::string> frameCreatedTex;
+    uint64_t totalTexCreates = 0;
+    uint64_t totalTexCreateBytes = 0;
     uint64_t texIssueTotal = 0;
     uint64_t resourceFails = 0;
+    uint64_t phaseSumTicks[GGCRenderProfile::PHASE_COUNT] = {};
+    uint32_t phaseFrames = 0;
+    float fpsMin = 9999.0f;
+    float fpsSum = 0.0f;
+    uint32_t fpsWindows = 0;
+    uint32_t spikeCount = 0;
+    float maxSpikeMs = 0.0f;
+    uint64_t maxTexMemBytes = 0;
+    uint64_t maxRtMemBytes = 0;
+    std::string diagDir;
+    const char * lastVbReason = "init";
+    const char * lastIbReason = "init";
+    const void * lastNonNullIb = nullptr;
+    const void * lastNonNullVb = nullptr;
+    uint32_t lastIbIndexCount = 0;
+    uint32_t lastVbVertCount = 0;
+    bool lastIbHasCpu = false;
+    bool lastVbHasCpu = false;
+    int64_t qpcFreq = 0;
 };
 
 BgfxDiagState & DiagState()
@@ -1205,8 +1235,9 @@ FILE * DiagFileLocked(BgfxDiagState & s)
     {
         dir = ".";
     }
-    std::string path = std::string(dir) + "/bgfx-diag.log";
-    std::string prev = std::string(dir) + "/bgfx-diag-prev.log";
+    s.diagDir = dir;
+    std::string path = s.diagDir + "/bgfx-diag.log";
+    std::string prev = s.diagDir + "/bgfx-diag-prev.log";
     std::rename(path.c_str(), prev.c_str());
     s.fp = std::fopen(path.c_str(), "w");
     if (s.fp != nullptr)
@@ -1255,21 +1286,44 @@ void BgfxDiag_RecordSkip(const char * reason,
     BgfxDiagState & s = DiagState();
     std::lock_guard<std::mutex> lock(s.mu);
     const char * key = (reason != nullptr && reason[0] != '\0') ? reason : "unknown";
+    const char * tn = (texName != nullptr && texName[0] != '\0') ? texName : "<none>";
     const uint64_t c = ++s.skipCounts[key];
-    uint32_t & samples = s.skipSamples[key];
-    if (samples < 10)
+    std::string sig = std::string(key) + "|" + std::to_string(poly) + "p/" + std::to_string(verts) + "v|" + tn;
+    if (s.skipSigCounts.size() < 200 || s.skipSigCounts.count(sig))
+    {
+        ++s.skipSigCounts[sig];
+    }
+    uint32_t & samples = s.skipSamples[sig];
+    if (samples < 3 && c <= 200)
     {
         ++samples;
-        char buf[512];
+        char buf[768];
         std::snprintf(buf, sizeof(buf),
-                      "reason=%s #%llu view=%u poly=%u verts=%u state=0x%llx tex=%s",
+                      "reason=%s #%llu view=%u poly=%u verts=%u state=0x%llx tex=%s "
+                      "prog=%d inSort=%d inShadow=%d vb(t=%d s=%d d=%d r=%s owner=%p last=%p/%u/cpu=%d) "
+                      "ib(t=%d s=%d d=%d r=%s owner=%p last=%p/%u/cpu=%d)",
                       key,
                       static_cast<unsigned long long>(c),
                       view,
                       poly,
                       verts,
                       static_cast<unsigned long long>(state),
-                      (texName != nullptr && texName[0] != '\0') ? texName : "<none>");
+                      tn,
+                      bgfx::isValid(g_draw.program) ? (int)g_draw.program.idx : -1,
+                      g_views.inSortFlush ? 1 : 0,
+                      g_views.shadowVolumeActive ? 1 : 0,
+                      g_draw.useTransientVB ? 1 : 0,
+                      (g_draw.useStaticVB && bgfx::isValid(g_draw.staticVB)) ? 1 : 0,
+                      bgfx::isValid(g_draw.vb) ? 1 : 0,
+                      s.lastVbReason ? s.lastVbReason : "?",
+                      static_cast<const void*>(g_draw.vbOwner),
+                      s.lastNonNullVb, s.lastVbVertCount, s.lastVbHasCpu ? 1 : 0,
+                      g_draw.useTransientIB ? 1 : 0,
+                      (g_draw.useStaticIB && bgfx::isValid(g_draw.staticIB)) ? 1 : 0,
+                      bgfx::isValid(g_draw.ib) ? 1 : 0,
+                      s.lastIbReason ? s.lastIbReason : "?",
+                      static_cast<const void*>(g_draw.ibOwner),
+                      s.lastNonNullIb, s.lastIbIndexCount, s.lastIbHasCpu ? 1 : 0);
         DiagWriteRawLocked(s, "SKIP_DRAW", buf, false);
     }
 }
@@ -1337,21 +1391,87 @@ void BgfxDiag_DumpCapsLocked(BgfxDiagState & s)
     DiagWriteRawLocked(s, "FMTS", buf, true);
 }
 
+void BgfxDiag_WriteSummaryJsonLocked(BgfxDiagState & s, uint32_t frameIndex)
+{
+    if (s.diagDir.empty())
+    {
+        const char * dir = std::getenv("GX_BGFX_DIAG_DIR");
+        s.diagDir = (dir && dir[0]) ? dir : ".";
+    }
+    std::string jpath = s.diagDir + "/bgfx-summary.json";
+    FILE * jf = std::fopen(jpath.c_str(), "w");
+    if (!jf) return;
+    const bgfx::Stats * st = bgfx::getStats();
+    const bgfx::Caps * caps = bgfx::getCaps();
+    const float avgFps = s.fpsWindows > 0 ? (s.fpsSum / s.fpsWindows) : 0.0f;
+    std::fprintf(jf, "{\n");
+    std::fprintf(jf, "  \"renderer\": \"%s\",\n", bgfx::getRendererName(bgfx::getRendererType()));
+    std::fprintf(jf, "  \"vendor\": \"0x%04x\",\n", caps ? (unsigned)caps->vendorId : 0u);
+    std::fprintf(jf, "  \"preset\": \"%s\",\n", GGC_GetBgfxPresetName());
+    std::fprintf(jf, "  \"scale\": %.2f,\n", GetSceneRenderScale());
+    std::fprintf(jf, "  \"shadowMap\": %d,\n", IsBgfxShadowMapEnabled() ? 1 : 0);
+    std::fprintf(jf, "  \"size\": \"%dx%d\",\n", g_device.width, g_device.height);
+    std::fprintf(jf, "  \"frame\": %u,\n", frameIndex);
+    std::fprintf(jf, "  \"avgFps\": %.2f,\n", avgFps);
+    std::fprintf(jf, "  \"minFps\": %.2f,\n", s.fpsWindows > 0 ? s.fpsMin : 0.0f);
+    std::fprintf(jf, "  \"spikes\": %u,\n", s.spikeCount);
+    std::fprintf(jf, "  \"maxSpikeMs\": %.1f,\n", s.maxSpikeMs);
+    std::fprintf(jf, "  \"texIssueTotal\": %llu,\n", static_cast<unsigned long long>(s.texIssueTotal));
+    std::fprintf(jf, "  \"uniqueTexIssues\": %zu,\n", s.texIssueSeen.size());
+    std::fprintf(jf, "  \"resFails\": %llu,\n", static_cast<unsigned long long>(s.resourceFails));
+    std::fprintf(jf, "  \"totalTexCreates\": %llu,\n", static_cast<unsigned long long>(s.totalTexCreates));
+    std::fprintf(jf, "  \"totalTexCreateMB\": %.2f,\n", s.totalTexCreateBytes / (1024.0 * 1024.0));
+    std::fprintf(jf, "  \"maxTexMemMB\": %.2f,\n", s.maxTexMemBytes / (1024.0 * 1024.0));
+    std::fprintf(jf, "  \"maxRtMemMB\": %.2f,\n", s.maxRtMemBytes / (1024.0 * 1024.0));
+    std::fprintf(jf, "  \"numTex\": %u,\n", st ? (unsigned)st->numTextures : 0u);
+    std::fprintf(jf, "  \"numFB\": %u,\n", st ? (unsigned)st->numFrameBuffers : 0u);
+    std::fprintf(jf, "  \"skips\": {");
+    bool first = true;
+    for (const auto & kv : s.skipCounts)
+    {
+        std::fprintf(jf, "%s\"%s\":%llu", first ? "" : ",", kv.first.c_str(), static_cast<unsigned long long>(kv.second));
+        first = false;
+    }
+    std::fprintf(jf, "},\n  \"skipSigs\": {");
+    std::vector<std::pair<std::string, uint64_t>> sigs(s.skipSigCounts.begin(), s.skipSigCounts.end());
+    std::sort(sigs.begin(), sigs.end(), [](const auto & a, const auto & b) { return a.second > b.second; });
+    for (size_t i = 0; i < sigs.size() && i < 20; ++i)
+    {
+        std::string esc = sigs[i].first;
+        for (char & ch : esc) { if (ch == '"' || ch == '\\') ch = '_'; }
+        std::fprintf(jf, "%s\"%s\":%llu", i == 0 ? "" : ",", esc.c_str(), static_cast<unsigned long long>(sigs[i].second));
+    }
+    std::fprintf(jf, "}\n}\n");
+    std::fclose(jf);
+}
+
 void BgfxDiag_DumpSummaryLocked(BgfxDiagState & s, uint32_t frameIndex)
 {
     char buf[768];
     const bgfx::Stats * st = bgfx::getStats();
+    if (st)
+    {
+        if (static_cast<uint64_t>(st->textureMemoryUsed) > s.maxTexMemBytes)
+            s.maxTexMemBytes = static_cast<uint64_t>(st->textureMemoryUsed);
+        if (static_cast<uint64_t>(st->rtMemoryUsed) > s.maxRtMemBytes)
+            s.maxRtMemBytes = static_cast<uint64_t>(st->rtMemoryUsed);
+    }
     std::snprintf(buf, sizeof(buf),
                   "frame=%u texIssueTotal=%llu uniqueTexIssues=%zu resFails=%llu "
-                  "texMemMB=%.2f rtMemMB=%.2f numTex=%u numFB=%u",
+                  "texMemMB=%.2f maxTexMB=%.2f rtMemMB=%.2f numTex=%u numFB=%u "
+                  "totalTexCr=%llu (%.1fMB) spikes=%u maxSpike=%.1fms",
                   frameIndex,
                   static_cast<unsigned long long>(s.texIssueTotal),
                   s.texIssueSeen.size(),
                   static_cast<unsigned long long>(s.resourceFails),
                   st ? (st->textureMemoryUsed / (1024.0 * 1024.0)) : 0.0,
+                  s.maxTexMemBytes / (1024.0 * 1024.0),
                   st ? (st->rtMemoryUsed / (1024.0 * 1024.0)) : 0.0,
                   st ? (unsigned)st->numTextures : 0u,
-                  st ? (unsigned)st->numFrameBuffers : 0u);
+                  st ? (unsigned)st->numFrameBuffers : 0u,
+                  static_cast<unsigned long long>(s.totalTexCreates),
+                  s.totalTexCreateBytes / (1024.0 * 1024.0),
+                  s.spikeCount, s.maxSpikeMs);
     DiagWriteRawLocked(s, "SUMMARY", buf, true);
 
     std::string skips = "skips:";
@@ -1361,12 +1481,40 @@ void BgfxDiag_DumpSummaryLocked(BgfxDiagState & s, uint32_t frameIndex)
     }
     DiagWriteRawLocked(s, "SUMMARY_SKIPS", skips.c_str(), false);
 
+    std::vector<std::pair<std::string, uint64_t>> sigs(s.skipSigCounts.begin(), s.skipSigCounts.end());
+    std::sort(sigs.begin(), sigs.end(), [](const auto & a, const auto & b) { return a.second > b.second; });
+    std::string topSkips = "topSkipSigs:";
+    for (size_t i = 0; i < sigs.size() && i < 12; ++i)
+    {
+        topSkips += " [" + sigs[i].first + "=" + std::to_string(sigs[i].second) + "]";
+    }
+    DiagWriteRawLocked(s, "SUMMARY_SKIPS_TOP", topSkips.c_str(), false);
+
     std::string texs = "texIssues:";
     for (const auto & kv : s.texIssueCounts)
     {
         texs += " " + kv.first + "=" + std::to_string(kv.second);
     }
-    DiagWriteRawLocked(s, "SUMMARY_TEX", texs.c_str(), true);
+    DiagWriteRawLocked(s, "SUMMARY_TEX", texs.c_str(), false);
+
+    std::vector<std::pair<std::string, BgfxDiagState::TexCreateInfo>> tlist(s.texCreates.begin(), s.texCreates.end());
+    std::sort(tlist.begin(), tlist.end(), [](const auto & a, const auto & b) {
+        return a.second.totalBytes > b.second.totalBytes;
+    });
+    std::string topTex = "topTexBytes:";
+    for (size_t i = 0; i < tlist.size() && i < 10; ++i)
+    {
+        const auto & ti = tlist[i].second;
+        char item[192];
+        std::snprintf(item, sizeof(item), " [%s x%llu %.1fMB %dx%d f%d/%d%s]",
+                      tlist[i].first.c_str(),
+                      static_cast<unsigned long long>(ti.count),
+                      ti.totalBytes / (1024.0 * 1024.0),
+                      ti.w, ti.h, ti.ww3dFmt, ti.bgfxFmt, ti.immutable ? " imm" : "");
+        topTex += item;
+    }
+    DiagWriteRawLocked(s, "SUMMARY_TEX_TOP", topTex.c_str(), true);
+    BgfxDiag_WriteSummaryJsonLocked(s, frameIndex);
 }
 
 void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
@@ -1376,6 +1524,12 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
         return;
     }
     BgfxDiagState & s = DiagState();
+    if (s.qpcFreq == 0)
+    {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        s.qpcFreq = f.QuadPart > 0 ? f.QuadPart : 1;
+    }
     const auto now = std::chrono::steady_clock::now();
     std::lock_guard<std::mutex> lock(s.mu);
     float frameMs = 0.0f;
@@ -1389,7 +1543,34 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
     s.windowDraws += g_stats.drawCalls;
     s.windowSkipped += g_stats.skippedDraws;
 
+    // Accumulate GGCRenderProfile phase ticks
+    for (int p = 0; p < GGCRenderProfile::PHASE_COUNT; ++p)
+    {
+        s.phaseSumTicks[p] += static_cast<uint64_t>(
+            std::max<long long>(0, GGCRenderProfile::SnapshotTicks(static_cast<GGCRenderProfile::Phase>(p))));
+    }
+    ++s.phaseFrames;
+
+    // Track peak VRAM
+    if (const bgfx::Stats * st = bgfx::getStats())
+    {
+        if (static_cast<uint64_t>(st->textureMemoryUsed) > s.maxTexMemBytes)
+            s.maxTexMemBytes = static_cast<uint64_t>(st->textureMemoryUsed);
+        if (static_cast<uint64_t>(st->rtMemoryUsed) > s.maxRtMemBytes)
+            s.maxRtMemBytes = static_cast<uint64_t>(st->rtMemoryUsed);
+    }
+
+    auto toUs = [&s](int p, uint32_t div) -> double {
+        if (div == 0 || s.qpcFreq <= 0) return 0.0;
+        return (static_cast<double>(s.phaseSumTicks[p]) * 1000000.0) / (static_cast<double>(s.qpcFreq) * div);
+    };
+
     // Spike detector (>50 ms, throttled max 1 per 15 frames)
+    if (frameMs > 50.0f)
+    {
+        ++s.spikeCount;
+        if (frameMs > s.maxSpikeMs) s.maxSpikeMs = frameMs;
+    }
     if (frameMs > 50.0f && frameIndex > s.lastSpikeFrame + 15)
     {
         s.lastSpikeFrame = frameIndex;
@@ -1398,20 +1579,28 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
         const double gpuMs = (st && st->gpuTimerFreq) ? ((st->gpuTimeEnd - st->gpuTimeBegin) * 1000.0 / st->gpuTimerFreq) : 0.0;
         const double wrMs  = (st && st->cpuTimerFreq) ? (st->waitRender * 1000.0 / st->cpuTimerFreq) : 0.0;
         const double wsMs  = (st && st->cpuTimerFreq) ? (st->waitSubmit * 1000.0 / st->cpuTimerFreq) : 0.0;
-        char buf[640];
+        std::string newTex;
+        for (size_t i = 0; i < s.frameCreatedTex.size() && i < 5; ++i)
+        {
+            if (i > 0) newTex += ",";
+            newTex += s.frameCreatedTex[i];
+        }
+        char buf[960];
         std::snprintf(buf, sizeof(buf),
                       "frame=%u frameMs=%.1f bgfxCpu=%.1f bgfxGpu=%.1f waitR=%.1f waitS=%.1f "
                       "draws=%u skip=%u texCreate=%u texUp=%u transVB=%.0fKB transIB=%.0fKB "
-                      "world=%u sort=%u water=%u ui=%u rtt=%u",
+                      "world=%u sort=%u water=%u ui=%u rtt=%u newTex=[%s]",
                       frameIndex, frameMs, cpuMs, gpuMs, wrMs, wsMs,
                       g_stats.drawCalls, g_stats.skippedDraws,
                       g_stats.textureCreates, g_stats.textureUploads,
                       st ? (st->transientVbUsed / 1024.0) : 0.0,
                       st ? (st->transientIbUsed / 1024.0) : 0.0,
                       g_stats.worldDraws, g_stats.sortedDraws, g_stats.waterDraws,
-                      g_stats.uiDraws, g_stats.rttDraws);
+                      g_stats.uiDraws, g_stats.rttDraws,
+                      newTex.c_str());
         DiagWriteRawLocked(s, "SPIKE", buf, false);
     }
+    s.frameCreatedTex.clear();
 
     if ((frameIndex % 60) == 0 && !s.windowFrameMs.empty())
     {
@@ -1423,17 +1612,23 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
         const float p95 = sorted[std::min(sorted.size() - 1, (sorted.size() * 95) / 100)];
         const float mx  = sorted.back();
         const float fps = (avg > 0.001f) ? (1000.0f / avg) : 0.0f;
+        if (fps > 0.1f && fps < 240.0f)
+        {
+            s.fpsSum += fps;
+            ++s.fpsWindows;
+            if (fps < s.fpsMin) s.fpsMin = fps;
+        }
         const bgfx::Stats * st = bgfx::getStats();
         const double cpuMs = (st && st->cpuTimerFreq) ? ((st->cpuTimeEnd - st->cpuTimeBegin) * 1000.0 / st->cpuTimerFreq) : 0.0;
         const double gpuMs = (st && st->gpuTimerFreq) ? ((st->gpuTimeEnd - st->gpuTimeBegin) * 1000.0 / st->gpuTimerFreq) : 0.0;
         const double wrMs  = (st && st->cpuTimerFreq) ? (st->waitRender * 1000.0 / st->cpuTimerFreq) : 0.0;
         const double wsMs  = (st && st->cpuTimerFreq) ? (st->waitSubmit * 1000.0 / st->cpuTimerFreq) : 0.0;
-        char buf[768];
+        char buf[1152];
         std::snprintf(buf, sizeof(buf),
                       "frame=%u fps=%.1f ms(avg=%.1f p95=%.1f max=%.1f) bgfx(cpu=%.1f gpu=%.1f waitR=%.1f waitS=%.1f numDraw=%u numBlit=%u) "
                       "draws=%u skip=%u views(w=%u ui=%u wat=%u srt=%u fx=%u rtt=%u smg=%u) "
                       "tex(bind=%u cr=%u up=%u cp=%u fail=%llu mem=%.1fMB n=%u) fb=%u "
-                      "buf(tvb=%u/%u tib=%u/%u dvb=%u dib=%u) uni(mat=%u lgt=%u)",
+                      "profUs(frame=%.0f updV=%.0f partU=%.0f rtt=%.0f drawV=%.0f ui=%.0f endR=%.0f rend=%.0f trav=%.0f mesh=%.0f sort=%.0f part=%.0f terr=%.0f)",
                       frameIndex, fps, avg, p95, mx, cpuMs, gpuMs, wrMs, wsMs,
                       st ? (unsigned)st->numDraw : 0u,
                       st ? (unsigned)st->numBlit : 0u,
@@ -1445,16 +1640,25 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
                       st ? (st->textureMemoryUsed / (1024.0 * 1024.0)) : 0.0,
                       st ? (unsigned)st->numTextures : 0u,
                       st ? (unsigned)st->numFrameBuffers : 0u,
-                      st ? (unsigned)st->transientVbUsed : 0u,
-                      st ? (unsigned)st->maxGpuLatency : 0u,
-                      st ? (unsigned)st->transientIbUsed : 0u,
-                      g_stats.transientIbAllocations,
-                      g_stats.dynamicVbAllocations, g_stats.dynamicIbAllocations,
-                      g_stats.materialUniformUploads, g_stats.lightUniformUploads);
+                      toUs(GGCRenderProfile::FRAME_DRAW, s.phaseFrames),
+                      toUs(GGCRenderProfile::UPDATE_VIEWS, s.phaseFrames),
+                      toUs(GGCRenderProfile::PARTICLE_UPDATE, s.phaseFrames),
+                      toUs(GGCRenderProfile::RTT, s.phaseFrames),
+                      toUs(GGCRenderProfile::DRAW_VIEWS, s.phaseFrames),
+                      toUs(GGCRenderProfile::UI_DRAW, s.phaseFrames),
+                      toUs(GGCRenderProfile::END_RENDER, s.phaseFrames),
+                      toUs(GGCRenderProfile::RENDER_TOTAL, s.phaseFrames),
+                      toUs(GGCRenderProfile::TRAVERSAL, s.phaseFrames),
+                      toUs(GGCRenderProfile::MESH_FLUSH, s.phaseFrames),
+                      toUs(GGCRenderProfile::SORT_FLUSH, s.phaseFrames),
+                      toUs(GGCRenderProfile::PARTICLES, s.phaseFrames),
+                      toUs(GGCRenderProfile::TERRAIN, s.phaseFrames));
         DiagWriteRawLocked(s, "STATS", buf, false);
         s.windowFrameMs.clear();
         s.windowDraws = 0;
         s.windowSkipped = 0;
+        for (int p = 0; p < GGCRenderProfile::PHASE_COUNT; ++p) s.phaseSumTicks[p] = 0;
+        s.phaseFrames = 0;
     }
 
     if ((frameIndex % 300) == 0)
@@ -1549,6 +1753,48 @@ void BgfxDiag_LogTextureIssue(const char * reason,
                   "reason=%s name=%s assetType=%d ww3dFmt=%d bgfxFmt=%d size=%dx%d mips=%d pool=%d",
                   r, n, assetType, ww3dFmt, bgfxFmt, width, height, mips, pool);
     DiagWriteRawLocked(s, "TEX_ISSUE", buf, false);
+}
+
+void BgfxDiag_RecordTexCreate(const char * name, int width, int height,
+                              int ww3dFmt, int bgfxFmt, int mips, uint64_t estBytes,
+                              bool immutable)
+{
+    if (!BgfxDiag_Enabled())
+    {
+        return;
+    }
+    BgfxDiagState & s = DiagState();
+    std::lock_guard<std::mutex> lock(s.mu);
+    const std::string key = (name != nullptr && name[0] != '\0') ? name : "<unnamed>";
+    ++s.totalTexCreates;
+    s.totalTexCreateBytes += estBytes;
+    if (s.frameCreatedTex.size() < 8)
+    {
+        s.frameCreatedTex.push_back(key);
+    }
+    if (s.texCreates.size() < 1500 || s.texCreates.count(key))
+    {
+        auto & ti = s.texCreates[key];
+        ++ti.count;
+        ti.totalBytes += estBytes;
+        ti.w = width;
+        ti.h = height;
+        ti.ww3dFmt = ww3dFmt;
+        ti.bgfxFmt = bgfxFmt;
+        ti.mips = mips;
+        ti.immutable = immutable;
+    }
+}
+
+void BgfxDiag_FlushSummary(uint32_t frameIndex)
+{
+    if (!BgfxDiag_Enabled())
+    {
+        return;
+    }
+    BgfxDiagState & s = DiagState();
+    std::lock_guard<std::mutex> lock(s.mu);
+    BgfxDiag_DumpSummaryLocked(s, frameIndex);
 }
 
 namespace { // reopen outer anonymous namespace
@@ -4642,6 +4888,9 @@ static bool CreateSceneFramebuffer()
     }
 
     WWDEBUG_SAY(("[BgfxBackend] Scene framebuffer created %dx%d.", w, h));
+    BgfxDiag_LogLine("SCENE_FB", "created %dx%d (cw=%d ch=%d scale=%.2f hdr=%d ssao=%d)",
+                     w, h, g_device.width, g_device.height, renderScale,
+                     IsBgfxHdrEnabled() ? 1 : 0, IsBgfxSSAOEnabled() ? 1 : 0);
     return true;
 }
 
@@ -5807,6 +6056,7 @@ void BgfxBackend::Set_Gamma(float gamma, float bright, float contrast, bool usel
 
 void BgfxBackend::Shutdown()
 {
+    BgfxDiag_FlushSummary(g_stats.frameIndex);
     if (GgcFlags::Enabled(GgcFlag_BgfxPerfLog))
     {
         PerfSessionPrintSummary();
@@ -6890,6 +7140,7 @@ void BgfxBackend::Begin_Scene()
         {
             std::fprintf(stderr, "[DISPLAY] bgfx Android ANativeWindow changed %p -> %p\n", s_lastAndroidNwh, liveNwh);
             std::fflush(stderr);
+            BgfxDiag_LogLine("WINDOW", "ANativeWindow changed %p -> %p", s_lastAndroidNwh, liveNwh);
             s_lastAndroidNwh = liveNwh;
             bgfx::PlatformData pd;
             pd.ndt = GetNativeDisplayHandle(g_device.window);
@@ -7766,6 +8017,7 @@ void BgfxBackend::Set_Vertex_Buffer(const VertexBufferClass * vb, unsigned int s
         g_draw.staticVB = staticResourceHandle;
         g_draw.vb = BGFX_INVALID_HANDLE;
         g_draw.useStaticVB = true;
+        { BgfxDiagState & ds = DiagState(); ds.lastVbReason = "static-ok"; ds.lastNonNullVb = vb; ds.lastVbVertCount = vb ? vb->Get_Vertex_Count() : 0; ds.lastVbHasCpu = vb && vb->Has_CPU_Buffer_Data(); }
     }
     else
     {
@@ -7774,6 +8026,7 @@ void BgfxBackend::Set_Vertex_Buffer(const VertexBufferClass * vb, unsigned int s
         {
             g_draw.vb = resourceHandle;
             g_draw.vbOwner = vb;
+            { BgfxDiagState & ds = DiagState(); ds.lastVbReason = "dyn-res-ok"; ds.lastNonNullVb = vb; ds.lastVbVertCount = vb ? vb->Get_Vertex_Count() : 0; ds.lastVbHasCpu = vb && vb->Has_CPU_Buffer_Data(); }
         }
         else
         {
@@ -7783,11 +8036,19 @@ void BgfxBackend::Set_Vertex_Buffer(const VertexBufferClass * vb, unsigned int s
                 g_draw.vb = it->second.handle;
                 g_draw.vbOwner = vb;
                 MirrorDynamicVertexHandleToResource(vb, it->second.handle);
+                { BgfxDiagState & ds = DiagState(); ds.lastVbReason = "dyn-cache-ok"; ds.lastNonNullVb = vb; ds.lastVbVertCount = vb ? vb->Get_Vertex_Count() : 0; ds.lastVbHasCpu = vb && vb->Has_CPU_Buffer_Data(); }
             }
             else
             {
                 g_draw.vb = BGFX_INVALID_HANDLE;
                 g_draw.vbOwner = nullptr;
+                {
+                    BgfxDiagState & ds = DiagState();
+                    if (vb == nullptr) ds.lastVbReason = "null-ptr";
+                    else if (!vb->Has_CPU_Buffer_Data()) ds.lastVbReason = "miss-no-cpu";
+                    else ds.lastVbReason = "miss-fallback";
+                    if (vb != nullptr) { ds.lastNonNullVb = vb; ds.lastVbVertCount = vb->Get_Vertex_Count(); ds.lastVbHasCpu = vb->Has_CPU_Buffer_Data(); }
+                }
                 // Last-resort capture for static VBs that were written before bgfx
                 // registration/capture was active. Do not lock the legacy buffer here:
                 // bgfx must consume the backend-neutral CPU snapshot maintained by
@@ -7898,6 +8159,7 @@ void BgfxBackend::Set_Index_Buffer(const IndexBufferClass * ib, unsigned short i
         g_draw.staticIB = staticResourceHandle;
         g_draw.ib = BGFX_INVALID_HANDLE;
         g_draw.useStaticIB = true;
+        { BgfxDiagState & ds = DiagState(); ds.lastIbReason = "static-ok"; ds.lastNonNullIb = ib; ds.lastIbIndexCount = ib ? ib->Get_Index_Count() : 0; ds.lastIbHasCpu = ib && ib->Has_CPU_Buffer_Data(); }
     }
     else
     {
@@ -7906,6 +8168,7 @@ void BgfxBackend::Set_Index_Buffer(const IndexBufferClass * ib, unsigned short i
         {
             g_draw.ib = resourceHandle;
             g_draw.ibOwner = ib;
+            { BgfxDiagState & ds = DiagState(); ds.lastIbReason = "dyn-res-ok"; ds.lastNonNullIb = ib; ds.lastIbIndexCount = ib ? ib->Get_Index_Count() : 0; ds.lastIbHasCpu = ib && ib->Has_CPU_Buffer_Data(); }
         }
         else
         {
@@ -7915,11 +8178,19 @@ void BgfxBackend::Set_Index_Buffer(const IndexBufferClass * ib, unsigned short i
                 g_draw.ib = it->second.handle;
                 g_draw.ibOwner = ib;
                 MirrorDynamicIndexHandleToResource(ib, it->second.handle);
+                { BgfxDiagState & ds = DiagState(); ds.lastIbReason = "dyn-cache-ok"; ds.lastNonNullIb = ib; ds.lastIbIndexCount = ib ? ib->Get_Index_Count() : 0; ds.lastIbHasCpu = ib && ib->Has_CPU_Buffer_Data(); }
             }
             else
             {
                 g_draw.ib = BGFX_INVALID_HANDLE;
                 g_draw.ibOwner = nullptr;
+                {
+                    BgfxDiagState & ds = DiagState();
+                    if (ib == nullptr) ds.lastIbReason = "null-ptr";
+                    else if (!ib->Has_CPU_Buffer_Data()) ds.lastIbReason = "miss-no-cpu";
+                    else ds.lastIbReason = "miss-fallback";
+                    if (ib != nullptr) { ds.lastNonNullIb = ib; ds.lastIbIndexCount = ib->Get_Index_Count(); ds.lastIbHasCpu = ib->Has_CPU_Buffer_Data(); }
+                }
                 // Last-resort capture for static IBs not yet in cache. Use the
                 // backend-neutral CPU snapshot instead of locking a legacy index buffer.
                 if (ib != nullptr && g_device.initialized && ib->Has_CPU_Buffer_Data())
@@ -7972,9 +8243,11 @@ void BgfxBackend::Set_Index_Buffer(const DynamicIBAccessClass & iba, unsigned sh
         g_draw.transientIB    = g_draw.pendingIB.tib;
         g_draw.pendingIB.valid    = false;
         g_draw.activeTransientIBOwner = &iba;
+        DiagState().lastIbReason = "trans-claim";
     }
     else if (g_draw.useTransientIB && g_draw.activeTransientIBOwner == &iba)
     {
+        DiagState().lastIbReason = "trans-reuse";
         LogBgfxTransientDiag("set", "ib", &iba,
                              static_cast<uint32_t>(iba.Get_Index_Count()),
                              g_draw.pendingIB.valid,
@@ -7998,6 +8271,7 @@ void BgfxBackend::Set_Index_Buffer(const DynamicIBAccessClass & iba, unsigned sh
         g_draw.ib         = BGFX_INVALID_HANDLE;
         g_draw.ibOwner    = nullptr;
         g_draw.activeTransientIBOwner = nullptr;
+        DiagState().lastIbReason = "trans-miss";
     }
     g_draw.ibOffset = index_base_offset;
 }
