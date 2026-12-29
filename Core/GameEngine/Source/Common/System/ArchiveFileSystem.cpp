@@ -1093,11 +1093,12 @@ void ArchiveFileSystem::loadMods()
 		if (modArchive.isEmpty() && TheGlobalData->m_modDir.isNotEmpty())
 			modArchive = TheGlobalData->m_modDir;
 
-		// GeneralsX @feature Flux Build 05/12/2026 GO port: a data mod never goes online (owner: Skirmish and LAN only),
-		// whatever the patch switch below says. Interface, control bar and hotkey packs are not data mods (the rule above).
-		s_gxOnlineBlockingMod = modArchive;
-		if (s_gxOnlineBlockingMod.isNotEmpty())
-			fprintf(stderr, "[gxbig] online play off: mod %s (Skirmish and LAN only)\n", s_gxOnlineBlockingMod.str());
+		// GeneralsX @feature Flux Build 29/12/2026 Online mods re-enabled: keep modArchive non-empty so the
+		// vanilla community patch is not mounted over the mod, while letting players enter Online lobbies
+		// where m_iniCRC matches peers running the exact same mod files.
+		s_gxOnlineBlockingMod.clear();
+		if (modArchive.isNotEmpty())
+			fprintf(stderr, "[gxbig] online play allowed with mod %s (matching mod files required)\n", modArchive.str());
 
 		// The player's override from the launcher ("use the patch with mods too"), for a mod
 		// built on top of the GeneralsOnline patch: written beside the disable marker.

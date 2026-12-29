@@ -1827,12 +1827,8 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				if(dontAllowTransitions || gxOfflineMoneyEnabled())
 					break;
 #if defined(GENONLINE)
-				// GeneralsX @feature Flux Build 05/12/2026 GO port (owner): mods play Skirmish and LAN, never online.
-				if (gxOnlineBlockingMod().isNotEmpty())
-				{
-					MessageBoxOk(TheGameText->fetch("GX:OnlineModBlockedTitle"), TheGameText->fetch("GX:OnlineModBlocked"), nullptr);
-					break;
-				}
+				// GeneralsX @feature Flux Build 29/12/2026 Online mods re-enabled; GO lobby m_iniCRC still isolates
+				// modded clients so they only match peers with identical mod files.
 #if !defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
 				// GeneralsX @feature Flux Build 09/12/2026 GenOnline runs 60 Hz lockstep only; keep 30 Hz engines offline.
 				MessageBoxOk(TheGameText->fetch("GX:OnlineRequires60HzTitle"), TheGameText->fetch("GX:OnlineRequires60Hz"), nullptr);

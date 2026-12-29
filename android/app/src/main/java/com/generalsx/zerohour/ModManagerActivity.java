@@ -207,12 +207,17 @@ public class ModManagerActivity extends Activity {
         renderLegacy();
 
         LinearLayout actions = UiKit.card(list);
+        UiKit.button(actions, UiKit.BTN_PRIMARY, R.drawable.ic_gzh_download,
+            getString(R.string.flux_mods_open_button),
+            () -> startActivity(new Intent(this, FluxModsActivity.class))).setEnabled(!busy);
         UiKit.button(actions, UiKit.BTN_TONAL, R.drawable.ic_gzh_download,
             getString(R.string.mods_import_title), this::showImportChoices).setEnabled(!busy);
         boolean anyOn = false;
         for (ModManager.Mod mod : mods) {
             anyOn |= mod.enabled;
         }
+        UiKit.button(actions, UiKit.BTN_TONAL, R.drawable.ic_gzh_check,
+            getString(R.string.mods_fp_compare_set), this::compareActiveSet).setEnabled(!busy && anyOn);
         UiKit.button(actions, UiKit.BTN_TONAL, R.drawable.ic_gzh_share,
             getString(R.string.mods_share_list), this::shareList).setEnabled(!busy && anyOn);
         File root = ModManager.modsRoot(this);
@@ -632,6 +637,10 @@ public class ModManagerActivity extends Activity {
                     runOnUiThread(() -> report.setText(healthText(r)));
                 });
             });
+        UiKit.button(body, UiKit.BTN_TONAL, R.drawable.ic_gzh_share, getString(R.string.mods_fp_share),
+            () -> shareFingerprint(mod.name, java.util.Collections.singletonList(mod.dir)));
+        UiKit.button(body, UiKit.BTN_TONAL, R.drawable.ic_gzh_check, getString(R.string.mods_fp_compare),
+            () -> showCompareDialog(mod.name, java.util.Collections.singletonList(mod.dir)));
         UiKit.button(body, UiKit.BTN_TONAL, R.drawable.ic_gzh_folder, moveLabel(),
             () -> moveToOtherGame(mod));
         UiKit.button(body, UiKit.BTN_TONAL, R.drawable.ic_gzh_share, getString(R.string.mods_export),
@@ -748,6 +757,108 @@ public class ModManagerActivity extends Activity {
         return line.toString();
     }
 
+    private void compareActiveSet() {
+        List<File> active = new ArrayList<>();
+        for (ModManager.Mod mod : mods) {
+            if (mod.enabled) active.add(mod.dir);
+        }
+        if (active.isEmpty()) return;
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.mods_fp_compare_set)
+            .setItems(new CharSequence[] {
+                getString(R.string.mods_fp_share),
+                getString(R.string.mods_fp_compare)
+            }, (d, which) -> {
+                if (which == 0) shareFingerprint("ActiveMods", active);
+                else showCompareDialog("ActiveMods", active);
+            })
+            .show();
+    }
+
+    private void shareFingerprint(String label, List<File> dirs) {
+        Toast.makeText(this, R.string.mods_fp_computing, Toast.LENGTH_SHORT).show();
+        worker.execute(() -> {
+            try {
+                ModFingerprint.Report r = ModFingerprint.computeSet(label, dirs);
+                String encoded = ModFingerprint.encode(r);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    String msg = label + " [" + r.shortHash + "] (" + r.files.size() + " files, "
+                        + ModFingerprint.humanBytes(r.totalBytes) + ")\n" + encoded;
+                    shareText(msg);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, String.valueOf(e.getMessage()), Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    private void showCompareDialog(String label, List<File> dirs) {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setHint(R.string.mods_fp_paste_hint);
+        input.setMinLines(3);
+        input.setMaxLines(6);
+        int pad = UiKit.dp(this, 16);
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(pad, pad, pad, 0);
+        box.addView(input, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.mods_fp_compare)
+            .setView(box)
+            .setPositiveButton(R.string.mods_fp_compare_now, (d, w) -> {
+                final String pasted = input.getText().toString();
+                Toast.makeText(this, R.string.mods_fp_computing, Toast.LENGTH_SHORT).show();
+                worker.execute(() -> {
+                    try {
+                        ModFingerprint.Report friend = ModFingerprint.decode(pasted);
+                        ModFingerprint.Report mine = ModFingerprint.computeSet(label, dirs);
+                        ModFingerprint.Diff diff = ModFingerprint.compare(mine, friend);
+                        StringBuilder out = new StringBuilder();
+                        if (diff.identical) {
+                            out.append(getString(R.string.mods_fp_identical, diff.mineHash));
+                        } else {
+                            out.append(getString(R.string.mods_fp_mismatch, diff.mineHash, diff.friendHash)).append("\n\n");
+                            if (!diff.different.isEmpty()) {
+                                out.append(getString(R.string.mods_fp_diff_header, diff.different.size())).append("\n");
+                                for (String s : diff.different) out.append("• ").append(s).append("\n");
+                                out.append("\n");
+                            }
+                            if (!diff.missingOnMine.isEmpty()) {
+                                out.append(getString(R.string.mods_fp_missing_header, diff.missingOnMine.size())).append("\n");
+                                for (String s : diff.missingOnMine) out.append("• ").append(s).append("\n");
+                                out.append("\n");
+                            }
+                            if (!diff.extraOnMine.isEmpty()) {
+                                out.append(getString(R.string.mods_fp_extra_header, diff.extraOnMine.size())).append("\n");
+                                for (String s : diff.extraOnMine) out.append("• ").append(s).append("\n");
+                            }
+                        }
+                        final String text = out.toString().trim();
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            TextView tv = new TextView(this);
+                            tv.setText(text);
+                            tv.setTextIsSelectable(true);
+                            tv.setPadding(pad, pad, pad, pad);
+                            android.widget.ScrollView sc = new android.widget.ScrollView(this);
+                            sc.addView(tv);
+                            new AlertDialog.Builder(this)
+                                .setTitle(R.string.mods_fp_result_title)
+                                .setView(sc)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .setNeutralButton(R.string.mods_export, (dd, ww) -> shareText(text))
+                                .show();
+                        });
+                    } catch (Exception e) {
+                        runOnUiThread(() -> Toast.makeText(this, String.valueOf(e.getMessage()), Toast.LENGTH_LONG).show());
+                    }
+                });
+            })
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
+    }
+
     private void shareText(String text) {
         Intent share = new Intent(Intent.ACTION_SEND);
         share.setType("text/plain");
@@ -777,6 +888,9 @@ public class ModManagerActivity extends Activity {
                         intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
                             "application/zip",
                             "application/x-zip-compressed",
+                            "application/x-rar-compressed",
+                            "application/vnd.rar",
+                            "application/x-7z-compressed",
                             "application/octet-stream"
                         });
                         pick(intent, REQUEST_IMPORT_FILE);

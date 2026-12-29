@@ -14,8 +14,15 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+
+import java.nio.charset.StandardCharsets;
+
+import me.zhanghai.android.libarchive.Archive;
+import me.zhanghai.android.libarchive.ArchiveEntry;
+import me.zhanghai.android.libarchive.ArchiveException;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -138,7 +145,7 @@ final class ModImportService {
             return importZip(ctx, uri, displayName, modsRoot, cancellation);
         }
         if (lower.endsWith(".rar") || lower.endsWith(".7z")) {
-            throw new ImportProblem(R.string.mods_import_zip_only);
+            return importLibArchiveFromUri(ctx, uri, displayName, modsRoot, cancellation);
         }
         if (lower.endsWith(".big")) {
             return importBig(ctx, uri, displayName, modsRoot, cancellation, false);
@@ -344,7 +351,176 @@ final class ModImportService {
         }
     }
 
-    // RAR and 7z support removed per v1.3.7-hotfix: only .zip, .big and folders are imported.
+    /** Imports a downloaded local archive (.zip, .rar/RAR5, .7z, .big, .gib, .map) via the same safe pipeline. */
+    static Result importLocalFile(Context ctx, File localFile, String displayName, CancellationSignal cancellation)
+            throws IOException {
+        cancellation.throwIfCancelled();
+        File modsRoot = requireModsRoot(ctx);
+        cleanupStaleStaging(modsRoot);
+        String name = (displayName == null || displayName.trim().isEmpty()) ? localFile.getName() : displayName;
+        String lower = name.toLowerCase(Locale.US);
+        Uri fileUri = Uri.fromFile(localFile);
+        if (lower.endsWith(".zip")) {
+            return importZip(ctx, fileUri, name, modsRoot, cancellation);
+        }
+        if (lower.endsWith(".rar") || lower.endsWith(".7z")) {
+            return importLibArchiveFile(ctx, localFile, name, modsRoot, cancellation);
+        }
+        if (lower.endsWith(".big")) {
+            return importBig(ctx, fileUri, name, modsRoot, cancellation, false);
+        }
+        if (lower.endsWith(".gib")) {
+            String asBig = name.substring(0, name.length() - 4) + ".big";
+            return importBig(ctx, fileUri, asBig, modsRoot, cancellation, false);
+        }
+        if (lower.endsWith(".map")) {
+            return importMap(ctx, fileUri, name, modsRoot, cancellation);
+        }
+        if (BigArchive.isRenamedArchiveName(name)) {
+            return importBig(ctx, fileUri, name, modsRoot, cancellation, true);
+        }
+        return importDocument(ctx, fileUri, cancellation);
+    }
+
+    private static Result importLibArchiveFromUri(Context ctx, Uri uri, String displayName, File modsRoot,
+                                                  CancellationSignal cancellation) throws IOException {
+        File stagingRoot = stagingRoot(modsRoot);
+        File tmp = new File(stagingRoot, "src_" + UUID.randomUUID() + "_" + sanitizeInstallName(displayName, true));
+        Stats dlStats = new Stats();
+        try (InputStream in = ctx.getContentResolver().openInputStream(uri)) {
+            if (in == null) {
+                throw new IOException("Could not open selected archive");
+            }
+            copyStream(in, tmp, dlStats, cancellation);
+            return importLibArchiveFile(ctx, tmp, displayName, modsRoot, cancellation);
+        } finally {
+            if (tmp.exists()) {
+                tmp.delete();
+            }
+        }
+    }
+
+    private static Result importLibArchiveFile(Context ctx, File sourceFile, String displayName, File modsRoot,
+                                               CancellationSignal cancellation) throws IOException {
+        String lower = displayName.toLowerCase(Locale.US);
+        String baseName = lower.endsWith(".rar") ? displayName.substring(0, displayName.length() - 4)
+            : lower.endsWith(".7z") ? displayName.substring(0, displayName.length() - 3)
+            : displayName;
+        String name = sanitizeInstallName(baseName, false);
+        File stagingRoot = stagingRoot(modsRoot);
+        File stage = new File(stagingRoot, UUID.randomUUID().toString());
+        if (!stage.mkdirs()) {
+            throw new IOException("Could not create staging directory");
+        }
+        Stats stats = new Stats();
+        Set<String> seenPaths = new HashSet<>();
+        long archive = 0L;
+        try (ParcelFileDescriptor pfd = ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY)) {
+            archive = Archive.readNew();
+            Archive.setCharset(archive, StandardCharsets.UTF_8.name().getBytes(StandardCharsets.UTF_8));
+            Archive.readSupportFilterAll(archive);
+            Archive.readSupportFormatAll(archive);
+            Archive.readSupportFormatRar(archive);
+            Archive.readSupportFormatRar5(archive);
+            Archive.readOpenFd(archive, pfd.getFd(), 65536L);
+
+            long entry;
+            while ((entry = Archive.readNextHeader(archive)) != 0L) {
+                cancellation.throwIfCancelled();
+                if (ArchiveEntry.isEncrypted(entry)) {
+                    throw new ImportProblem(R.string.mods_import_encrypted);
+                }
+                String rawName = ArchiveEntry.pathnameUtf8(entry);
+                if (rawName == null || rawName.isEmpty()) {
+                    byte[] rawBytes = ArchiveEntry.pathname(entry);
+                    rawName = rawBytes == null ? "" : new String(rawBytes, StandardCharsets.UTF_8);
+                }
+                String entryName = normalizeZipPath(rawName);
+                if (entryName.isEmpty()) {
+                    Archive.readDataSkip(archive);
+                    continue;
+                }
+                String lowerEntry = entryName.toLowerCase(Locale.US);
+                if (lowerEntry.endsWith(".exe") || lowerEntry.endsWith(".dll") || lowerEntry.endsWith(".msi")
+                        || lowerEntry.endsWith(".bat") || lowerEntry.endsWith(".cmd") || lowerEntry.endsWith(".reg")
+                        || lowerEntry.endsWith(".lnk")) {
+                    Archive.readDataSkip(archive);
+                    continue;
+                }
+                int ftype = ArchiveEntry.filetype(entry) & ArchiveEntry.AE_IFMT;
+                if (ftype == ArchiveEntry.AE_IFLNK) {
+                    Archive.readDataSkip(archive);
+                    continue;
+                }
+                File dest = resolveSafeRelative(stage, entryName);
+                String canonicalKey = dest.getCanonicalPath();
+                if (!seenPaths.add(canonicalKey)) {
+                    Archive.readDataSkip(archive);
+                    continue;
+                }
+                if (ftype == ArchiveEntry.AE_IFDIR) {
+                    if (!dest.isDirectory() && !dest.mkdirs()) {
+                        throw new IOException("Could not create directory: " + entryName);
+                    }
+                    Archive.readDataSkip(archive);
+                } else {
+                    stats.addFile();
+                    long declared = ArchiveEntry.sizeIsSet(entry) ? ArchiveEntry.size(entry) : 0L;
+                    if (declared > 0 && declared > MAX_TOTAL_BYTES - stats.bytes) {
+                        throw new IOException("Mod exceeds the 8 GiB import safety limit");
+                    }
+                    File parent = dest.getParentFile();
+                    if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                        throw new IOException("Could not create directory for: " + entryName);
+                    }
+                    try (ParcelFileDescriptor outPfd = ParcelFileDescriptor.open(dest,
+                            ParcelFileDescriptor.MODE_CREATE
+                                    | ParcelFileDescriptor.MODE_WRITE_ONLY
+                                    | ParcelFileDescriptor.MODE_TRUNCATE)) {
+                        Archive.readDataIntoFd(archive, outPfd.getFd());
+                    }
+                    stats.addBytes(dest.length());
+                }
+            }
+
+            if (looksLikeGame(stage, 0)) {
+                throw new ImportProblem(R.string.mods_import_full_game);
+            }
+            File gameRoot = modsRoot != null ? modsRoot.getParentFile() : null;
+            if (gameRoot != null && gameRoot.isDirectory() && HotkeyPackInstaller.isHotkeyPack(stage)) {
+                HotkeyPackInstaller.Result hotkeys = HotkeyPackInstaller.installTree(ctx, gameRoot, stage);
+                deleteRecursively(stage);
+                return new Result(gameRoot, hotkeys.installed, 0, stats.bytes);
+            }
+            File installRoot = singleFolderInside(stage);
+            fixMapLeafStructure(installRoot);
+            ModPacker.ensurePacked(installRoot);
+            stats.bigCount = verifyBigArchives(stage, cancellation);
+            if (stats.bigCount == 0) {
+                throw new ImportProblem(R.string.mods_import_no_big);
+            }
+            File target = uniqueTarget(modsRoot, name, false);
+            cancellation.throwIfCancelled();
+            finishInstall(installRoot, target);
+            deleteRecursively(stage);
+            return new Result(target, stats.fileCount, stats.bigCount, stats.bytes);
+        } catch (ArchiveException ae) {
+            deleteRecursively(stage);
+            if (cancellation.isCancelled()) throw new ImportCancelledException();
+            throw new IOException("RAR/7z extraction failed: " + ae.getMessage(), ae);
+        } catch (IOException | RuntimeException e) {
+            deleteRecursively(stage);
+            if (cancellation.isCancelled()) throw new ImportCancelledException();
+            throw e;
+        } finally {
+            if (archive != 0L) {
+                try { Archive.readClose(archive); } catch (Throwable ignored) {}
+                try { Archive.readFree(archive); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    // ZIP, RAR (up to RAR5) and 7z are supported via libarchive.
 
     private static Result importMap(Context ctx, Uri uri, String displayName, File modsRoot,
                                     CancellationSignal cancellation)

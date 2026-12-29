@@ -78,6 +78,9 @@
          that; this is the normal (non-dangerous) permission needed to even
          show that system prompt. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Android 11+ (SDK 30+) package visibility for launching external browsers cleanly -->
     <queries>
@@ -240,6 +243,11 @@
             android:exported="false"
             android:theme="@style/Theme.GeneralsZHSettings"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity
+            android:name=".FluxModsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.GeneralsZHSettings"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <!-- GeneralsX @feature Flux Build 03/11/2026 In-app editor for the game's command keys
              (writes a loose Data/INI/CommandMap.ini over the game's own). -->
@@ -315,5 +323,9 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <service
+            android:name=".FluxModsDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>
