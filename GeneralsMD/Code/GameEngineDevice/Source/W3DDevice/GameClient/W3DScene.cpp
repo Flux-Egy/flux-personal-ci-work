@@ -55,6 +55,7 @@
 #include "W3DDevice/GameClient/W3DCustomScene.h"
 #include "W3DDevice/GameClient/W3DShroud.h"
 #include "WW3D2/camera.h"
+#include "WW3D2/BgfxRenderProfile.h" // GeneralsX @diag Muse 30/12/2026 profUs phase scopes
 #include "WW3D2/dx8renderer.h"
 #include "WW3D2/sortingrenderer.h"
 #include "WW3D2/dx8wrapper.h"
@@ -1117,6 +1118,7 @@ void RTS3DScene::updatePlayerColorPasses()
 //DECLARE_PERF_TIMER(NonTerrainRender)
 void RTS3DScene::Render(RenderInfoClass & rinfo)
 {
+	GGC_RPROFILE(RENDER_TOTAL); // GeneralsX @diag Muse 30/12/2026 profUs rend (sums on-screen + RTT passes, sequential)
 	//USE_PERF_TIMER(NonTerrainRender)
 	DX8Wrapper::Set_Fog(FogEnabled, FogColor, FogStart, FogEnd);
 
@@ -1248,6 +1250,7 @@ void RTS3DScene::Render(RenderInfoClass & rinfo)
 //=============================================================================
 void RTS3DScene::Customized_Render( RenderInfoClass &rinfo )
 {
+	GGC_RPROFILE(TRAVERSAL); // GeneralsX @diag Muse 30/12/2026 profUs trav (outermost scene walk; passes are sequential, never nested)
 #ifdef DIRTY_CONDITION_FLAGS
 	StDrawableDirtyStuffLocker lockDirtyStuff;
 #endif
@@ -1292,6 +1295,7 @@ void RTS3DScene::Customized_Render( RenderInfoClass &rinfo )
 	ScenePhaseTimer terrainTimer(SP_TERRAIN);
 	if (terrainObject)	// Don't check visibility - terrain is always visible. jba.
 	{
+		GGC_RPROFILE(TERRAIN); // GeneralsX @diag Muse 30/12/2026 profUs terr
 		robj=terrainObject;
 		rinfo.light_environment = nullptr;		// Terrain is self lit.
 		rinfo.Camera.Set_User_Data(this);	//pass the scene to terrain via user data.

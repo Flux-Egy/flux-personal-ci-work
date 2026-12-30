@@ -35,6 +35,7 @@
 #include "W3DDevice/GameClient/W3DSmudge.h"
 #include "W3DDevice/GameClient/W3DSnow.h"
 #include "WW3D2/camera.h"
+#include "WW3D2/BgfxRenderProfile.h" // GeneralsX @diag Muse 30/12/2026 profUs phase scope
 
 
 //------------------------------------------------------------------------------ Performance Timers
@@ -101,6 +102,7 @@ void W3DParticleSystemManager::queueParticleRender()
  */
 void DoParticles( RenderInfoClass &rinfo )
 {
+	GGC_RPROFILE(PARTICLES); // GeneralsX @diag Muse 30/12/2026 profUs part
 	if (TheParticleSystemManager)
 		TheParticleSystemManager->doParticles(rinfo);
 }

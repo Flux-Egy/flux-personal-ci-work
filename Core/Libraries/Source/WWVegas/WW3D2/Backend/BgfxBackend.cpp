@@ -1167,6 +1167,12 @@ namespace
 uint64_t g_diagTvbA = 0;
 uint64_t g_diagTvbB = 0;
 uint64_t g_diagTvbC = 0;
+// GeneralsX @diag Muse 30/12/2026 Split of B by DynamicVBAccessClass type:
+// [0]=BUFFER_TYPE_DYNAMIC_SORTING (sorting-renderer pool), [1]=
+// BUFFER_TYPE_DYNAMIC_DX8 (point groups / particles / streaks), [2]=other.
+// Bytes + call counts, printed as tvbB in [STATS], reset with the window.
+uint64_t g_diagTvbBBytes[3] = {};
+uint64_t g_diagTvbBCalls[3] = {};
 
 struct BgfxDiagState
 {
@@ -1193,6 +1199,18 @@ struct BgfxDiagState
         bool immutable = false;
     };
     std::unordered_map<std::string, TexCreateInfo> texCreates;
+    // GeneralsX @diag Muse 30/12/2026 Upload events in the current 60-frame
+    // window, keyed by name|WxH|fmts|reason (name alone collapses every
+    // procedural font page into !diag_whf_ctor). Cleared with the window.
+    struct TexUploadInfo {
+        uint64_t events = 0;
+        uint64_t levels = 0;
+        uint64_t bytes = 0;
+        int w = 0, h = 0, ww3dFmt = 0, bgfxFmt = 0, mips = 0;
+        std::string name;
+        std::string reason;
+    };
+    std::unordered_map<std::string, TexUploadInfo> windowTexUploads;
     std::vector<std::string> frameCreatedTex;
     uint64_t totalTexCreates = 0;
     uint64_t totalTexCreateBytes = 0;
@@ -1635,7 +1653,8 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
                       "draws=%u skip=%u views(w=%u ui=%u wat=%u srt=%u fx=%u rtt=%u smg=%u) "
                       "tex(bind=%u cr=%u up=%u cp=%u fail=%llu mem=%.1fMB n=%u) fb=%u "
                       "profUs(frame=%.0f updV=%.0f partU=%.0f rtt=%.0f drawV=%.0f ui=%.0f endR=%.0f rend=%.0f trav=%.0f mesh=%.0f sort=%.0f part=%.0f terr=%.0f) "
-                      "tvbSplit=(A=%lluKB B=%lluKB C=%lluKB)",
+                      "tvbSplit=(A=%lluKB B=%lluKB C=%lluKB) "
+                      "tvbB=(sort=%lluKB/%llu dx8=%lluKB/%llu oth=%lluKB/%llu)",
                       frameIndex, fps, avg, p95, mx, cpuMs, gpuMs, wrMs, wsMs,
                       st ? (unsigned)st->numDraw : 0u,
                       st ? (unsigned)st->numBlit : 0u,
@@ -1662,8 +1681,47 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
                       toUs(GGCRenderProfile::TERRAIN, s.phaseFrames),
                       static_cast<unsigned long long>(s.phaseFrames ? g_diagTvbA / s.phaseFrames / 1024 : 0),
                       static_cast<unsigned long long>(s.phaseFrames ? g_diagTvbB / s.phaseFrames / 1024 : 0),
-                      static_cast<unsigned long long>(s.phaseFrames ? g_diagTvbC / s.phaseFrames / 1024 : 0));
+                      static_cast<unsigned long long>(s.phaseFrames ? g_diagTvbC / s.phaseFrames / 1024 : 0),
+                      static_cast<unsigned long long>(s.phaseFrames ? g_diagTvbBBytes[0] / s.phaseFrames / 1024 : 0),
+                      static_cast<unsigned long long>(s.phaseFrames ? g_diagTvbBCalls[0] / s.phaseFrames : 0),
+                      static_cast<unsigned long long>(s.phaseFrames ? g_diagTvbBBytes[1] / s.phaseFrames / 1024 : 0),
+                      static_cast<unsigned long long>(s.phaseFrames ? g_diagTvbBCalls[1] / s.phaseFrames : 0),
+                      static_cast<unsigned long long>(s.phaseFrames ? g_diagTvbBBytes[2] / s.phaseFrames / 1024 : 0),
+                      static_cast<unsigned long long>(s.phaseFrames ? g_diagTvbBCalls[2] / s.phaseFrames : 0));
         DiagWriteRawLocked(s, "STATS", buf, false);
+        // GeneralsX @diag Muse 30/12/2026 Top texture-upload sources this
+        // window as per-frame rates, explaining the tex(up=) sample above.
+        if (!s.windowTexUploads.empty())
+        {
+            std::vector<const BgfxDiagState::TexUploadInfo *> ranked;
+            ranked.reserve(s.windowTexUploads.size());
+            for (const auto & kv : s.windowTexUploads)
+            {
+                ranked.push_back(&kv.second);
+            }
+            std::sort(ranked.begin(), ranked.end(),
+                      [](const BgfxDiagState::TexUploadInfo * a,
+                         const BgfxDiagState::TexUploadInfo * b) {
+                          return a->levels > b->levels;
+                      });
+            const double div = s.phaseFrames ? static_cast<double>(s.phaseFrames) : 1.0;
+            std::string topUp;
+            for (size_t i = 0; i < ranked.size() && i < 8; ++i)
+            {
+                const auto * ti = ranked[i];
+                char item[384];
+                std::snprintf(item, sizeof(item),
+                              "[%s %dx%d f%d/%d %dmip %s ev=%.1f/f up=%.1f/f %.0fKB/f] ",
+                              ti->name.c_str(), ti->w, ti->h, ti->ww3dFmt, ti->bgfxFmt,
+                              ti->mips, ti->reason.c_str(),
+                              static_cast<double>(ti->events) / div,
+                              static_cast<double>(ti->levels) / div,
+                              static_cast<double>(ti->bytes) / div / 1024.0);
+                topUp += item;
+            }
+            DiagWriteRawLocked(s, "STATS_TEX_UP", topUp.c_str(), false);
+            s.windowTexUploads.clear();
+        }
         s.windowFrameMs.clear();
         s.windowDraws = 0;
         s.windowSkipped = 0;
@@ -1672,6 +1730,7 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
         g_diagTvbA = 0;
         g_diagTvbB = 0;
         g_diagTvbC = 0;
+        for (int i = 0; i < 3; ++i) { g_diagTvbBBytes[i] = 0; g_diagTvbBCalls[i] = 0; }
     }
 
     if ((frameIndex % 300) == 0)
@@ -1796,6 +1855,40 @@ void BgfxDiag_RecordTexCreate(const char * name, int width, int height,
         ti.bgfxFmt = bgfxFmt;
         ti.mips = mips;
         ti.immutable = immutable;
+    }
+}
+
+void BgfxDiag_RecordTexUpload(const char * name, int width, int height,
+                              int ww3dFmt, int bgfxFmt, int mips, int levels,
+                              uint64_t estBytes, const char * reason)
+{
+    if (!BgfxDiag_Enabled())
+    {
+        return;
+    }
+    BgfxDiagState & s = DiagState();
+    std::lock_guard<std::mutex> lock(s.mu);
+    char keyBuf[512];
+    std::snprintf(keyBuf, sizeof(keyBuf), "%s|%dx%d|%d|%d|%s",
+                  (name != nullptr && name[0] != '\0') ? name : "<unnamed>",
+                  width, height, ww3dFmt, bgfxFmt,
+                  (reason != nullptr) ? reason : "?");
+    if (s.windowTexUploads.size() < 1500 || s.windowTexUploads.count(keyBuf))
+    {
+        auto & ti = s.windowTexUploads[keyBuf];
+        ++ti.events;
+        ti.levels += static_cast<uint64_t>(levels > 0 ? levels : 0);
+        ti.bytes += estBytes;
+        ti.w = width;
+        ti.h = height;
+        ti.ww3dFmt = ww3dFmt;
+        ti.bgfxFmt = bgfxFmt;
+        ti.mips = mips;
+        if (ti.name.empty())
+        {
+            ti.name = (name != nullptr && name[0] != '\0') ? name : "<unnamed>";
+            ti.reason = (reason != nullptr) ? reason : "?";
+        }
     }
 }
 
@@ -12390,7 +12483,12 @@ void * BgfxBackend::Begin_Dynamic_Vertex_Write(const DynamicVBAccessClass * vba,
     {
         PERF_TIME(PERF_SECT_DVW_ALLOC);
         bgfx::allocTransientVertexBuffer(&g_draw.pendingVB.tvb, num_verts, layout);
-        g_diagTvbB += static_cast<uint64_t>(num_verts) * layout.getStride();
+        const uint64_t tvbBytes = static_cast<uint64_t>(num_verts) * layout.getStride();
+        g_diagTvbB += tvbBytes;
+        const int tvbClass = (vba->Get_Type() == BUFFER_TYPE_DYNAMIC_SORTING) ? 0
+                           : (vba->Get_Type() == BUFFER_TYPE_DYNAMIC_DX8) ? 1 : 2;
+        g_diagTvbBBytes[tvbClass] += tvbBytes;
+        ++g_diagTvbBCalls[tvbClass];
     }
     g_draw.pendingVB.valid = true;
     g_stats.transientVbAllocations++;

@@ -82,6 +82,7 @@
 
 
 #include "ww3d.h"
+#include "BgfxRenderProfile.h" // GeneralsX @diag Muse 30/12/2026 profUs phase scope
 #include "win.h"  // GeneralsX @build fbraz 10/02/2026 - For MMRESULT/timeBeginPeriod/BITMAP structures
 #include "rinfo.h"
 #include "assetmgr.h"
@@ -1098,6 +1099,9 @@ void WW3D::Flush(RenderInfoClass & rinfo)
  *=============================================================================================*/
 WW3DErrorType WW3D::End_Render(bool flip_frame)
 {
+	// GeneralsX @diag Muse 30/12/2026 profUs endR. Encloses End_Scene, where
+	// EndFrame() snapshots, so it reports the previous frame (one-frame lag).
+	GGC_RPROFILE(END_RENDER);
 	if (!IsInitted) {
 		return(WW3D_ERROR_OK);
 	}

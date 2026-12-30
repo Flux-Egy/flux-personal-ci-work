@@ -811,4 +811,11 @@ void BgfxDiag_LogLine(const char * tag, const char * fmt, ...);
 void BgfxDiag_RecordTexCreate(const char * name, int width, int height,
                               int ww3dFmt, int bgfxFmt, int mips, uint64_t estBytes,
                               bool immutable);
+// GeneralsX @diag Muse 30/12/2026 Per-window texture upload accounting: one
+// call per upload event (not per mip), printed as [STATS_TEX_UP] top sources
+// beside [STATS] and reset with the 60-frame window. reason distinguishes
+// first upload after create from in-place revision re-uploads.
+void BgfxDiag_RecordTexUpload(const char * name, int width, int height,
+                              int ww3dFmt, int bgfxFmt, int mips, int levels,
+                              uint64_t estBytes, const char * reason);
 void BgfxDiag_FlushSummary(uint32_t frameIndex);

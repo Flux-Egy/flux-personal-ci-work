@@ -80,5 +80,13 @@ namespace GGCRenderProfile
 
 #define GGC_RPROFILE_CONCAT_(a, b) a##b
 #define GGC_RPROFILE_CONCAT(a, b) GGC_RPROFILE_CONCAT_(a, b)
+// GeneralsX @diag Muse 30/12/2026 Begin/End are defined in BgfxBackend.cpp,
+// which only compiles in bgfx builds, so the scope macro is a no-op elsewhere.
+// That lets shared TUs (dx8renderer, sortingrenderer, W3DScene, ...) carry
+// scopes unconditionally without breaking GLES/DXVK links.
+#if defined(GGC_RENDER_BACKEND_BGFX)
 #define GGC_RPROFILE(phase) \
 	GGCRenderProfile::Scope GGC_RPROFILE_CONCAT(_ggc_rprof_, __LINE__)(GGCRenderProfile::phase)
+#else
+#define GGC_RPROFILE(phase) ((void)0)
+#endif

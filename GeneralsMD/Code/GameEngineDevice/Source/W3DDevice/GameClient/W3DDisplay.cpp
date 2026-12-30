@@ -101,6 +101,7 @@ static void drawFramerateBar();
 #include "WWMath/wwmath.h"
 #include "WWLib/registry.h"
 #include "WW3D2/ww3d.h"
+#include "WW3D2/BgfxRenderProfile.h" // GeneralsX @diag Muse 30/12/2026 profUs phase scopes in draw()
 #include "WW3D2/predlod.h"
 #include "WW3D2/part_emt.h"
 #include "WW3D2/part_ldr.h"
@@ -2233,6 +2234,10 @@ static void gxTraceDisplayDrawPhase(double preRTTUs, double waterShadowRTTUs,
 //DECLARE_PERF_TIMER(W3DDisplay_draw)
 void W3DDisplay::draw()
 {
+	// GeneralsX @diag Muse 30/12/2026 profUs buckets (see BgfxRenderProfile.h).
+	// FRAME_DRAW encloses End_Scene, where EndFrame() snapshots, so it reports
+	// the previous frame's complete time (one-frame lag, by design).
+	GGC_RPROFILE(FRAME_DRAW);
 	//USE_PERF_TIMER(W3DDisplay_draw)
 	const bool gxPerfTrace = GXTrace::isPerfEnabled();
 	std::chrono::steady_clock::time_point gxdT0, gxdT1, gxdT2, gxdT3, gxdT3b;
@@ -2390,10 +2395,10 @@ AGAIN:
 		{	//Checking if we have the device before updating views because the heightmap crashes otherwise while
 			//trying to refresh the visible terrain geometry.
 //			if(TheGlobalData->m_loadScreenRender != TRUE)
-				updateViews();
+				{ GGC_RPROFILE(UPDATE_VIEWS); updateViews(); }
 			// GeneralsX @performance Flux Build 09/11/2026 [GX-PERF-PRERTT] views vs particles.
 			const std::chrono::steady_clock::time_point gxViews1 = gxPerfTrace ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
-     		TheParticleSystemManager->update();
+     		{ GGC_RPROFILE(PARTICLE_UPDATE); TheParticleSystemManager->update(); }
 			if (gxPerfTrace)
 				gxTracePreRtt(std::chrono::duration<double, std::micro>(gxViews1 - gxdT0).count(),
 					std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - gxViews1).count());//LORENZEN AND WILCZYNSKI MOVED THIS FROM ITS NATIVE POSITION, ABOVE
@@ -2407,13 +2412,16 @@ AGAIN:
 
 			if (gxPerfTrace) gxdT1 = std::chrono::steady_clock::now();
 
-			if (TheWaterRenderObj && TheGlobalData->m_waterType == 2)
-				TheWaterRenderObj->updateRenderTargetTextures(primaryW3DView->get3DCamera());	//do a render into each texture
+			{
+				GGC_RPROFILE(RTT);
+				if (TheWaterRenderObj && TheGlobalData->m_waterType == 2)
+					TheWaterRenderObj->updateRenderTargetTextures(primaryW3DView->get3DCamera());	//do a render into each texture
 
-			//Can't render into textures while rendering to screen so these textures need to be updated
-			//before we enter main rendering loop.
-			if (TheW3DProjectedShadowManager)
-				TheW3DProjectedShadowManager->updateRenderTargetTextures();
+				//Can't render into textures while rendering to screen so these textures need to be updated
+				//before we enter main rendering loop.
+				if (TheW3DProjectedShadowManager)
+					TheW3DProjectedShadowManager->updateRenderTargetTextures();
+			}
 		}
 
 		if (gxPerfTrace) gxdT2 = std::chrono::steady_clock::now();
@@ -2483,7 +2491,10 @@ AGAIN:
 
 				// draw all views of the world
 				if (!skipViewsForOpaqueShellScreen)
+				{
+					GGC_RPROFILE(DRAW_VIEWS);
 					drawViews();
+				}
 
 				if (gxPerfTrace) gxdT3 = std::chrono::steady_clock::now();
 
@@ -2511,7 +2522,7 @@ AGAIN:
 				DX8Wrapper::Upscale_Scene_Begin_UI();
 
 				// draw the user interface
-				TheInGameUI->DRAW();
+				{ GGC_RPROFILE(UI_DRAW); TheInGameUI->DRAW(); }
 
 				// GeneralsX @build Android port ANGLE experiment - split off
 				// uiPresent's dominant cost: TheInGameUI->DRAW() -> winRepaint()
@@ -2529,7 +2540,10 @@ AGAIN:
 
 				// draw the mouse
 				if( TheMouse )
+				{
+					GGC_RPROFILE(UI_DRAW);
 					TheMouse->DRAW();
+				}
 
 				if ( m_videoStream && m_videoBuffer )
 				{

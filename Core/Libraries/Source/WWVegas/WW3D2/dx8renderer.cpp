@@ -41,6 +41,7 @@
 //#define ENABLE_STRIPING
 
 #include "dx8renderer.h"
+#include "BgfxRenderProfile.h" // GeneralsX @diag Muse 30/12/2026 profUs phase scope
 #include "dx8wrapper.h"
 #include "dx8polygonrenderer.h"
 #include "dx8vertexbuffer.h"
@@ -2266,6 +2267,7 @@ static void Render_FVF_Category_Container_List_Delayed_Passes(FVFCategoryList& l
 
 void DX8MeshRendererClass::Flush()
 {
+	GGC_RPROFILE(MESH_FLUSH); // GeneralsX @diag Muse 30/12/2026 profUs mesh (sequential flushes only, never nested)
 	int i;
 
 	WWPROFILE("DX8MeshRenderer::Flush");

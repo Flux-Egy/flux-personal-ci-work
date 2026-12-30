@@ -1719,8 +1719,30 @@ static bool BuildTextureUploadPlan(unsigned revision,
 static bool UploadBgfxTextureMips(TextureClass *tex2d,
     bgfx::TextureHandle handle,
     const std::vector<TextureBaseClass::TextureMipSnapshot> &mips,
-    const TextureUploadPlan &plan)
+    const TextureUploadPlan &plan,
+    const char * diagReason)
 {
+    // GeneralsX @diag Muse 30/12/2026 One accounting call per upload event
+    // (levels/bytes estimated from the plan) for [STATS_TEX_UP] top sources.
+    {
+        const unsigned levels = (plan.terrainAtlasSafeMips || plan.packedMeshAtlas)
+            ? static_cast<unsigned>(mips.size())
+            : ((plan.uploadMipCount < mips.size()) ? plan.uploadMipCount
+                                                   : static_cast<unsigned>(mips.size()));
+        uint64_t estBytes = 0;
+        const unsigned bpp = GetBytesPerPixel(plan.uploadFormat);
+        for (unsigned i = 0; i < levels && i < mips.size(); ++i)
+        {
+            estBytes += static_cast<uint64_t>(mips[i].Width) * mips[i].Height * bpp;
+        }
+        BgfxDiag_RecordTexUpload(tex2d->Get_Full_Path().str(),
+                                 mips.empty() ? 0 : static_cast<int>(mips[0].Width),
+                                 mips.empty() ? 0 : static_cast<int>(mips[0].Height),
+                                 static_cast<int>(tex2d->Get_Texture_Format()),
+                                 static_cast<int>(plan.uploadFormat),
+                                 static_cast<int>(plan.createMipCount),
+                                 static_cast<int>(levels), estBytes, diagReason);
+    }
     if (plan.terrainAtlasSafeMips)
     {
         return UploadTerrainAtlasMips(tex2d, handle, mips, plan.uploadFormat);
@@ -1997,7 +2019,7 @@ static bgfx::TextureHandle CreateBgfxTextureFromSnapshots(TextureClass *tex2d,
                                  static_cast<int>(plan.createMipCount),
                                  est, false);
     }
-    if (!UploadBgfxTextureMips(tex2d, handle, mips, plan))
+    if (!UploadBgfxTextureMips(tex2d, handle, mips, plan, "create"))
     {
         BgfxDiag_LogTextureIssue("upload-mips-failed",
                                  tex2d->Get_Full_Path().str(),
@@ -2102,7 +2124,7 @@ bgfx::TextureHandle EnsureBgfxTexture(TextureBaseClass * tex, bool baseMipOnly)
                     && baseMip.Width == cachedW
                     && baseMip.Height == cachedH)
                 {
-                    if (UploadBgfxTextureMips(tex2d, it->second, mips, plan))
+                    if (UploadBgfxTextureMips(tex2d, it->second, mips, plan, "inplace-rev"))
                     {
                         textureInfo[tex] = plan.cacheInfo;
                         return it->second;
