@@ -1161,6 +1161,13 @@ static bool IsBgfxShadowMapEnabled();
 // --- Comprehensive diagnostics logger (bgfx-diag.log) -----------------------
 namespace
 {
+// GeneralsX @diag Muse 30/12/2026 Per-caller transient-VB byte totals for the
+// current stats window: A=Capture_Dynamic_Vertex_Data, B=Begin_Dynamic_Vertex_Write,
+// C=Draw_Screen_Multiply_Quad. Printed as tvbSplit in [STATS], reset with the window.
+uint64_t g_diagTvbA = 0;
+uint64_t g_diagTvbB = 0;
+uint64_t g_diagTvbC = 0;
+
 struct BgfxDiagState
 {
     std::mutex mu;
@@ -1542,6 +1549,7 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
     s.hasLastFrame = true;
     s.windowDraws += g_stats.drawCalls;
     s.windowSkipped += g_stats.skippedDraws;
+    const bgfx::Stats * st = bgfx::getStats();
 
     // Accumulate GGCRenderProfile phase ticks
     for (int p = 0; p < GGCRenderProfile::PHASE_COUNT; ++p)
@@ -1552,7 +1560,7 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
     ++s.phaseFrames;
 
     // Track peak VRAM
-    if (const bgfx::Stats * st = bgfx::getStats())
+    if (st)
     {
         if (static_cast<uint64_t>(st->textureMemoryUsed) > s.maxTexMemBytes)
             s.maxTexMemBytes = static_cast<uint64_t>(st->textureMemoryUsed);
@@ -1574,7 +1582,6 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
     if (frameMs > 50.0f && frameIndex > s.lastSpikeFrame + 15)
     {
         s.lastSpikeFrame = frameIndex;
-        const bgfx::Stats * st = bgfx::getStats();
         const double cpuMs = (st && st->cpuTimerFreq) ? ((st->cpuTimeEnd - st->cpuTimeBegin) * 1000.0 / st->cpuTimerFreq) : 0.0;
         const double gpuMs = (st && st->gpuTimerFreq) ? ((st->gpuTimeEnd - st->gpuTimeBegin) * 1000.0 / st->gpuTimerFreq) : 0.0;
         const double wrMs  = (st && st->cpuTimerFreq) ? (st->waitRender * 1000.0 / st->cpuTimerFreq) : 0.0;
@@ -1618,17 +1625,17 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
             ++s.fpsWindows;
             if (fps < s.fpsMin) s.fpsMin = fps;
         }
-        const bgfx::Stats * st = bgfx::getStats();
         const double cpuMs = (st && st->cpuTimerFreq) ? ((st->cpuTimeEnd - st->cpuTimeBegin) * 1000.0 / st->cpuTimerFreq) : 0.0;
         const double gpuMs = (st && st->gpuTimerFreq) ? ((st->gpuTimeEnd - st->gpuTimeBegin) * 1000.0 / st->gpuTimerFreq) : 0.0;
         const double wrMs  = (st && st->cpuTimerFreq) ? (st->waitRender * 1000.0 / st->cpuTimerFreq) : 0.0;
         const double wsMs  = (st && st->cpuTimerFreq) ? (st->waitSubmit * 1000.0 / st->cpuTimerFreq) : 0.0;
-        char buf[1152];
+        char buf[1280];
         std::snprintf(buf, sizeof(buf),
                       "frame=%u fps=%.1f ms(avg=%.1f p95=%.1f max=%.1f) bgfx(cpu=%.1f gpu=%.1f waitR=%.1f waitS=%.1f numDraw=%u numBlit=%u) "
                       "draws=%u skip=%u views(w=%u ui=%u wat=%u srt=%u fx=%u rtt=%u smg=%u) "
                       "tex(bind=%u cr=%u up=%u cp=%u fail=%llu mem=%.1fMB n=%u) fb=%u "
-                      "profUs(frame=%.0f updV=%.0f partU=%.0f rtt=%.0f drawV=%.0f ui=%.0f endR=%.0f rend=%.0f trav=%.0f mesh=%.0f sort=%.0f part=%.0f terr=%.0f)",
+                      "profUs(frame=%.0f updV=%.0f partU=%.0f rtt=%.0f drawV=%.0f ui=%.0f endR=%.0f rend=%.0f trav=%.0f mesh=%.0f sort=%.0f part=%.0f terr=%.0f) "
+                      "tvbSplit=(A=%lluKB B=%lluKB C=%lluKB)",
                       frameIndex, fps, avg, p95, mx, cpuMs, gpuMs, wrMs, wsMs,
                       st ? (unsigned)st->numDraw : 0u,
                       st ? (unsigned)st->numBlit : 0u,
@@ -1652,13 +1659,19 @@ void BgfxDiag_OnFrameEnd(uint32_t frameIndex)
                       toUs(GGCRenderProfile::MESH_FLUSH, s.phaseFrames),
                       toUs(GGCRenderProfile::SORT_FLUSH, s.phaseFrames),
                       toUs(GGCRenderProfile::PARTICLES, s.phaseFrames),
-                      toUs(GGCRenderProfile::TERRAIN, s.phaseFrames));
+                      toUs(GGCRenderProfile::TERRAIN, s.phaseFrames),
+                      static_cast<unsigned long long>(s.phaseFrames ? g_diagTvbA / s.phaseFrames / 1024 : 0),
+                      static_cast<unsigned long long>(s.phaseFrames ? g_diagTvbB / s.phaseFrames / 1024 : 0),
+                      static_cast<unsigned long long>(s.phaseFrames ? g_diagTvbC / s.phaseFrames / 1024 : 0));
         DiagWriteRawLocked(s, "STATS", buf, false);
         s.windowFrameMs.clear();
         s.windowDraws = 0;
         s.windowSkipped = 0;
         for (int p = 0; p < GGCRenderProfile::PHASE_COUNT; ++p) s.phaseSumTicks[p] = 0;
         s.phaseFrames = 0;
+        g_diagTvbA = 0;
+        g_diagTvbB = 0;
+        g_diagTvbC = 0;
     }
 
     if ((frameIndex % 300) == 0)
@@ -7512,6 +7525,11 @@ void BgfxBackend::End_Scene(bool /*flip_frame*/)
         SubmitGammaPass();
     }
     LogFrameStats();
+    // GeneralsX @bugfix Muse 30/12/2026 Snapshot+reset the render-profile
+    // accumulators once per frame, before the stats/diag readers below consume
+    // SnapshotTicks(). EndFrame() previously had no caller at all, so the
+    // snapshot stayed zero and profUs/CSV phase columns always printed 0.
+    GGCRenderProfile::EndFrame();
     UpdateBgfxStatsLog();
     BgfxDiag_OnFrameEnd(g_stats.frameIndex);
 
@@ -8041,7 +8059,12 @@ void BgfxBackend::Set_Vertex_Buffer(const VertexBufferClass * vb, unsigned int s
             else
             {
                 g_draw.vb = BGFX_INVALID_HANDLE;
-                g_draw.vbOwner = nullptr;
+                // GeneralsX @bugfix Muse 30/12/2026 Keep the bound owner on a
+                // cache miss: callers like the water tracks bind first and
+                // upload sub-ranges afterwards, and FlushPendingBoundDynamicRangeUploads
+                // needs vbOwner to pick up the handle that upload creates.
+                // Clearing it here made every such draw skip as no-vb.
+                g_draw.vbOwner = vb;
                 {
                     BgfxDiagState & ds = DiagState();
                     if (vb == nullptr) ds.lastVbReason = "null-ptr";
@@ -12278,6 +12301,7 @@ void BgfxBackend::Capture_Dynamic_Vertex_Data(const DynamicVBAccessClass * vba,
     }
 
     bgfx::allocTransientVertexBuffer(&g_draw.pendingVB.tvb, num_verts, layout);
+    g_diagTvbA += static_cast<uint64_t>(num_verts) * layout.getStride();
     g_stats.transientVbAllocations++;
     const uint32_t copy_bytes = num_verts * layout.getStride();
     const uint32_t bytes = (size_bytes < copy_bytes) ? size_bytes : copy_bytes;
@@ -12366,6 +12390,7 @@ void * BgfxBackend::Begin_Dynamic_Vertex_Write(const DynamicVBAccessClass * vba,
     {
         PERF_TIME(PERF_SECT_DVW_ALLOC);
         bgfx::allocTransientVertexBuffer(&g_draw.pendingVB.tvb, num_verts, layout);
+        g_diagTvbB += static_cast<uint64_t>(num_verts) * layout.getStride();
     }
     g_draw.pendingVB.valid = true;
     g_stats.transientVbAllocations++;
@@ -14793,6 +14818,7 @@ void BgfxBackend::Draw_Screen_Multiply_Quad(unsigned color, int x, int y, int wi
         return;
     }
     bgfx::allocTransientVertexBuffer(&vb, 6, g_device.triangleLayout);
+    g_diagTvbC += 6ull * g_device.triangleLayout.getStride();
     const ScreenVert verts[6] = {
         { left, bottom, 0.0f, color }, { left, top, 0.0f, color }, { right, top, 0.0f, color },
         { left, bottom, 0.0f, color }, { right, top, 0.0f, color }, { right, bottom, 0.0f, color },
